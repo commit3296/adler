@@ -17,12 +17,14 @@ readme = "../README.md"
 # we deliberately exclude `web/src`, `web/node_modules`, etc. The
 # release pipeline builds the SPA before `cargo publish`.
 include = [
+    "/LICENSE",
+    "/LICENSE-CC-BY-SA-4.0",
+    "/NOTICE.md",
     "src/**/*",
     "benches/**/*",
     "tests/**/*.rs",
     "web/dist/**/*",
-    "Cargo.toml",
-    "../README.md",
+    "/Cargo.toml",
 ]
 
 [dependencies]

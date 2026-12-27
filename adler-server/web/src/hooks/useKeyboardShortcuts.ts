@@ -12,6 +12,8 @@ interface KeyboardDeps {
         typeof actions,
         | "selectSite"
         | "setAbout"
+        | "setAccess"
+        | "setComparePicker"
         | "setDrawer"
         | "setFilters"
         | "setShortcuts"
@@ -54,19 +56,26 @@ export function createKeyboardHandler({
     }
 
     function handleKey(e: KeyboardEvent) {
-        const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase() ?? "";
-        const inField = tag === "input" || tag === "textarea";
+        if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName?.toLowerCase() ?? "";
+        const inField = tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable;
 
         if (e.key === "Escape") {
+            if (e.repeat) return;
             if (store.ui.shortcutsOpen) return actions.setShortcuts(false);
             if (store.ui.aboutOpen) return actions.setAbout(false);
+            if (store.ui.accessOpen) return actions.setAccess(false);
+            if (store.ui.comparePickerOpen) return actions.setComparePicker(false);
             if (store.ui.filtersOpen) return actions.setFilters(false);
             if (store.ui.drawerOpen) return actions.setDrawer(false);
             if (lifecycle.isStreaming()) return lifecycle.stopScan();
             if (store.diff) return lifecycle.exitDiff();
             return;
         }
-        if (inField) return;
+        const ui = store.ui;
+        if (inField || ui.shortcutsOpen || ui.aboutOpen || ui.accessOpen ||
+            ui.comparePickerOpen || ui.filtersOpen || ui.drawerOpen) return;
 
         if (e.key === "/") {
             e.preventDefault();

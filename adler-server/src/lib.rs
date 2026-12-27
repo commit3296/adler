@@ -68,6 +68,8 @@ use tokio::signal;
 mod api;
 mod assets;
 mod error;
+#[cfg(test)]
+mod history_bench;
 mod persist;
 mod scan;
 mod state;

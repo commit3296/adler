@@ -141,14 +141,15 @@ gh release download "$TAG" --repo commit3296/adler \
 cosign verify-blob \
   --certificate "$ARCHIVE.pem" \
   --signature   "$ARCHIVE.sig" \
-  --certificate-identity-regexp '^https://github\.com/commit3296/adler/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+' \
+  --certificate-identity "https://github.com/commit3296/adler/.github/workflows/release.yml@refs/tags/$TAG" \
   --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
   "$ARCHIVE"
 ```
 
-A successful verification prints `Verified OK`. The identity-regex
-pins the signer to *this* repository's `release.yml` at a SemVer tag —
-a forged archive uploaded under a different workflow won't satisfy it.
+A successful verification prints `Verified OK`. The certificate identity
+must match the Adler release workflow and the exact tag selected above.
+Use a separate download directory for each tag to keep archives and their
+signatures together.
 
 ## Security posture
 
@@ -306,8 +307,10 @@ history by themselves.
 
 Use `--no-cache` for one-shot scans that should not touch the result
 cache, `adler --cache-clear` to remove the cache file, a temporary
-`XDG_CACHE_HOME` for throwaway Web/MCP sessions, and `--scans-dir` when
-history needs an explicit location. Non-loopback `--web-bind` and
+`XDG_CACHE_HOME` for temporary Web/MCP sessions, and `--scans-dir` to
+select a report directory. The v0.18 development build also honors
+`--scans-dir` in Web and MCP. Set it separately on each process.
+Non-loopback `--web-bind` and
 `--mcp-http` expose history and scan APIs without Adler-provided
 authentication; put your own access control in front of them.
 
@@ -430,6 +433,7 @@ See [SECURITY.md](SECURITY.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 ## License
 
 The Adler **code** is licensed under the [MIT License](LICENSE).
+See [NOTICE.md](NOTICE.md) for data sources, authors and modifications.
 
 The default site registry (`adler-core/data/sites.json`) is also under MIT
 — it is derived from the Sherlock project (MIT) and the Maigret project

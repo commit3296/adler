@@ -9,6 +9,23 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+### Fixed
+- Changing filters during a scan keeps carried results in the final
+  event and saved history. Reports preserve disabled-site counts across
+  restarts. Existing files with missing rows remain unchanged.
+- History cleanup skips reading file contents until the limit is exceeded.
+  It preserves corrupt files, mismatched IDs, symlinks and future schemas.
+  Equal timestamps are ordered by scan ID.
+- Result names and tags accept Enter and Space independently. The name
+  button exposes the expanded state to assistive technology.
+- Web and MCP now honor `--scans-dir`. Set it on both processes to share
+  a custom history. The default directory and existing files are unchanged.
+- Dialogs keep keyboard focus and return it on close. Escape closes Access
+  and Compare before it can interrupt work. History controls remain usable
+  on narrow screens and with keyboard navigation.
+- Registry quality comparisons reject incomplete metadata and distinguish
+  changes to the audit code from changes in the registry.
+
 ## [0.17.0](https://github.com/commit3296/adler/compare/v0.16.0...v0.17.0) - 2026-12-27
 
 ### Migration

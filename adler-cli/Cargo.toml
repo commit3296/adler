@@ -22,6 +22,9 @@ pkg-url = "{ repo }/releases/download/v{ version }/adler-{ target }{ archive-suf
 bin-dir = "adler{ binary-ext }"
 pkg-fmt = "tgz"
 
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-fmt = "zip"
+
 [dependencies]
 adler-core = { path = "../adler-core", version = "0.17.0" }
 adler-server = { path = "../adler-server", version = "0.17.0" }

@@ -1,10 +1,10 @@
-import { Show, createUniqueId, type Component, type JSX } from "solid-js";
+import { Show, createUniqueId, onCleanup, onMount, type Component, type JSX } from "solid-js";
 import { Icon } from "./Icon";
 
 export interface ModalProps {
     /** Controls visibility. Returns `null` when closed — no DOM cost. */
     open: boolean;
-    /** Called on backdrop click and Escape key (caller wires Escape). */
+    /** Called on backdrop click, close button or native cancel. */
     onClose: () => void;
     /** Title rendered in the header. Accepts JSX for badges / counts. */
     title: JSX.Element;
@@ -37,17 +37,26 @@ export const Modal: Component<ModalProps> = (p) => {
 
     return (
         <Show when={p.open}>
-            <div
+            <dialog
                 class="ui-modal-backdrop"
+                aria-labelledby={titleId}
+                ref={(dialog) => {
+                    onMount(() => dialog.showModal());
+                    onCleanup(() => dialog.close());
+                }}
+                onCancel={(e) => {
+                    e.preventDefault();
+                    p.onClose();
+                }}
+                onKeyDown={(e) => {
+                    if (e.key === "Escape") e.stopPropagation();
+                }}
                 onClick={(e) => {
                     if (e.target === e.currentTarget) p.onClose();
                 }}
             >
                 <div
                     class={["ui-modal", p.class ?? ""].filter(Boolean).join(" ")}
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby={titleId}
                     style={p.maxWidth ? { "max-width": p.maxWidth } : undefined}
                 >
                     <header class="ui-modal__header">
@@ -72,7 +81,7 @@ export const Modal: Component<ModalProps> = (p) => {
                         <footer class="ui-modal__footer">{p.footer}</footer>
                     </Show>
                 </div>
-            </div>
+            </dialog>
         </Show>
     );
 };

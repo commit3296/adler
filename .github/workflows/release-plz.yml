@@ -131,6 +131,10 @@ jobs:
         run: |
           npm ci
           npm run build
+      - name: Verify packaged files before publishing
+        run: |
+          cargo package --workspace --locked --allow-dirty --no-verify
+          python3 scripts/verify_crate_archives.py target/package
       - name: Run release-plz
         uses: release-plz/action@e8792575c7f2366cf6ff3ccc33ead9ace5b691c7 # v0.5
         with:

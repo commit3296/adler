@@ -63,6 +63,17 @@ jobs:
         run: |
           npm run build
 
+      - name: Check release packages
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_release*.py'
+          cargo package --workspace --locked --allow-dirty --no-verify
+          python3 scripts/verify_crate_archives.py target/package
+
+      - name: Check the minimum Rust version with embedded UI
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal --no-self-update
+          cargo +1.88.0 check --locked --workspace --all-targets
+
       - name: Audit adler-web frontend dependencies
         working-directory: adler-server/web
         run: npm audit --audit-level=moderate
@@ -83,6 +94,9 @@ jobs:
 
       - name: cargo test
         run: cargo test --locked --workspace --all-targets
+
+      - name: Test offline recommendation metrics
+        run: python3 -m unittest discover -s bench/recommendations
 
       - name: Compare registry metadata and synthetic results with v0.17.0
         run: |

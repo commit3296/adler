@@ -96,9 +96,19 @@
             .ui-modal__body { padding: 0.85rem 1rem; }
         }
 
+        @media (max-width: 600px), (hover: none) {
+            .history-row { grid-template-columns: minmax(0, 1fr); }
+            .history-row .h-actions {
+                grid-area: auto;
+                margin-top: 0.6rem;
+                opacity: 1;
+                flex-wrap: wrap;
+            }
+            .history-row .h-actions button { min-height: 2.75rem; }
+        }
+
         /* Touch devices have no `:hover` — fade-in affordances would
            never appear. Force-show them. */
         @media (hover: none) {
-            .copy-btn,
-            .history-row .h-actions { opacity: 1; }
+            .copy-btn { opacity: 1; }
         }

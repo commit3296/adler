@@ -483,24 +483,7 @@ mod tests {
         let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
         let scan_id = v["scan_id"].as_str().unwrap().to_owned();
 
-        for _ in 0..50 {
-            let resp = app
-                .clone()
-                .oneshot(
-                    Request::builder()
-                        .uri(format!("/api/scan/{scan_id}"))
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
-            let body = to_bytes(resp.into_body(), 16384).await.unwrap();
-            let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
-            if v["status"] == "finished" {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+        wait_for_finished_scan(&app, &scan_id).await;
 
         let raw = tokio::fs::read_to_string(tmp.path().join(format!("{scan_id}.json")))
             .await
@@ -518,6 +501,62 @@ mod tests {
             ctx["disabled_matches"][0]["disabled_reason"],
             "Honest Limits: parked for test"
         );
+        assert_reports_survive_restart(&app, &scan_id, tmp.path()).await;
+    }
+
+    async fn report_body(app: &Router, id: &str, format: &str) -> String {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/scan/{id}/report?format={format}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 65536).await.unwrap();
+        String::from_utf8(body.to_vec()).unwrap()
+    }
+
+    async fn assert_reports_survive_restart(app: &Router, id: &str, dir: &std::path::Path) {
+        let client = Client::builder().build().unwrap();
+        let restarted =
+            router(AppState::new(Vec::new(), client, 16).with_scans_dir(dir.to_owned()));
+        let json: serde_json::Value =
+            serde_json::from_str(&report_body(app, id, "json").await).unwrap();
+        assert_eq!(json["summary"]["disabled_sites"], 1);
+        assert_eq!(json["disabled_sites"][0]["name"], "A Parked");
+        let disk: serde_json::Value =
+            serde_json::from_str(&report_body(&restarted, id, "json").await).unwrap();
+        assert_eq!(json, disk);
+        let html = report_body(app, id, "html").await;
+        assert!(html.contains("A Parked"));
+        assert_eq!(html, report_body(&restarted, id, "html").await);
+    }
+
+    #[tokio::test]
+    async fn scan_report_accepts_legacy_file_without_request_context() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        tokio::fs::write(
+            tmp.path().join("legacy.json"),
+            br#"{
+                "scan_id":"legacy", "username":"alice", "site_count":0,
+                "created_at_ms":1700000000000, "elapsed_ms":0, "outcomes":[],
+                "summary":{"found":0,"not_found":0,"uncertain":0}
+            }"#,
+        )
+        .await
+        .unwrap();
+        let client = Client::builder().build().unwrap();
+        let app =
+            router(AppState::new(Vec::new(), client, 16).with_scans_dir(tmp.path().to_owned()));
+        let json: serde_json::Value =
+            serde_json::from_str(&report_body(&app, "legacy", "json").await).unwrap();
+        assert_eq!(json["summary"]["disabled_sites"], 0);
+        assert!(json.get("disabled_sites").is_none());
+        assert!(report_body(&app, "legacy", "html").await.contains("alice"));
     }
 
     #[tokio::test]
@@ -1619,31 +1658,32 @@ mod tests {
             .min_request_interval(Duration::ZERO)
             .build()
             .unwrap();
-        let state = AppState::new(sites, client, 16);
+        let tmp = tempfile::tempdir().unwrap();
+        let state = AppState::new(sites, client, 16).with_scans_dir(tmp.path().to_owned());
 
         let prev_id = ScanId::new();
         let handle = ScanHandle::new("bob", 2, 16);
-        // Inject a Found outcome for site A so the refilter has
-        // something concrete to carry over.
-        handle
-            .extend_outcomes(vec![adler_core::CheckOutcome {
-                site: "A".to_owned(),
-                url: "https://a.test/bob".to_owned(),
-                kind: adler_core::MatchKind::Found,
-                reason: None,
-                elapsed_ms: 12,
-                evidence: Vec::new(),
-                enrichment: std::collections::BTreeMap::new(),
-                profile_evidence: Vec::new(),
-                confidence: adler_core::ConfidenceScore::default(),
-                transport: None,
-                escalations: 0,
-            }])
-            .await;
+        // Match a live result, including the score recomputed on reload.
+        let mut carried = adler_core::CheckOutcome {
+            site: "A".to_owned(),
+            url: "https://a.test/bob".to_owned(),
+            kind: adler_core::MatchKind::Found,
+            reason: None,
+            elapsed_ms: 12,
+            evidence: Vec::new(),
+            enrichment: std::collections::BTreeMap::new(),
+            profile_evidence: Vec::new(),
+            confidence: adler_core::ConfidenceScore::default(),
+            transport: None,
+            escalations: 0,
+        };
+        carried.refresh_confidence();
+        handle.extend_outcomes(vec![carried]).await;
         state.insert_scan(prev_id.clone(), handle).await;
         let app = router(state.clone());
 
         let resp = app
+            .clone()
             .oneshot(
                 Request::builder()
                     .method("POST")
@@ -1672,6 +1712,51 @@ mod tests {
         let snap = new_handle.outcomes_snapshot().await;
         assert_eq!(snap.len(), 1);
         assert_eq!(snap[0].site, "A");
+
+        let live = refilter_events(app, new_id).await;
+        let finished = new_handle.finished().await.unwrap();
+        assert_eq!(live, serde_json::to_value(finished).unwrap());
+        let restarted = AppState::new(Vec::new(), Client::builder().build().unwrap(), 16)
+            .with_scans_dir(tmp.path().to_owned());
+        assert_eq!(refilter_events(router(restarted), new_id).await, live);
+    }
+
+    async fn refilter_events(app: Router, id: &str) -> serde_json::Value {
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/scan/{id}/stream"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = tokio::time::timeout(
+            Duration::from_secs(5),
+            to_bytes(response.into_body(), 65536),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let stream = std::str::from_utf8(&bytes).unwrap();
+        let mut events = stream.trim().split("\n\n");
+        let mut read = |name: &str| -> serde_json::Value {
+            let record = events.next().unwrap();
+            let payload = record
+                .strip_prefix(&format!("event: {name}\ndata: "))
+                .unwrap();
+            serde_json::from_str(payload).unwrap()
+        };
+        assert_eq!(read("start")["username"], "bob");
+        let row = read("outcome");
+        assert_eq!(row["site"], "A");
+        assert_eq!(row["kind"], "found");
+        let done = read("done");
+        assert!(events.next().is_none());
+        assert_eq!(done["outcomes"], serde_json::json!([row]));
+        assert_eq!(done["summary"]["found"], 1);
+        done
     }
 
     /// Test helper: start a scan and wait for it to finish. Returns
@@ -1695,6 +1780,11 @@ mod tests {
         let body = to_bytes(resp.into_body(), 1024).await.unwrap();
         let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
         let id = v["scan_id"].as_str().unwrap().to_owned();
+        wait_for_finished_scan(app, &id).await;
+        id
+    }
+
+    async fn wait_for_finished_scan(app: &Router, id: &str) {
         // Poll status until finished (test mocks resolve instantly).
         for _ in 0..50 {
             let r = app
@@ -1707,10 +1797,10 @@ mod tests {
                 )
                 .await
                 .unwrap();
-            let b = to_bytes(r.into_body(), 4096).await.unwrap();
+            let b = to_bytes(r.into_body(), 16384).await.unwrap();
             let v: serde_json::Value = serde_json::from_slice(&b).unwrap();
             if v["status"] == "finished" {
-                return id;
+                return;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }

@@ -124,6 +124,13 @@ impl AdlerMcp {
         }
     }
 
+    /// Restrict history tools and resources to the specified directory.
+    #[must_use]
+    pub fn with_scans_dir(mut self, path: impl Into<std::path::PathBuf>) -> Self {
+        self.scans_dir = Arc::new(path.into());
+        self
+    }
+
     /// Override the default watchlist config path used by the
     /// `adler://watchlists/default` resource. Hosts may use this to
     /// bind MCP to a known config file; tests use it to avoid mutating
@@ -435,8 +442,8 @@ impl AdlerMcp {
     /// planned `adler://scans/{id}` resource.
     #[tool(
         name = "get_scan_history",
-        description = "List recent persisted scans from the web server's history directory \
-                       ($XDG_CACHE_HOME/adler/scans/). Returns id, schema_version, username, \
+        description = "List recent persisted scans from the configured history directory. \
+                       Returns id, schema_version, username, \
                        started_at, total/found/not_found/uncertain counts. Filter by username \
                        if given. Defaults to the 20 most recent."
     )]

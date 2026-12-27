@@ -17,12 +17,21 @@ modern terminal UX, AI-agent-ready surface.
 
 ## Now
 
+The next target is **v0.18.0**. See the [audit and release plan](docs/v0.18.0-audit.md)
+for findings, evidence and acceptance criteria. Milestones 1 and 2 passed
+local checks for history isolation, keyboard access, reproducible quality
+comparisons and saved result consistency. The third produced a local v0.18.0-rc.1
+for macOS arm64 and four verified crate archives. The GitHub build matrix
+and signed uploads remain pending. Keep the workspace at v0.17.0 until
+release review.
+
 The v0.17.0 workspace contains four crates.
 
 - **`adler-core`** owns the registry, scan engine, evidence, confidence
   scoring, identity clusters and investigation reports. The base registry
   has 1,837 enabled and 63 disabled entries. The WhatsMyName supplement
-  has 673 enabled and 2 disabled entries. These are configuration counts.
+  has 673 enabled and 2 disabled entries. These are pre-merge counts.
+  Removing 264 overlaps leaves 2,246 enabled entries. Default filters list 2,213.
   See [registry health baselines](docs/registry-health-baselines.md)
   for dated measurements and their limitations.
 - **`adler-cli`** provides the `adler` executable, registry diagnostics,

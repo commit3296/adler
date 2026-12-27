@@ -152,6 +152,7 @@ pub struct ScanHandle {
 #[derive(Debug)]
 struct Inner {
     username: String,
+    request_context: Option<ScanRequestContext>,
     site_count: usize,
     started_at: Instant,
     created_at_ms: u64,
@@ -176,6 +177,15 @@ impl ScanHandle {
     /// is one `Arc<…>` slot per buffered notification.
     #[must_use]
     pub fn new(username: impl Into<String>, site_count: usize, outcome_buffer: usize) -> Self {
+        Self::new_with_context(username, site_count, outcome_buffer, None)
+    }
+
+    pub(crate) fn new_with_context(
+        username: impl Into<String>,
+        site_count: usize,
+        outcome_buffer: usize,
+        request_context: Option<ScanRequestContext>,
+    ) -> Self {
         let (tx, _) = broadcast::channel(outcome_buffer.max(1));
         let created_at_ms = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -183,6 +193,7 @@ impl ScanHandle {
         Self {
             inner: Arc::new(Inner {
                 username: username.into(),
+                request_context,
                 site_count,
                 started_at: Instant::now(),
                 created_at_ms,
@@ -192,6 +203,25 @@ impl ScanHandle {
                 done: Notify::new(),
             }),
         }
+    }
+
+    /// Use the original scan scope for reports even if the catalog has changed.
+    pub(crate) fn snapshot_for_storage(
+        &self,
+        scan_id: ScanId,
+        finished: FinishedScan,
+    ) -> PersistedScan {
+        let mut snapshot = PersistedScan::from_finished(
+            scan_id,
+            self.username().to_owned(),
+            self.site_count(),
+            self.created_at_ms(),
+            finished,
+        );
+        snapshot
+            .request_context
+            .clone_from(&self.inner.request_context);
+        snapshot
     }
 
     /// Username being scanned (for display / debugging).
@@ -329,7 +359,6 @@ impl ScanHandle {
 pub(crate) struct PersistContext {
     pub scan_id: ScanId,
     pub dir: Arc<PathBuf>,
-    pub request_context: ScanRequestContext,
 }
 
 /// Spawn the background task that runs the scan and feeds the handle.
@@ -362,18 +391,14 @@ async fn run(
 
     // The executor callback is sync FnMut — bridge to the async append
     // path via an unbounded mpsc so we never block the executor loop.
-    let tx_for_cb = tx.clone();
     let scan_fut = async move {
-        let outcomes = executor::run_with_progress(client, sites, username, options, move |o| {
+        executor::run_with_progress(client, sites, username, options, move |o| {
             // Drop is fine: a receive end disappearing means the server
             // is shutting down, in which case losing notifications is
             // exactly what we want.
-            let _ = tx_for_cb.send(o.clone());
+            let _ = tx.send(o.clone());
         })
         .await;
-        // Drop the original sender so the consumer loop terminates.
-        drop(tx);
-        outcomes
     };
 
     let handle_ref = handle.clone();
@@ -383,22 +408,18 @@ async fn run(
         }
     };
 
-    let (all_outcomes, ()) = tokio::join!(scan_fut, consume_fut);
+    tokio::join!(scan_fut, consume_fut);
 
+    // After the channel drains, the live buffer contains both retained
+    // refilter rows and fresh outcomes in the order shown to the client.
+    let all_outcomes = handle.outcomes_snapshot().await;
     let elapsed_ms = u64::try_from(handle.elapsed().as_millis()).unwrap_or(u64::MAX);
     let finished = FinishedScan::from_outcomes(username.as_str(), all_outcomes, elapsed_ms);
 
     // Persist before publishing the `done` event so a UI that refreshes
     // immediately after seeing `done` still finds the scan on disk.
     if let Some(ctx) = &persist_ctx {
-        let snapshot = PersistedScan::from_finished(
-            ctx.scan_id.clone(),
-            handle.username().to_owned(),
-            handle.site_count(),
-            handle.created_at_ms(),
-            finished.clone(),
-        )
-        .with_request_context(ctx.request_context.clone());
+        let snapshot = handle.snapshot_for_storage(ctx.scan_id.clone(), finished.clone());
         if let Err(err) = persist::save(&ctx.dir, &snapshot).await {
             tracing::warn!(error = %err, scan_id = %ctx.scan_id, "failed to persist scan");
         } else {
@@ -509,6 +530,69 @@ mod tests {
         // Indices were broadcast in order.
         assert_eq!(rx.recv().await.unwrap(), 0);
         assert_eq!(rx.recv().await.unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn refilter_preserves_live_order_and_counts_in_history() {
+        const URL_TEMPLATE: &str = "http://127.0.0.1:1/{username}";
+        let client = Client::builder().build().unwrap();
+        // The username is rejected locally before any HTTP request.
+        let fresh: Site = serde_json::from_value(serde_json::json!({
+            "name": "fresh",
+            "url": URL_TEMPLATE,
+            "regex_check": "^[0-9]+$",
+            "signals": [{"kind": "status_found", "codes": [200]}]
+        }))
+        .unwrap();
+        let username = Username::new("fixture").unwrap();
+        let retained = vec![
+            outcome("previous-b", MatchKind::Found),
+            outcome("previous-a", MatchKind::NotFound),
+        ];
+        let pending = std::slice::from_ref(&fresh);
+        for (carried, sites, expected) in [
+            (vec![], pending, vec!["fresh"]),
+            (
+                retained.clone(),
+                pending,
+                vec!["previous-b", "previous-a", "fresh"],
+            ),
+            (retained, &[][..], vec!["previous-b", "previous-a"]),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let id = ScanId::new();
+            let handle = ScanHandle::new("fixture", expected.len(), 4);
+            let has_retained = usize::from(!carried.is_empty());
+            handle.extend_outcomes(carried).await;
+
+            run(
+                handle.clone(),
+                &client,
+                sites,
+                &username,
+                ExecutorOptions::default(),
+                Some(PersistContext {
+                    scan_id: id.clone(),
+                    dir: Arc::new(dir.path().to_owned()),
+                }),
+            )
+            .await;
+
+            let live = handle.outcomes_snapshot().await;
+            let finished = handle.finished().await.unwrap();
+            let saved = persist::load(dir.path(), &id).await.unwrap();
+            for rows in [&live, &finished.outcomes, &saved.outcomes] {
+                let names: Vec<_> = rows.iter().map(|row| row.site.as_str()).collect();
+                assert_eq!(names, expected);
+            }
+            assert_eq!(saved.site_count, expected.len());
+            for summary in [finished.summary, saved.summary] {
+                assert_eq!(summary.total(), expected.len());
+                assert_eq!(summary.found, has_retained);
+                assert_eq!(summary.not_found, has_retained);
+                assert_eq!(summary.uncertain, sites.len());
+            }
+        }
     }
 
     #[tokio::test]

@@ -1,4 +1,4 @@
-import { For, Show, createSignal, type Component } from "solid-js";
+import { For, Show, createSignal, createUniqueId, type Component } from "solid-js";
 import { actions, store } from "../store";
 import type { CheckOutcome } from "../types";
 import { reasonTag } from "../types";
@@ -11,6 +11,8 @@ interface Props {
 
 export const ResultRow: Component<Props> = (props) => {
     const [expanded, setExpanded] = createSignal(false);
+    const drawerId = createUniqueId();
+    const toggle = () => setExpanded((open) => !open);
     const tags = (): string[] => store.tagsBySite[props.outcome.site] ?? [];
     const cleaned = (): string => displayUrl(props.outcome.url);
     const isRetrying = (): boolean => !!store.ui.retrying[props.outcome.site];
@@ -119,28 +121,38 @@ export const ResultRow: Component<Props> = (props) => {
                 props.outcome.kind === "uncertain" ? "uncertain" : ""
             } ${expanded() ? "expanded" : ""}`}
             data-site={props.outcome.site}
-            tabIndex="0"
-            title="Click to view details"
             onClick={(e) => {
-                if ((e.target as HTMLElement).closest("a, button")) return;
-                setExpanded(!expanded());
+                if ((e.target as HTMLElement).closest("a, button, .evidence")) return;
+                toggle();
             }}
         >
             <div class="dot" />
             <div class="site">
-                <span class="site-name">{props.outcome.site}</span>
+                <button
+                    type="button"
+                    class="site-name"
+                    aria-label={`Details for ${props.outcome.site}`}
+                    aria-expanded={expanded()}
+                    aria-controls={expanded() ? drawerId : undefined}
+                    onClick={toggle}
+                >
+                    {props.outcome.site}
+                </button>
                 <For each={tags().slice(0, 2)}>
                     {(t) => (
-                        <span
+                        <button
+                            type="button"
                             class="tag-pill"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                if (!store.filter.tag.includes(t)) actions.toggleTag(t);
+                            aria-label={`Add ${t} filter`}
+                            aria-disabled={store.filter.tag.includes(t)}
+                            onClick={() => {
+                                if (store.filter.tag.includes(t)) return;
+                                actions.toggleTag(t);
                                 actions.toast(`Filter added: ${t}`, "success");
                             }}
                         >
                             {t}
-                        </span>
+                        </button>
                     )}
                 </For>
             </div>
@@ -189,13 +201,12 @@ export const ResultRow: Component<Props> = (props) => {
                     class="row-chevron"
                     title={expanded() ? "Collapse" : "Expand for details"}
                     aria-hidden="true"
-                    aria-expanded={expanded()}
                 >
                     <Icon name="chevron-down" />
                 </span>
             </div>
             <Show when={expanded()}>
-                <div class="evidence" data-testid="evidence-drawer">
+                <div id={drawerId} class="evidence" data-testid="evidence-drawer">
                     <Show when={confidenceChip()}>
                         <div>
                             <span class="evidence-label">Confidence</span>{" "}

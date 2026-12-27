@@ -8,19 +8,30 @@ import tempfile
 import unittest
 
 from compare import compare, load
+from metadata import FIELDS, FILES
 
 
 def report(**counts):
+    row = dict.fromkeys(FIELDS, 0)
+    row.update(entries=1, source_tag_missing=1, freshness_unknown=1, known_present_missing=1)
     return {
         "version": "fixture",
         "suite_sha256": "a" * 64,
-        "metadata": {},
+        "metadata_script_sha256": "c" * 64,
+        "metadata": {"schema_version": 1, "files": {f: row.copy() for f in FILES},
+                     "totals": {key: value * len(FILES) for key, value in row.items()}},
         "synthetic": dict({"tp": 8, "tn": 8, "fp": 1, "fn": 1,
                            "uncertain_positive": 1, "uncertain_negative": 1}, **counts),
     }
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_changed_audit_has_no_metadata_delta(self):
+        current = dict(report(), metadata_script_sha256="d" * 64)
+        result = compare(report(), current)
+        self.assertEqual(result["status"], "incomparable")
+        self.assertNotIn("metadata_changes", result)
+
     def test_same_and_improved(self):
         result = compare(report(), report())
         self.assertEqual(result["status"], "ok")
@@ -66,7 +77,13 @@ class ComparisonTests(unittest.TestCase):
     def test_reject_invalid_reports(self):
         missing = report()
         del missing["synthetic"]["fp"]
+        partial = report()
+        del partial["metadata"]["files"][FILES[0]]["entries"]
+        inconsistent = report()
+        inconsistent["metadata"]["totals"]["disabled"] = 1
         invalid = [None, [], {}, missing, dict(report(), version=" "),
+                   partial, inconsistent, dict(report(), metadata={}),
+                   dict(report(), metadata_script_sha256=None),
                    dict(report(), suite_sha256="g" * 64), dict(report(), metadata=[]),
                    dict(report(), synthetic=None), report(fp=-1), report(fn=True),
                    report(tp=1.0), report(uncertain_negative=None),
@@ -90,6 +107,8 @@ class ComparisonTests(unittest.TestCase):
                 (report(tn=7, fp=2), 1, "regression"),
                 (None, 2, "invalid"),
                 (dict(report(), suite_sha256="b" * 64), 3, "incomparable"),
+                (dict(report(), metadata_script_sha256="d" * 64), 3, "incomparable"),
+                (dict(report(), metadata={}), 2, "invalid"),
             ]:
                 with self.subTest(status=status):
                     current.write_text(json.dumps(data), encoding="utf-8")
