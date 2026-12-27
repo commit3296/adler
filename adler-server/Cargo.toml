@@ -19,6 +19,7 @@ readme = "../README.md"
 include = [
     "src/**/*",
     "benches/**/*",
+    "tests/**/*.rs",
     "web/dist/**/*",
     "Cargo.toml",
     "../README.md",

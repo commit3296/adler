@@ -1861,9 +1861,8 @@ async fn watch_records_baseline_then_reports_no_change() {
 #[test]
 fn mcp_stdio_serves_initialize_tools_resources_prompts() {
     // Spawn the binary with `--mcp` (stdio transport), drive a full
-    // JSON-RPC handshake plus one of each: tools/list, resources/list,
-    // prompts/list. Exercises the same surface a Claude-Desktop-style
-    // host would see when configuring adler-mcp as a subprocess.
+    // JSON-RPC handshake, discovery, and read-only requests from a
+    // legacy host. No external service or user data is needed.
     let mut child = std::process::Command::cargo_bin("adler")
         .expect("cargo bin adler")
         .arg("--mcp")
@@ -1880,6 +1879,9 @@ fn mcp_stdio_serves_initialize_tools_resources_prompts() {
         r#"{"jsonrpc":"2.0","method":"tools/list","id":2}"#,
         r#"{"jsonrpc":"2.0","method":"resources/list","id":3}"#,
         r#"{"jsonrpc":"2.0","method":"prompts/list","id":4}"#,
+        r#"{"jsonrpc":"2.0","method":"resources/templates/list","id":5}"#,
+        r#"{"jsonrpc":"2.0","method":"resources/read","params":{"uri":"adler://registry/tags"},"id":6}"#,
+        r#"{"jsonrpc":"2.0","method":"prompts/get","params":{"name":"audit_registry_health","arguments":{"focus":"signals"}},"id":7}"#,
     ];
     for line in writes {
         writeln!(stdin, "{line}").expect("write stdin");
@@ -1904,19 +1906,35 @@ fn mcp_stdio_serves_initialize_tools_resources_prompts() {
         if let Some(id) = value.get("id").and_then(serde_json::Value::as_u64) {
             responses_by_id.insert(id, value);
         }
-        if responses_by_id.contains_key(&1)
-            && responses_by_id.contains_key(&2)
-            && responses_by_id.contains_key(&3)
-            && responses_by_id.contains_key(&4)
-        {
+        if (1..=7).all(|id| responses_by_id.contains_key(&id)) {
             break;
         }
     }
 
-    let _ = child.wait();
+    assert!(child.wait().unwrap().success());
+    assert_mcp_discovery(&responses_by_id);
 
+    let resource = &responses_by_id[&6]["result"]["contents"][0];
+    assert_eq!(resource["uri"], "adler://registry/tags");
+    assert_eq!(resource["mimeType"], "application/json");
+    let payload: serde_json::Value =
+        serde_json::from_str(resource["text"].as_str().unwrap()).unwrap();
+    assert!(!payload["tags"].as_array().unwrap().is_empty());
+    let message = &responses_by_id[&7]["result"]["messages"][0];
+    assert_eq!(message["role"], "user");
+    assert_eq!(message["content"]["type"], "text");
+    assert!(
+        message["content"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("`signals`")
+    );
+}
+
+fn assert_mcp_discovery(responses_by_id: &std::collections::HashMap<u64, serde_json::Value>) {
     // 1 — initialize
     let init = &responses_by_id[&1];
+    assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
     assert_eq!(init["result"]["serverInfo"]["name"], "adler-mcp");
     assert!(init["result"]["capabilities"]["tools"].is_object());
     assert!(init["result"]["capabilities"]["resources"].is_object());
@@ -1933,6 +1951,7 @@ fn mcp_stdio_serves_initialize_tools_resources_prompts() {
         "doctor_check",
         "get_scan_history",
         "diff_scans",
+        "get_investigation_report",
     ] {
         assert!(
             tool_names.contains(expected),
@@ -1940,7 +1959,7 @@ fn mcp_stdio_serves_initialize_tools_resources_prompts() {
         );
     }
 
-    // 3 — resources/list: the 4 static resources
+    // 3 — resources/list: the static resources
     let resources = responses_by_id[&3]["result"]["resources"]
         .as_array()
         .unwrap();
@@ -1953,6 +1972,7 @@ fn mcp_stdio_serves_initialize_tools_resources_prompts() {
         "registry_tags",
         "registry_disabled",
         "scans_recent",
+        "watchlist_default",
     ] {
         assert!(
             resource_names.contains(expected),
@@ -1974,6 +1994,15 @@ fn mcp_stdio_serves_initialize_tools_resources_prompts() {
             "missing prompt {expected}: have {prompt_names:?}",
         );
     }
+
+    let templates = responses_by_id[&5]["result"]["resourceTemplates"]
+        .as_array()
+        .unwrap();
+    assert!(
+        templates
+            .iter()
+            .any(|item| item["uriTemplate"] == "adler://reports/{id}")
+    );
 }
 
 #[test]

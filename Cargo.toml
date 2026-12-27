@@ -5,10 +5,10 @@ members = ["adler-core", "adler-cli", "adler-server", "adler-mcp"]
 [workspace.package]
 version = "0.17.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 license = "MIT"
 repository = "https://github.com/commit3296/adler"
-homepage = "https://github.com/commit3296/adler"
+homepage = "https://adler-docs.pages.dev/"
 readme = "README.md"
 
 [workspace.dependencies]
@@ -114,7 +114,7 @@ mime_guess = { version = "2", default-features = false }
 # `adler --mcp` is discoverable without an extra feature flag.
 # `schemars` derives JSON Schema for tool argument structs so agents
 # get typed parameter descriptions.
-rmcp = { version = "1", features = [
+rmcp = { version = "3.17", default-features = false, features = [
     "server",
     "transport-io",
     "transport-streamable-http-server",

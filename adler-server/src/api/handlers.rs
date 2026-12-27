@@ -428,21 +428,21 @@ pub(super) async fn get_scan(
         });
     }
     // Fall back to on-disk archive.
-    if let Some(dir) = &state.scans_dir {
-        if let Some(mut ps) = crate::persist::load(dir, &scan_id).await {
-            let related_scans = crate::persist::load_all(dir).await;
-            crate::persist::apply_historical_confidence_overlay(&mut ps, &related_scans);
-            return Ok(Json(ScanSnapshot::Finished {
-                username: ps.username,
-                site_count: ps.site_count,
-                finished: crate::scan::FinishedScan {
-                    summary: ps.summary,
-                    outcomes: ps.outcomes,
-                    identity_clusters: ps.identity_clusters,
-                    elapsed_ms: ps.elapsed_ms,
-                },
-            }));
-        }
+    if let Some(dir) = &state.scans_dir
+        && let Some(mut ps) = crate::persist::load(dir, &scan_id).await
+    {
+        let related_scans = crate::persist::load_all(dir).await;
+        crate::persist::apply_historical_confidence_overlay(&mut ps, &related_scans);
+        return Ok(Json(ScanSnapshot::Finished {
+            username: ps.username,
+            site_count: ps.site_count,
+            finished: crate::scan::FinishedScan {
+                summary: ps.summary,
+                outcomes: ps.outcomes,
+                identity_clusters: ps.identity_clusters,
+                elapsed_ms: ps.elapsed_ms,
+            },
+        }));
     }
     Err(ApiError::not_found(
         "scan_not_found",
@@ -671,11 +671,11 @@ pub(super) async fn stream_scan(
         let stream: SseStream = Box::pin(scan_event_stream(scan));
         return Ok(Sse::new(stream).keep_alive(KeepAlive::new()));
     }
-    if let Some(dir) = &state.scans_dir {
-        if let Some(ps) = crate::persist::load(dir, &scan_id).await {
-            let stream: SseStream = Box::pin(persisted_event_stream(ps));
-            return Ok(Sse::new(stream).keep_alive(KeepAlive::new()));
-        }
+    if let Some(dir) = &state.scans_dir
+        && let Some(ps) = crate::persist::load(dir, &scan_id).await
+    {
+        let stream: SseStream = Box::pin(persisted_event_stream(ps));
+        return Ok(Sse::new(stream).keep_alive(KeepAlive::new()));
     }
     Err(ApiError::not_found(
         "scan_not_found",

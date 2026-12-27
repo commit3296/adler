@@ -41,28 +41,28 @@ use rmcp::ServerHandler;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Json;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::Annotated;
 use rmcp::model::CallToolResult;
-use rmcp::model::Content;
+use rmcp::model::ContentBlock;
 use rmcp::model::GetPromptRequestParams;
+use rmcp::model::GetPromptResponse;
 use rmcp::model::GetPromptResult;
 use rmcp::model::Implementation;
 use rmcp::model::InitializeResult;
 use rmcp::model::ListPromptsResult;
 use rmcp::model::ListResourceTemplatesResult;
 use rmcp::model::ListResourcesResult;
-use rmcp::model::Meta;
 use rmcp::model::PaginatedRequestParams;
 use rmcp::model::ProgressNotificationParam;
 use rmcp::model::Prompt;
 use rmcp::model::PromptArgument;
 use rmcp::model::PromptMessage;
-use rmcp::model::PromptMessageRole;
-use rmcp::model::RawResource;
-use rmcp::model::RawResourceTemplate;
 use rmcp::model::ReadResourceRequestParams;
+use rmcp::model::ReadResourceResponse;
 use rmcp::model::ReadResourceResult;
+use rmcp::model::RequestMetaObject;
 use rmcp::model::Resource;
+use rmcp::model::ResourceTemplate;
+use rmcp::model::Role;
 use rmcp::model::ServerCapabilities;
 use rmcp::service::RequestContext;
 use rmcp::tool;
@@ -284,7 +284,7 @@ impl AdlerMcp {
     pub async fn scan_username(
         &self,
         Parameters(args): Parameters<ScanUsernameArgs>,
-        meta: Meta,
+        meta: RequestMetaObject,
         peer: Peer<RoleServer>,
     ) -> Result<Json<ScanOutput>, rmcp::ErrorData> {
         let username = Username::new(args.username.clone())
@@ -327,7 +327,7 @@ impl AdlerMcp {
     pub async fn scan_batch(
         &self,
         Parameters(args): Parameters<ScanBatchArgs>,
-        meta: Meta,
+        meta: RequestMetaObject,
         peer: Peer<RoleServer>,
     ) -> Result<Json<BatchScanOutput>, rmcp::ErrorData> {
         if args.usernames.is_empty() {
@@ -498,7 +498,7 @@ impl AdlerMcp {
                 Ok(CallToolResult::structured(value))
             }
             InvestigationReportFormat::Markdown => {
-                Ok(CallToolResult::success(vec![Content::text(
+                Ok(CallToolResult::success(vec![ContentBlock::text(
                     render_investigation_report_markdown(&report),
                 )]))
             }
@@ -554,7 +554,7 @@ impl AdlerMcp {
         &self,
         sites: Arc<Vec<adler_core::Site>>,
         username: Username,
-        meta: &Meta,
+        meta: &RequestMetaObject,
         peer: &Peer<RoleServer>,
         concurrency: Option<usize>,
     ) -> Result<Vec<CheckOutcome>, rmcp::ErrorData> {
@@ -589,12 +589,11 @@ impl AdlerMcp {
                 #[allow(clippy::cast_precision_loss)]
                 let progress = count as f64;
                 let _ = peer
-                    .notify_progress(ProgressNotificationParam {
-                        progress_token: token.clone(),
-                        progress,
-                        total: Some(total),
-                        message: Some(format!("{}: {:?}", outcome.site, outcome.kind)),
-                    })
+                    .notify_progress(
+                        ProgressNotificationParam::new(token.clone(), progress)
+                            .with_total(total)
+                            .with_message(format!("{}: {:?}", outcome.site, outcome.kind)),
+                    )
                     .await;
             }
         }
@@ -681,6 +680,8 @@ fn watchlist_resource_error(err: &WatchlistResourceError) -> rmcp::ErrorData {
     }
 }
 
+// rmcp handlers return futures even when the response is already in memory.
+#[allow(clippy::unused_async_trait_impl)]
 #[tool_handler]
 impl ServerHandler for AdlerMcp {
     fn get_info(&self) -> InitializeResult {
@@ -730,7 +731,7 @@ impl ServerHandler for AdlerMcp {
         &self,
         req: GetPromptRequestParams,
         _ctx: RequestContext<RoleServer>,
-    ) -> Result<GetPromptResult, rmcp::ErrorData> {
+    ) -> Result<GetPromptResponse, rmcp::ErrorData> {
         let spec = PROMPT_SPECS
             .iter()
             .find(|s| s.name == req.name)
@@ -739,10 +740,9 @@ impl ServerHandler for AdlerMcp {
             })?;
         let args = req.arguments.unwrap_or_default();
         let text = render_prompt(spec, &args)?;
-        let mut result =
-            GetPromptResult::new(vec![PromptMessage::new_text(PromptMessageRole::User, text)]);
+        let mut result = GetPromptResult::new(vec![PromptMessage::new_text(Role::User, text)]);
         result.description = Some(spec.description.to_owned());
-        Ok(result)
+        Ok(result.into())
     }
 
     async fn list_resources(
@@ -753,12 +753,9 @@ impl ServerHandler for AdlerMcp {
         let resources: Vec<Resource> = STATIC_RESOURCES
             .iter()
             .map(|spec| {
-                Annotated::new(
-                    RawResource::new(spec.uri, spec.name)
-                        .with_description(spec.description.to_owned())
-                        .with_mime_type(JSON_MIME.to_owned()),
-                    None,
-                )
+                Resource::new(spec.uri, spec.name)
+                    .with_description(spec.description.to_owned())
+                    .with_mime_type(JSON_MIME.to_owned())
             })
             .collect();
         Ok(ListResourcesResult {
@@ -772,49 +769,38 @@ impl ServerHandler for AdlerMcp {
         _req: Option<PaginatedRequestParams>,
         _ctx: RequestContext<RoleServer>,
     ) -> Result<ListResourceTemplatesResult, rmcp::ErrorData> {
-        let scan_by_id = Annotated::new(
-            RawResourceTemplate::new("adler://scans/{id}", "scan_by_id")
-                .with_description(
-                    "Read one persisted scan by id (filename stem). Returns the full \
-                     scan JSON envelope as written by `adler --web` to \
-                     $XDG_CACHE_HOME/adler/scans/{id}.json."
-                        .to_owned(),
-                )
-                .with_mime_type(JSON_MIME.to_owned()),
-            None,
-        );
-        let scan_diff = Annotated::new(
-            RawResourceTemplate::new("adler://scans/{from}/diff/{to}", "scan_diff")
-                .with_description(
-                    "Compare two persisted scan ids. Returns added_found, removed_found, \
-                     verdict_changes, and evidence_changes from the scan history directory."
-                        .to_owned(),
-                )
-                .with_mime_type(JSON_MIME.to_owned()),
-            None,
-        );
-        let scan_timeline = Annotated::new(
-            RawResourceTemplate::new("adler://timelines/{username}", "scan_timeline")
-                .with_description(
-                    "Build a persisted scan timeline for one username. Returns profile \
-                     lifecycle summaries plus first_seen, disappeared, reappeared, and \
-                     evidence_changed events from the scan history directory."
-                        .to_owned(),
-                )
-                .with_mime_type(JSON_MIME.to_owned()),
-            None,
-        );
-        let investigation_report = Annotated::new(
-            RawResourceTemplate::new("adler://reports/{id}", "investigation_report")
+        let scan_by_id = ResourceTemplate::new("adler://scans/{id}", "scan_by_id")
+            .with_description(
+                "Read one persisted scan by id (filename stem). Returns the full \
+                 scan JSON envelope as written by `adler --web` to \
+                 $XDG_CACHE_HOME/adler/scans/{id}.json."
+                    .to_owned(),
+            )
+            .with_mime_type(JSON_MIME.to_owned());
+        let scan_diff = ResourceTemplate::new("adler://scans/{from}/diff/{to}", "scan_diff")
+            .with_description(
+                "Compare two persisted scan ids. Returns added_found, removed_found, \
+                 verdict_changes, and evidence_changes from the scan history directory."
+                    .to_owned(),
+            )
+            .with_mime_type(JSON_MIME.to_owned());
+        let scan_timeline = ResourceTemplate::new("adler://timelines/{username}", "scan_timeline")
+            .with_description(
+                "Build a persisted scan timeline for one username. Returns profile \
+                 lifecycle summaries plus first_seen, disappeared, reappeared, and \
+                 evidence_changed events from the scan history directory."
+                    .to_owned(),
+            )
+            .with_mime_type(JSON_MIME.to_owned());
+        let investigation_report =
+            ResourceTemplate::new("adler://reports/{id}", "investigation_report")
                 .with_description(
                     "Read one persisted scan by id and return the derived JSON \
-                     InvestigationReport with evidence, confidence, identity clusters, \
-                     and timeline context."
+                 InvestigationReport with evidence, confidence, identity clusters, \
+                 and timeline context."
                         .to_owned(),
                 )
-                .with_mime_type(JSON_MIME.to_owned()),
-            None,
-        );
+                .with_mime_type(JSON_MIME.to_owned());
         Ok(ListResourceTemplatesResult {
             resource_templates: vec![scan_by_id, scan_diff, scan_timeline, investigation_report],
             ..Default::default()
@@ -825,7 +811,7 @@ impl ServerHandler for AdlerMcp {
         &self,
         req: ReadResourceRequestParams,
         _ctx: RequestContext<RoleServer>,
-    ) -> Result<ReadResourceResult, rmcp::ErrorData> {
+    ) -> Result<ReadResourceResponse, rmcp::ErrorData> {
         let payload = self.render_resource(&req.uri).map_err(|e| match e {
             ResourceError::Unknown => {
                 rmcp::ErrorData::invalid_params(format!("unknown resource URI {:?}", req.uri), None)
@@ -842,7 +828,7 @@ impl ServerHandler for AdlerMcp {
             ResourceError::Watchlist(err) => watchlist_resource_error(&err),
         })?;
         let contents = json_resource_contents(payload, &req.uri);
-        Ok(ReadResourceResult::new(vec![contents]))
+        Ok(ReadResourceResult::new(vec![contents]).into())
     }
 }
 

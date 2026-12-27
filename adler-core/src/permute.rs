@@ -95,10 +95,10 @@ pub fn permute(username: &Username, level: PermuteLevel) -> Vec<Username> {
 
 /// Insert a candidate that is already known to be a valid username.
 fn add(out: &mut Vec<Username>, seen: &mut HashSet<String>, candidate: String) {
-    if seen.insert(candidate.clone()) {
-        if let Ok(u) = Username::new(candidate) {
-            out.push(u);
-        }
+    if seen.insert(candidate.clone())
+        && let Ok(u) = Username::new(candidate)
+    {
+        out.push(u);
     }
 }
 

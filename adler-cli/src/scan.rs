@@ -85,10 +85,10 @@ pub(crate) async fn run_scan(cli: &Cli, client: &Client, sites: &[Site]) -> Resu
         live.then_some(display),
     )
     .await;
-    if let Some(cache) = &cache {
-        if let Err(err) = cache.save() {
-            tracing::warn!(error = %err, "failed to persist cache");
-        }
+    if let Some(cache) = &cache
+        && let Err(err) = cache.save()
+    {
+        tracing::warn!(error = %err, "failed to persist cache");
     }
     let elapsed = started.elapsed();
 
@@ -509,10 +509,10 @@ async fn run_batch(
         }
         results.push((raw.clone(), outcomes));
     }
-    if let Some(cache) = &cache {
-        if let Err(err) = cache.save() {
-            tracing::warn!(error = %err, "failed to persist cache");
-        }
+    if let Some(cache) = &cache
+        && let Err(err) = cache.save()
+    {
+        tracing::warn!(error = %err, "failed to persist cache");
     }
     let elapsed = started.elapsed();
 

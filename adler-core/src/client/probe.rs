@@ -123,26 +123,26 @@ impl Client {
     /// site isn't `bot-protected`, or (c) the browser fetch fails — so
     /// callers get the same `Option<RawResponse>` shape either way.
     pub async fn fetch_for_doctor(&self, site: &Site, url: &str) -> Option<RawResponse> {
-        if let Some(backend) = self.browser.as_deref() {
-            if routes_through_browser(site) {
-                let parsed = url::Url::parse(url).ok()?;
-                match backend
-                    .fetch(&parsed, &site.request_headers, BROWSER_TIMEOUT)
-                    .await
-                {
-                    Ok(page) => {
-                        return Some(RawResponse {
-                            status: page.status,
-                            final_url: page.final_url.to_string(),
-                            body: page.body,
-                        });
-                    }
-                    Err(err) => {
-                        tracing::warn!(
-                            site = %site.name, %url, error = %err,
-                            "browser fetch failed in doctor; falling back to raw HTTP",
-                        );
-                    }
+        if let Some(backend) = self.browser.as_deref()
+            && routes_through_browser(site)
+        {
+            let parsed = url::Url::parse(url).ok()?;
+            match backend
+                .fetch(&parsed, &site.request_headers, BROWSER_TIMEOUT)
+                .await
+            {
+                Ok(page) => {
+                    return Some(RawResponse {
+                        status: page.status,
+                        final_url: page.final_url.to_string(),
+                        body: page.body,
+                    });
+                }
+                Err(err) => {
+                    tracing::warn!(
+                        site = %site.name, %url, error = %err,
+                        "browser fetch failed in doctor; falling back to raw HTTP",
+                    );
                 }
             }
         }
@@ -174,17 +174,16 @@ impl Client {
         // crate can't express), we let validate's warn-log stand
         // and silently fall through — the rest of the probe still
         // works.
-        if let Some(pat) = &site.regex_check {
-            if let Ok(re) = regex::Regex::new(pat) {
-                if !re.is_match(username.as_str()) {
-                    return uncertain(
-                        &site.name,
-                        url,
-                        Instant::now(),
-                        UncertainReason::UsernameNotAllowed,
-                    );
-                }
-            }
+        if let Some(pat) = &site.regex_check
+            && let Ok(re) = regex::Regex::new(pat)
+            && !re.is_match(username.as_str())
+        {
+            return uncertain(
+                &site.name,
+                url,
+                Instant::now(),
+                UncertainReason::UsernameNotAllowed,
+            );
         }
 
         // Resolve an operator session if the site's access policy names
@@ -216,47 +215,47 @@ impl Client {
         // A site is "bot-protected" in the routing sense if it carries
         // the legacy tag OR declares any specific protection mechanism
         // via the new `protection` field — either signal is enough.
-        if let Some(backend) = &self.browser {
-            if routes_through_browser(site) {
-                if self.browser_budget.try_consume() {
-                    let started = Instant::now();
-                    let req = FetchRequest {
-                        method: site.request_method,
-                        url: &url,
-                        body: None,
-                        user_agent: None,
-                        headers,
-                        want_body: true,
-                    };
-                    let fetcher = BrowserFetcher::new(Arc::clone(backend));
-                    let mut outcome = match fetcher.fetch(&req).await {
-                        Ok(resp) => self.finish(
-                            site,
-                            username,
-                            url,
-                            started,
-                            &resp,
-                            ProbeEvidenceContext {
-                                transport: TransportTier::Browser,
-                                escalations: 0,
-                                authenticated,
-                            },
-                        ),
-                        Err(FetchError(reason)) => uncertain(&site.name, url, started, reason),
-                    };
-                    outcome.transport = Some(TransportTier::Browser);
-                    return outcome;
-                }
-                tracing::warn!(site = %site.name, "browser budget exhausted");
-                let mut outcome = uncertain(
-                    &site.name,
-                    url,
-                    Instant::now(),
-                    UncertainReason::BrowserBudget,
-                );
+        if let Some(backend) = &self.browser
+            && routes_through_browser(site)
+        {
+            if self.browser_budget.try_consume() {
+                let started = Instant::now();
+                let req = FetchRequest {
+                    method: site.request_method,
+                    url: &url,
+                    body: None,
+                    user_agent: None,
+                    headers,
+                    want_body: true,
+                };
+                let fetcher = BrowserFetcher::new(Arc::clone(backend));
+                let mut outcome = match fetcher.fetch(&req).await {
+                    Ok(resp) => self.finish(
+                        site,
+                        username,
+                        url,
+                        started,
+                        &resp,
+                        ProbeEvidenceContext {
+                            transport: TransportTier::Browser,
+                            escalations: 0,
+                            authenticated,
+                        },
+                    ),
+                    Err(FetchError(reason)) => uncertain(&site.name, url, started, reason),
+                };
                 outcome.transport = Some(TransportTier::Browser);
                 return outcome;
             }
+            tracing::warn!(site = %site.name, "browser budget exhausted");
+            let mut outcome = uncertain(
+                &site.name,
+                url,
+                Instant::now(),
+                UncertainReason::BrowserBudget,
+            );
+            outcome.transport = Some(TransportTier::Browser);
+            return outcome;
         }
 
         // Phase 2: route pure-`TlsFingerprint` sites through the
@@ -327,18 +326,17 @@ impl Client {
         let host = host_of(&url);
 
         // robots.txt gate, before consuming a throttle slot or probing.
-        if let Some(robots) = &self.robots {
-            if let Some((origin, path)) = origin_and_path(&url) {
-                if !robots.allowed(&origin, &path).await {
-                    tracing::debug!(%url, "skipped by robots.txt");
-                    return uncertain(
-                        &site.name,
-                        url,
-                        Instant::now(),
-                        UncertainReason::RobotsDisallowed,
-                    );
-                }
-            }
+        if let Some(robots) = &self.robots
+            && let Some((origin, path)) = origin_and_path(&url)
+            && !robots.allowed(&origin, &path).await
+        {
+            tracing::debug!(%url, "skipped by robots.txt");
+            return uncertain(
+                &site.name,
+                url,
+                Instant::now(),
+                UncertainReason::RobotsDisallowed,
+            );
         }
 
         // Global cap first (gates every request), then per-host spacing.
