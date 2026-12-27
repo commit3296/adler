@@ -9,9 +9,8 @@ name: doctor
 #   transient  — reported Uncertain (rate limit, Cloudflare challenge, or a
 #                network blip — common from CI datacenter IPs).
 #
-# The job goes red only on structural failures, so routine CI-IP rate
-# limiting doesn't cause nightly noise. The full report is uploaded as an
-# artifact and written to the run summary either way.
+# Incomplete reports fail the run. Repeated structural failures go to
+# the aggregate job for review. Transient failures are informational.
 
 on:
   schedule:
@@ -54,8 +53,22 @@ jobs:
 
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
 
+      # adler-cli links adler-server, which embeds web/dist at compile time.
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: adler-server/web/package-lock.json
+
+      - name: Build adler-web frontend
+        working-directory: adler-server/web
+        run: |
+          npm ci
+          npm run build
+
       - name: Build release binary
-        run: cargo build --release -p adler-cli
+        run: cargo build --locked --release -p adler-cli
 
       - name: Run doctor over all sites
         run: |
@@ -74,13 +87,21 @@ jobs:
           # readable format. The downstream aggregate-and-pr job's
           # script auto-detects either format, so the artifact stays
           # backward-compatible with prior runs.
-          set +e
+          status=0
           ./target/release/adler ${{ matrix.sites_arg }} ${{ matrix.no_wmn }} \
             --doctor --nsfw --format ndjson \
             --no-cache --max-retries 0 --rotate-ua --timeout 10 \
-            > report.txt 2> doctor.log
-          echo "doctor exit code: $?"
-          tail -n 1 report.txt || true
+            > report.txt 2> doctor.log || status=$?
+          # Exit 1 also covers ordinary site failures. Require a complete
+          # report before passing anything to the stateful aggregate job.
+          if (( status > 1 )) || ! jq -se '
+            (.[-1].type == "summary") and (.[-1].total > 0)
+            and (.[-1].total == (length - 1))
+          ' report.txt >/dev/null; then
+            echo "::error::Incomplete doctor report (exit $status). See doctor.log."
+            exit 1
+          fi
+          tail -n 1 report.txt
 
       - name: Classify and summarise
         run: |
@@ -128,17 +149,13 @@ jobs:
             doctor.log
           retention-days: 14
 
-      - name: Fail on structural breakage
+      - name: Report structural breakage
         run: |
           if [ "${STRUCTURAL:-0}" -gt 0 ]; then
-            echo "::error::${STRUCTURAL} site(s) have structural detection failures in the ${{ matrix.tranche }} tranche — see the run summary"
-            # Don't exit non-zero — the aggregate-and-pr job consumes
-            # the reports next, and a failed matrix job skips that
-            # downstream step. The PR is the human-review surface;
-            # the workflow run only flags transient infra problems.
-            true
+            echo "::warning::${STRUCTURAL} site(s) have structural detection failures in the ${{ matrix.tranche }} tranche — see the run summary"
+          else
+            echo "no structural failures in the ${{ matrix.tranche }} tranche"
           fi
-          echo "no structural failures in the ${{ matrix.tranche }} tranche; transient bans (if any) ignored"
 
   # ────────────────────────────────────────────────────────────────
   # Aggregate the matrix reports against a cross-run state branch and

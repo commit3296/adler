@@ -12,6 +12,22 @@ release and CI supply chain auditable.
 - The `main` branch is protected through PR review, required checks, and
   CODEOWNERS review.
 
+## Rust dependency audits
+
+Run these checks from the repository root to reproduce the Audit workflow.
+
+```sh
+cargo install cargo-audit --version 0.23.0 --locked
+cargo audit --deny yanked --file Cargo.lock
+cargo audit --deny yanked --file fuzz/Cargo.lock
+```
+
+Vulnerabilities and yanked crates fail the check. Review other warnings
+in the run summary. A weekly run with blocking findings creates or updates
+one tracking issue. The issue job is optional, so check the audit result
+directly if GitHub API limits prevent an update. Close the issue once both
+lockfiles pass.
+
 ## Pinned inputs
 
 GitHub Actions and Docker base images are intentionally pinned to immutable

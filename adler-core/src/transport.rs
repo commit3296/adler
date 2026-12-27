@@ -168,11 +168,11 @@ impl Fetcher for HttpFetcher {
             String::new()
         };
 
-        if !body.is_empty() {
-            if let Some(reason) = ban::detect_in_body(&body) {
-                tracing::warn!(url = %req.url, %reason, "ban-like body");
-                return Err(FetchError(reason));
-            }
+        if !body.is_empty()
+            && let Some(reason) = ban::detect_in_body(&body)
+        {
+            tracing::warn!(url = %req.url, %reason, "ban-like body");
+            return Err(FetchError(reason));
         }
 
         Ok(FetchResponse {
@@ -249,10 +249,10 @@ async fn send(
     let mut request = client.request(method, url);
     let has = |name: &str| headers.keys().any(|k| k.eq_ignore_ascii_case(name));
     // Rotation/default UA only when the headers don't set their own.
-    if let Some(ua) = ua {
-        if !has("user-agent") {
-            request = request.header(reqwest::header::USER_AGENT, ua);
-        }
+    if let Some(ua) = ua
+        && !has("user-agent")
+    {
+        request = request.header(reqwest::header::USER_AGENT, ua);
     }
     for (k, v) in headers {
         request = request.header(k, v);
@@ -388,11 +388,11 @@ mod impersonate {
                 String::new()
             };
 
-            if !body.is_empty() {
-                if let Some(reason) = ban::detect_in_body(&body) {
-                    tracing::warn!(url = %req.url, %reason, "ban-like body");
-                    return Err(FetchError(reason));
-                }
+            if !body.is_empty()
+                && let Some(reason) = ban::detect_in_body(&body)
+            {
+                tracing::warn!(url = %req.url, %reason, "ban-like body");
+                return Err(FetchError(reason));
             }
 
             Ok(FetchResponse {
@@ -416,10 +416,10 @@ mod impersonate {
         // wreq's emulation already sets a Chrome User-Agent on every
         // request; only override when we have a rotation UA AND the
         // caller hasn't put their own UA in headers.
-        if let Some(ua) = ua {
-            if !has("user-agent") {
-                request = request.header(wreq::header::USER_AGENT, ua);
-            }
+        if let Some(ua) = ua
+            && !has("user-agent")
+        {
+            request = request.header(wreq::header::USER_AGENT, ua);
         }
         for (k, v) in headers {
             request = request.header(k, v);

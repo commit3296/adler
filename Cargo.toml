@@ -3,12 +3,12 @@ resolver = "3"
 members = ["adler-core", "adler-cli", "adler-server", "adler-mcp"]
 
 [workspace.package]
-version = "0.16.0"
+version = "0.17.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 license = "MIT"
 repository = "https://github.com/commit3296/adler"
-homepage = "https://github.com/commit3296/adler"
+homepage = "https://adler-docs.pages.dev/"
 readme = "README.md"
 
 [workspace.dependencies]
@@ -57,7 +57,6 @@ anyhow = "1"
 # so we drop both and save the tables.
 indicatif = { version = "0.18", default-features = false }
 fastrand = "2"
-open = "5"
 scraper = "0.27"
 regex = "1"
 # Browser backend (bot-protected sites). chromiumoxide drives Chrome via the
@@ -99,7 +98,6 @@ tower-http = { version = "0.7", default-features = false, features = [
     "cors",
     "trace",
 ] }
-tokio-stream = { version = "0.1", default-features = false }
 async-stream = "0.3"
 # Embed the SolidJS `adler-web/dist/` bundle into the binary so
 # `adler --web` ships a self-contained UI.
@@ -114,7 +112,7 @@ mime_guess = { version = "2", default-features = false }
 # `adler --mcp` is discoverable without an extra feature flag.
 # `schemars` derives JSON Schema for tool argument structs so agents
 # get typed parameter descriptions.
-rmcp = { version = "1", features = [
+rmcp = { version = "3.17", default-features = false, features = [
     "server",
     "transport-io",
     "transport-streamable-http-server",

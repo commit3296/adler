@@ -384,6 +384,6 @@ mod tests {
     fn empty_input_returns_empty() {
         let findings: Vec<EscalationFinding> =
             analyze_escalation_history(std::iter::empty::<&[CheckOutcome]>(), 0.5, 1);
-        assert!(findings.is_empty());
+        assert_eq!(findings, []);
     }
 }

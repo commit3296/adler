@@ -565,7 +565,7 @@ mod tests {
             .await;
 
         let mut finished = handle.finished().await.expect("finished");
-        assert!(finished.identity_clusters.is_empty());
+        assert_eq!(finished.identity_clusters, []);
 
         handle
             .replace_outcome(found_with_website("GitLab", "https://alice.dev"))

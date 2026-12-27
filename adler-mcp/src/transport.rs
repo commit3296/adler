@@ -38,15 +38,14 @@ use crate::AdlerMcp;
 /// Returns an error if the transport handshake fails or the server
 /// loop terminates abnormally.
 pub async fn run_stdio(server: AdlerMcp) -> crate::Result<()> {
-    let service = server
+    server
         .serve(stdio())
         .await
-        .map_err(|e| crate::Error::Service(e.to_string()))?;
-    service
+        .map_err(|e| crate::Error::Service(e.to_string()))?
         .waiting()
         .await
-        .map_err(|e| crate::Error::Service(e.to_string()))?;
-    Ok(())
+        .map(|_| ())
+        .map_err(|e| crate::Error::Service(e.to_string()))
 }
 
 /// Default MCP endpoint path under the HTTP server. Mounted via

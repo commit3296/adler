@@ -1991,7 +1991,7 @@ mod tests {
         assert_eq!(prefer.len(), 1);
         assert_eq!(prefer[0].as_str(), "ru");
         // Hard geo stays empty — the tag is soft.
-        assert!(r.sites()[0].access.geo.is_empty());
+        assert_eq!(r.sites()[0].access.geo, []);
     }
 
     #[test]
@@ -2029,7 +2029,7 @@ mod tests {
         }"#;
         let r = Registry::from_json_str(json).unwrap();
         assert_eq!(r.sites()[0].access.geo[0].as_str(), "pl");
-        assert!(r.sites()[0].access.prefer_geo.is_empty());
+        assert_eq!(r.sites()[0].access.prefer_geo, []);
     }
 
     #[test]

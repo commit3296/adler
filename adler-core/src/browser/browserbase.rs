@@ -295,12 +295,11 @@ impl BrowserBackend for BrowserbaseBackend {
                     };
                     if evt.session_id.as_deref() == Some(&sid_for_collector)
                         && evt.method == "Network.responseReceived"
+                        && let Some((status, url)) = extract_document_response(&evt)
                     {
-                        if let Some((status, url)) = extract_document_response(&evt) {
-                            let mut g = captured_clone.lock().await;
-                            if g.is_none() {
-                                *g = Some((status, url));
-                            }
+                        let mut g = captured_clone.lock().await;
+                        if g.is_none() {
+                            *g = Some((status, url));
                         }
                     }
                 }

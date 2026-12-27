@@ -150,7 +150,7 @@ site.
 | ------------- | ---- | ---------------------------------------------------- |
 | `adler-core`  | lib  | Detection engine, site registry, executor.          |
 | `adler-server`| lib  | HTTP API + SSE streaming + scan persistence; embeds the SolidJS web UI via `rust-embed`. |
-| `adler-mcp`   | lib  | Model Context Protocol server (`rmcp 1.7`); exposes the OSINT surface to AI agents over stdio + Streamable HTTP+SSE. |
+| `adler-mcp`   | lib  | Model Context Protocol server (`rmcp`); exposes the OSINT surface to AI agents over stdio + Streamable HTTP+SSE. |
 | `adler-cli`   | bin  | `adler` command-line interface; `--web` launches the embedded server + UI in-process; `--mcp` / `--mcp-http` launch the MCP server. |
 
 ## Install
@@ -172,10 +172,12 @@ From source:
 ```bash
 git clone https://github.com/commit3296/adler.git
 cd adler
-cargo install --path adler-cli
+# Use Node.js 24 to build the embedded Web UI.
+(cd adler-server/web && npm ci && npm run build)
+cargo install --locked --path adler-cli
 ```
 
-Requires Rust ≥ 1.85. The installed binary is `adler`. The library
+Requires Rust ≥ 1.88. The installed binary is `adler`. The library
 ([`adler-core`](https://crates.io/crates/adler-core)) is published separately
 for embedding the engine in your own tools — see the
 [*Library*](#library) section below.
@@ -191,7 +193,7 @@ transparency log). The signature (`.sig`) and certificate (`.pem`) are
 uploaded alongside each archive on the release page.
 
 ```bash
-TAG=v0.11.3                                  # or whichever release
+TAG=v0.17.0                                  # or whichever release
 ARCHIVE=adler-x86_64-unknown-linux-gnu.tar.gz
 
 # Pull the archive + its signature + certificate from the release.
@@ -228,7 +230,8 @@ back to floating tags in drive-by maintenance.
 ## Build & run
 
 ```bash
-cargo build --workspace
+(cd adler-server/web && npm ci && npm run build)
+cargo build --locked --workspace
 cargo run -p adler-cli -- alice
 ```
 
@@ -436,7 +439,7 @@ own runtime.
 
 ```toml
 [dependencies]
-adler-core = "0.10"
+adler-core = "0.17"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -448,10 +451,10 @@ page. The complete API reference is on
 
 ## Site registry
 
-The default registry (`adler-core/data/sites.json`, ~2.5k sites) is
-generated from MIT-licensed upstream data — Sherlock + Maigret + an
-opt-in WhatsMyName tranche (CC BY-SA 4.0; pass `--no-wmn` to drop it
-when redistributing scan output under MIT only). Detections are imported
+The base registry (`adler-core/data/sites.json`) contains 1,900 entries
+under MIT. By default Adler also loads 675 WhatsMyName entries under
+CC BY-SA 4.0. Pass `--no-wmn` to use the base registry alone.
+Detections are imported
 **unverified** — `adler --doctor` validates every signal, `--doctor
 --fix` proposes corrected ones, and `--doctor --fix --apply --sites
 <path>` (since v0.12) patches them straight into the JSON file with

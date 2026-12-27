@@ -22,13 +22,16 @@ line per check and exiting non-zero if any fail.
 
 ```bash
 # Build the binary once.
-cargo build --release -p adler-cli
+(cd adler-server/web && npm ci && npm run build)
+cargo build --locked --release -p adler-cli
+
+# Skip the two checks that contact external sites.
+export ADLER_MCP_SKIP_LIVE=1
 
 # Stdio probe (no extra deps).
 python3 adler-mcp/examples/probe_stdio.py
 
 # HTTP+SSE probe.
-pip install requests
 python3 adler-mcp/examples/probe_http.py
 ```
 
@@ -39,7 +42,7 @@ with `ADLER_MCP_PORT=…`.
 
 ```
 == handshake ==
-  [PASS] initialize  server v0.11.7
+  [PASS] initialize  server v0.17.0
   [PASS] capability advertised: tools
   [PASS] capability advertised: resources
   [PASS] capability advertised: prompts
@@ -52,7 +55,7 @@ with `ADLER_MCP_PORT=…`.
 == summary == … PASS
 ```
 
-The scan-related checks make real outbound HTTP requests against
+With ADLER_MCP_SKIP_LIVE unset, the scan checks make HTTP requests against
 the matching sites in the registry — the probes count as "live"
 smoke tests in that sense.
 

@@ -23,9 +23,9 @@ bin-dir = "adler{ binary-ext }"
 pkg-fmt = "tgz"
 
 [dependencies]
-adler-core = { path = "../adler-core", version = "0.16.0" }
-adler-server = { path = "../adler-server", version = "0.16.0" }
-adler-mcp = { path = "../adler-mcp", version = "0.16.0" }
+adler-core = { path = "../adler-core", version = "0.17.0" }
+adler-server = { path = "../adler-server", version = "0.17.0" }
+adler-mcp = { path = "../adler-mcp", version = "0.17.0" }
 anyhow.workspace = true
 clap.workspace = true
 clap_complete.workspace = true
@@ -33,7 +33,6 @@ clap_mangen.workspace = true
 futures.workspace = true
 secrecy.workspace = true
 indicatif.workspace = true
-open.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

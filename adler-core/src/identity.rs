@@ -802,7 +802,7 @@ mod tests {
                 found("Mastodon", &[("name", "alice")]),
             ],
         );
-        assert!(weak_name.is_empty());
+        assert_eq!(weak_name, []);
     }
 
     #[test]
@@ -810,7 +810,7 @@ mod tests {
         let clusters =
             build_identity_clusters("alice", &[found("GitHub", &[]), found("GitLab", &[])]);
 
-        assert!(clusters.is_empty());
+        assert_eq!(clusters, []);
     }
 
     #[test]
@@ -837,7 +837,7 @@ mod tests {
 
         let clusters = build_identity_clusters("alice", &[github, gitlab]);
 
-        assert!(clusters.is_empty());
+        assert_eq!(clusters, []);
     }
 
     #[test]
@@ -864,7 +864,7 @@ mod tests {
 
         let clusters = build_identity_clusters("alice", &[github, gitlab]);
 
-        assert!(clusters.is_empty());
+        assert_eq!(clusters, []);
     }
 
     #[test]
@@ -930,7 +930,7 @@ mod tests {
             ],
         );
 
-        assert!(clusters.is_empty());
+        assert_eq!(clusters, []);
     }
 
     #[test]
@@ -1005,7 +1005,7 @@ mod tests {
         let mut outcome = found("GitHub", &[("name", "Alice Example")]);
         outcome.kind = MatchKind::NotFound;
 
-        assert!(build_identity_clusters("alice", &[outcome]).is_empty());
+        assert_eq!(build_identity_clusters("alice", &[outcome]), []);
     }
 
     #[test]
@@ -1075,7 +1075,7 @@ mod tests {
             ],
         );
 
-        assert!(clusters.is_empty());
+        assert_eq!(clusters, []);
     }
 
     #[test]

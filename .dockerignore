@@ -4,6 +4,7 @@
 /fuzz/corpus
 /node_modules
 /adler-server/web/node_modules
+/adler-server/web/dist
 /.git
 /.github
 *.md

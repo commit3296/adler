@@ -1001,7 +1001,7 @@ mod tests {
             3 => MatchKind::Uncertain,
             _ => MatchKind::NotFound,
         };
-        if generation > 0 && idx % 20 == 0 {
+        if generation > 0 && idx.is_multiple_of(20) {
             kind = MatchKind::NotFound;
         } else if generation > 0 && idx % 20 == 2 {
             kind = MatchKind::Found;
@@ -1017,12 +1017,12 @@ mod tests {
             evidence: Vec::new(),
             profile_evidence: Vec::new(),
             confidence: adler_core::ConfidenceScore::default(),
-            transport: Some(if idx % 7 == 0 {
+            transport: Some(if idx.is_multiple_of(7) {
                 TransportTier::Browser
             } else {
                 TransportTier::Http
             }),
-            escalations: u8::from(idx % 7 == 0),
+            escalations: u8::from(idx.is_multiple_of(7)),
         };
 
         match kind {
@@ -1054,7 +1054,7 @@ mod tests {
                             Some(EvidenceAccessPath::new(
                                 outcome.transport.unwrap_or(TransportTier::Http),
                                 outcome.escalations,
-                                idx % 11 == 0,
+                                idx.is_multiple_of(11),
                             )),
                         ));
                 }
@@ -1779,7 +1779,7 @@ mod tests {
             previous.summary.found + previous.summary.not_found + previous.summary.uncertain,
             2_500
         );
-        assert!(!previous.identity_clusters.is_empty());
+        assert_ne!(previous.identity_clusters, []);
 
         let raw = serde_json::to_string(&previous).unwrap();
         let decoded: PersistedScan = serde_json::from_str(&raw).unwrap();
