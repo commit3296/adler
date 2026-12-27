@@ -150,14 +150,17 @@ def expect_error(body, want_id: int | None, label: str, text: str):
     return error
 
 
-def wait_for_listener(timeout: float = 6.0) -> None:
-    deadline = time.time() + timeout
-    while time.time() < deadline:
+def wait_for_listener(proc: subprocess.Popen, timeout: float = 30.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            raise RuntimeError(f"MCP server exited during startup (status {proc.returncode})")
         try:
             post_json(None, timeout=0.5).close()
             return
         except OSError:
             time.sleep(0.2)
+    raise TimeoutError(f"MCP server did not start at {URL} within {timeout}s")
 
 
 def main() -> int:
@@ -167,7 +170,6 @@ def main() -> int:
         stderr=subprocess.PIPE,
         text=True,
     )
-    wait_for_listener()
 
     session_id: str | None = None
     next_id = [1]
@@ -192,6 +194,7 @@ def main() -> int:
         return resp
 
     try:
+        wait_for_listener(proc)
         # === handshake ===
         print("\n== handshake ==")
         resp = call(
@@ -460,6 +463,7 @@ def main() -> int:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
+            proc.wait()
         banner = ""
         if proc.stderr is not None:
             banner = proc.stderr.read()
