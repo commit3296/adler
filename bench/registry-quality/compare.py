@@ -1,7 +1,7 @@
 """Compare two offline quality reports. Metadata changes are informational.
 
 Exit codes: 0 unchanged or improved, 1 regression, 2 invalid input,
-3 different fixture suite or class sizes. Counts include abstentions.
+3 different measurement code or class sizes. Counts include abstentions.
 """
 
 import argparse
@@ -9,6 +9,8 @@ import json
 import math
 from pathlib import Path
 import re
+
+from metadata import FIELDS, FILES
 
 
 COUNTS = ("tp", "tn", "fp", "fn", "uncertain_positive", "uncertain_negative")
@@ -39,6 +41,26 @@ def class_sizes(counts):
     }
 
 
+def validate_metadata(data):
+    if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1:
+        raise ValueError("expected metadata schema version 1")
+    files = data.get("files")
+    if not isinstance(files, dict) or set(files) != set(FILES):
+        raise ValueError("expected both registry files")
+    totals = data.get("totals")
+    for name, counts in [*files.items(), ("totals", totals)]:
+        if not isinstance(counts, dict):
+            raise ValueError(f"missing metadata counts for {name}")
+        for key in FIELDS:
+            if type(counts.get(key)) is not int or counts[key] < 0:
+                raise ValueError(f"invalid metadata count for {name}/{key}")
+        if not counts["entries"] or any(counts[k] > counts["entries"] for k in FIELDS):
+            raise ValueError(f"inconsistent entry count for {name}")
+    for key in FIELDS:
+        if totals[key] != sum(counts[key] for counts in files.values()):
+            raise ValueError(f"metadata total disagrees with files for {key}")
+
+
 def load(path):
     with path.open(encoding="utf-8") as stream:
         data = json.load(stream, object_pairs_hook=unique_keys,
@@ -47,11 +69,11 @@ def load(path):
         raise ValueError("expected a report object")
     if not isinstance(data.get("version"), str) or not data["version"].strip():
         raise ValueError("missing version")
-    digest = data.get("suite_sha256")
-    if not isinstance(digest, str) or not re.fullmatch("[a-fA-F0-9]{64}", digest):
-        raise ValueError("expected a hexadecimal suite_sha256 digest")
-    if not isinstance(data.get("metadata"), dict):
-        raise ValueError("expected a metadata object")
+    for field in ("suite_sha256", "metadata_script_sha256"):
+        digest = data.get(field)
+        if not isinstance(digest, str) or not re.fullmatch("[a-fA-F0-9]{64}", digest):
+            raise ValueError(f"expected a hexadecimal {field} digest")
+    validate_metadata(data.get("metadata"))
     counts = data.get("synthetic")
     if not isinstance(counts, dict):
         raise ValueError("expected a synthetic object")
@@ -88,10 +110,13 @@ def compare(baseline, current):
     output = {
         "baseline": baseline["version"],
         "current": current["version"],
-        "metadata_changes": changes(dict(numeric_fields(baseline["metadata"])),
-                                    dict(numeric_fields(current["metadata"]))),
     }
     reasons = []
+    if baseline["metadata_script_sha256"].lower() != current["metadata_script_sha256"].lower():
+        reasons.append("metadata_script_sha256 changed")
+    else:
+        output["metadata_changes"] = changes(dict(numeric_fields(baseline["metadata"])),
+                                             dict(numeric_fields(current["metadata"])))
     if baseline["suite_sha256"].lower() != current["suite_sha256"].lower():
         reasons.append("suite_sha256 changed")
     sizes = class_sizes(before)

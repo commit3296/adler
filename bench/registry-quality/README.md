@@ -27,8 +27,8 @@ reported separately. Review these changes even when the synthetic comparison pas
 | --- | --- |
 | 0 | Comparable, with no increase in a guarded count |
 | 1 | At least one guarded count increased |
-| 2 | Invalid report or arguments |
-| 3 | Different synthetic suite digest or different class sizes |
+| 2 | Invalid arguments, missing counts, inconsistent totals or another invalid report |
+| 3 | Different audit or synthetic suite digest, or different class sizes |
 
 ## Reproduce the release history
 
@@ -53,7 +53,8 @@ The suite digest covers the entire [Rust test module](../../adler-core/src/synth
 If it changes, rerun both releases with the same new suite before comparing.
 When advancing the baseline, review the results first, keep previous releases
 in history and update the CI reference. If the metadata script changes, rebuild
-both reports before interpreting metadata differences.
+both reports. The comparison suppresses metadata differences until the audit
+digests match. It checks the v1 schema and reconciles totals with both files.
 
 ## Read the counts
 

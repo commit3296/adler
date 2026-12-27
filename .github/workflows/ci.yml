@@ -84,6 +84,9 @@ jobs:
       - name: cargo test
         run: cargo test --locked --workspace --all-targets
 
+      - name: Test offline recommendation metrics
+        run: python3 -m unittest discover -s bench/recommendations
+
       - name: Compare registry metadata and synthetic results with v0.17.0
         run: |
           python3 -m unittest discover -s bench/registry-quality
