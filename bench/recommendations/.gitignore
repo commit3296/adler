@@ -1,0 +1,2 @@
+# Never publish raw transcripts by default.
+*.jsonl
