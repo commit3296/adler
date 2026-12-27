@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/commit3296/adler/blob/main/docs/sites.schema.json",
   "title": "Adler site registry",
-  "description": "Schema for adler-core/data/sites.json. Field-level validation for editors and CI; deeper invariants (CSS-selector validity, case-insensitive duplicate names) are enforced by the Rust loader.",
+  "description": "Shared schema for sites.json and sites_wmn.json. The Rust loader checks additional invariants after merging.",
   "type": "object",
   "additionalProperties": false,
   "required": ["sites"],
@@ -27,6 +27,12 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "url"],
+      "if": {
+        "required": ["disabled"],
+        "properties": { "disabled": { "const": true } }
+      },
+      "then": { "required": ["disabled_reason"] },
+      "else": { "not": { "required": ["disabled_reason"] } },
       "anyOf": [
         { "required": ["signals"] },
         { "required": ["engine"] }
@@ -73,8 +79,9 @@
         },
         "tags": {
           "type": "array",
+          "uniqueItems": true,
           "description": "Free-form classification tags for --tag subset scans (e.g. \"social\", \"dev\", \"region:ru\"). Conventionally lowercase.",
-          "items": { "type": "string", "minLength": 1 }
+          "items": { "type": "string", "pattern": "^\\S(?:.*\\S)?$" }
         },
         "request_headers": {
           "type": "object",
@@ -123,6 +130,7 @@
         },
         "disabled_reason": {
           "type": "string",
+          "pattern": "\\S",
           "description": "Free-form annotation explaining why this entry is disabled. Conventions in use: `duplicate of <canonical>` for importer dedup, `Honest Limits: …` for structurally unscrapable sites, `doctor: 3+ consecutive structural failures` for nightly-aggregator parking. Only meaningful when `disabled` is also true."
         },
         "source": {

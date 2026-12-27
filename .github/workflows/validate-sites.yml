@@ -4,7 +4,7 @@ name: validate-sites
 # Two gates with different strictness:
 #
 #   HARD (blocks the PR) — deterministic, no network:
-#     * JSON Schema validation of data/sites.json
+#     * JSON Schema validation of both bundled registries
 #     * the Rust loader's own invariants (unique names, valid CSS selectors,
 #       url template placeholder/scheme) via `adler --list-sites`
 #
@@ -18,6 +18,10 @@ on:
   pull_request:
     paths:
       - "adler-core/data/sites.json"
+      - "adler-core/data/sites_wmn.json"
+      - "scripts/validate_sites_schema*.mjs"
+      - "scripts/import_whatsmyname.py"
+      - "scripts/import_maigret.py"
       - "docs/sites.schema.json"
       - "scripts/import_sherlock.py"
       - "scripts/changed_sites.py"
@@ -51,7 +55,9 @@ jobs:
         run: npm ci
 
       - name: Validate against JSON Schema (hard)
-        run: npm run validate:sites-schema
+        run: |
+          node --test scripts/validate_sites_schema.test.mjs
+          npm run validate:sites-schema
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable snapshot; update via dependency PR

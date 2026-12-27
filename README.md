@@ -24,8 +24,8 @@ public profiles in the CLI or web UI, inspect evidence behind uncertain
 results and export reports. Integrations include a Rust library, an HTTP
 API and a Model Context Protocol (MCP) server.
 
-Adler v0.17.0 bundles 2,575 [registry entries](#site-registry), of which
-2,510 are enabled. Availability varies by site. A matching username alone
+Adler v0.17.0 lists 2,213 [registry entries](#site-registry) by default.
+Availability varies by site. A matching username alone
 cannot establish who owns a profile.
 
 ## Documentation
@@ -68,9 +68,14 @@ gets stored and how to handle scan ids, evidence, clusters, and report files.
 
 ## Detection rate
 
-In v0.17.0, 2,510 of 2,575 bundled entries are enabled. These counts describe
+In v0.17.0, 2,246 entries remain enabled after merging the registries.
+The default filter lists 2,213 of them. These counts describe
 the registry configuration. They cannot tell you how many sites will return
 a conclusive result or how often the result will be correct.
+
+The [offline quality checks](bench/registry-quality/) compare metadata
+completeness and synthetic verdicts across releases. The
+[quality report](https://adler-docs.pages.dev/quality/) explains the results.
 
 The [registry health checks](https://github.com/commit3296/adler/blob/v0.17.0/docs/registry-health-baselines.md)
 use sample accounts. To interpret a test, check the date, sample size and
@@ -383,8 +388,10 @@ page. The complete API reference is on
 ## Site registry
 
 The base registry (`adler-core/data/sites.json`) contains 1,900 entries
-under MIT. By default Adler also loads 675 WhatsMyName entries under
-CC BY-SA 4.0. Pass `--no-wmn` to use the base registry alone.
+under MIT. The WhatsMyName file contains 675 entries under CC BY-SA 4.0.
+The loader skips 264 overlapping entries and excludes 65 disabled entries
+from listings. The default filter also hides 33 entries tagged `nsfw`.
+Pass `--no-wmn` to use the base registry alone.
 Detections are imported
 **unverified** — `adler --doctor` validates every signal, `--doctor
 --fix` proposes corrected ones, and `--doctor --fix --apply --sites

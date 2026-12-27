@@ -153,6 +153,8 @@ mod report_render;
 mod retry;
 mod robots;
 mod site;
+#[cfg(test)]
+mod synthetic_quality;
 pub mod telemetry;
 #[cfg(test)]
 mod test_fixtures;
