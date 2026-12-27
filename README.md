@@ -73,6 +73,10 @@ The default filter lists 2,213 of them. These counts describe
 the registry configuration. They cannot tell you how many sites will return
 a conclusive result or how often the result will be correct.
 
+The [offline quality checks](bench/registry-quality/) compare metadata
+completeness and synthetic verdicts across releases. The
+[quality report](https://adler-docs.pages.dev/quality/) explains the results.
+
 The [registry health checks](https://github.com/commit3296/adler/blob/v0.17.0/docs/registry-health-baselines.md)
 use sample accounts. To interpret a test, check the date, sample size and
 number of uncertain outcomes before drawing conclusions about coverage.

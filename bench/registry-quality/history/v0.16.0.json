@@ -1,0 +1,86 @@
+{
+  "input_sha256": {
+    "sites.json": "f6bf981d2bd3d55f2ed5e995a2aec0685571930fa17c0b19c4e028b843a93c38",
+    "sites_wmn.json": "9b95209ff5eb2cc4604f74fe6ada5ec1814a6bda3a61141c95bed392e4f94601"
+  },
+  "metadata": {
+    "files": {
+      "sites.json": {
+        "disabled": 63,
+        "disabled_duplicate": 59,
+        "disabled_honest_limits": 4,
+        "disabled_other": 0,
+        "disabled_reason_missing": 0,
+        "enabled_with_reason": 0,
+        "entries": 1900,
+        "freshness_unknown": 1900,
+        "known_present_blue_only": 184,
+        "known_present_blue_with_others": 0,
+        "known_present_missing": 1,
+        "known_present_other": 1715,
+        "source_maigret": 1540,
+        "source_other": 0,
+        "source_sherlock": 0,
+        "source_tag_missing": 360,
+        "source_tag_multiple": 0,
+        "source_wmn": 0,
+        "tags_missing": 246
+      },
+      "sites_wmn.json": {
+        "disabled": 1,
+        "disabled_duplicate": 1,
+        "disabled_honest_limits": 0,
+        "disabled_other": 0,
+        "disabled_reason_missing": 0,
+        "enabled_with_reason": 0,
+        "entries": 675,
+        "freshness_unknown": 675,
+        "known_present_blue_only": 0,
+        "known_present_blue_with_others": 13,
+        "known_present_missing": 0,
+        "known_present_other": 662,
+        "source_maigret": 0,
+        "source_other": 0,
+        "source_sherlock": 0,
+        "source_tag_missing": 0,
+        "source_tag_multiple": 0,
+        "source_wmn": 675,
+        "tags_missing": 0
+      }
+    },
+    "schema_version": 1,
+    "totals": {
+      "disabled": 64,
+      "disabled_duplicate": 60,
+      "disabled_honest_limits": 4,
+      "disabled_other": 0,
+      "disabled_reason_missing": 0,
+      "enabled_with_reason": 0,
+      "entries": 2575,
+      "freshness_unknown": 2575,
+      "known_present_blue_only": 184,
+      "known_present_blue_with_others": 13,
+      "known_present_missing": 1,
+      "known_present_other": 2377,
+      "source_maigret": 1540,
+      "source_other": 0,
+      "source_sherlock": 0,
+      "source_tag_missing": 360,
+      "source_tag_multiple": 0,
+      "source_wmn": 675,
+      "tags_missing": 246
+    }
+  },
+  "metadata_script_sha256": "1517ad4df7bf2d98cf1af6885ef108007e67309a78ee0b3a2d2a976587735a9d",
+  "release_commit": "39ba46f00f61e9d1bcd38d6d4034a7507fb56024",
+  "suite_sha256": "fd3e0aa8dfbb0298c3a1634c234769af6fb67ddef09f8e61220567a75fd27393",
+  "synthetic": {
+    "fn": 1,
+    "fp": 1,
+    "tn": 3,
+    "tp": 3,
+    "uncertain_negative": 2,
+    "uncertain_positive": 2
+  },
+  "version": "v0.16.0"
+}
