@@ -9,6 +9,16 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+## [0.18.0](https://github.com/commit3296/adler/compare/v0.17.0...v0.18.0) - 2026-12-27
+
+### Changed
+- Release archives and crates include license texts and registry attribution.
+  The core package declares MIT for the code and CC BY-SA 4.0 for the
+  supplementary dataset. Windows binstall uses the ZIP archive.
+- Manual platform builds produce unsigned CI artifacts. Published releases
+  verify signatures for all five platforms before upload.
+- The saved report schema remains at version 5. Legacy histories remain readable.
+
 ### Fixed
 - Changing filters during a scan keeps carried results in the final
   event and saved history. Reports preserve disabled-site counts across
@@ -492,6 +502,6 @@ Pass `&BTreeMap::new()` from callers that don't need custom headers.
 
 Initial public release.
 
-[Unreleased]: https://github.com/commit3296/adler/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/commit3296/adler/compare/v0.18.0...HEAD
 [0.2.0]: https://github.com/commit3296/adler/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/commit3296/adler/releases/tag/v0.1.0
