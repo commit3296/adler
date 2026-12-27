@@ -3,13 +3,15 @@
 ## Quick start
 
 ```bash
-cargo build --workspace
+(cd adler-server/web && npm ci && npm run build)
+cargo build --locked --workspace
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
-All four must pass; CI enforces them on every push.
+Use Node.js 24 for the UI. Rebuild it after frontend changes so the
+Rust binary embeds the current assets.
 
 If you touch the embedded web UI, run its local checks too:
 
@@ -369,8 +371,8 @@ machinery handles the rest:
    shipped? Edits to the changelog text on the PR are preserved when
    release-plz refreshes the branch.
 4. **Merging the Release PR** triggers, in order:
-   - `cargo publish -p adler-core` then `cargo publish -p adler-cli`
-     (release-plz, in dependency order);
+   - release-plz publishes `adler-core`, `adler-server`, `adler-mcp` and
+     `adler-cli` in dependency order.
    - a `vX.Y.Z` git tag and a GitHub Release named the same, with
      the new changelog section in the body;
    - `.github/workflows/release.yml`, which builds the five platform
@@ -397,8 +399,8 @@ What this means in practice:
 One-time repo setup (Settings → Secrets → Actions):
 
 - `CARGO_REGISTRY_TOKEN` — a crates.io API token with
-  `publish-update` scope for both `adler-core` and `adler-cli`.
-- `RELEASE_PLZ_APP_ID` — the numeric *App ID* of the
+  `publish-update` scope for all four workspace crates.
+- `RELEASE_PLZ_APP_CLIENT_ID` — the *Client ID* of the
   [`adler-release`](https://github.com/settings/apps/adler-release)
   GitHub App installed on this repo.
 - `RELEASE_PLZ_APP_PRIVATE_KEY` — the PEM-format private key

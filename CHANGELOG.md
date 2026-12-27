@@ -9,16 +9,22 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
-## [0.17.0](https://github.com/commit3296/adler/compare/adler-mcp-v0.16.0...adler-mcp-v0.17.0) - 2026-06-22
+## [0.17.0](https://github.com/commit3296/adler/compare/v0.16.0...v0.17.0) - 2026-12-27
 
-### Added
-- harden protected browser diagnostics ([#155](https://github.com/commit3296/adler/pull/155))
+### Migration
+- **Breaking** — persisted scans and investigation reports move from
+  schema 3 to 5. Update readers before importing new exports. Treat
+  `cloudfront_challenge` and `client_challenge` as uncertain results.
+- Rust consumers must handle `CloudfrontChallenge` and `ClientChallenge`
+  in exhaustive matches on `UncertainReason`, and `ClientChallenge`
+  in matches on `ProtectionKind`.
+- Building from a checkout requires Rust 1.88 or later and a built Web UI.
+  See [the build instructions](README.md#build--run).
 
-### Fixed
-- classify cloudfront challenge blocks ([#152](https://github.com/commit3296/adler/pull/152))
-- classify pypi client challenge ([#151](https://github.com/commit3296/adler/pull/151))
-- route twitter through availability api ([#150](https://github.com/commit3296/adler/pull/150))
-- model instagram through session api ([#149](https://github.com/commit3296/adler/pull/149))
+### Security
+- Update Rust and JavaScript dependencies, including the MCP SDK
+  (`rmcp` 3.17). Audit both the main and fuzz lockfiles without
+  relying on GitHub issue creation.
 
 ### Added
 - *(registry)* classify generic browser client challenges as
@@ -32,8 +38,9 @@ pre-1.0 bump rules.
   diagnostics.
 
 ### Changed
-- *(contracts)* bump persisted scan and investigation report schema
-  versions for the new challenge enum values.
+- *(registry)* require operator sessions for Instagram, Replit and Weibo.
+- *(registry)* update npm and Twitter checks and require exact username
+  evidence for Stack Overflow.
 - *(registry)* remove CodePen's status-only `Found` rule after endpoint
   research confirmed no stable public exact-evidence profile API.
 - *(registry)* move Roblox to the public username-validation endpoint and
@@ -51,9 +58,9 @@ pre-1.0 bump rules.
   preventing WAF/CAPTCHA pages from becoming status-only `Found` results.
 - *(registry)* require Kaggle's exact `og:username` marker instead of weak
   status-only profile detection.
-- *(registry)* replace Keybase's status-only profile probe with exact lookup
-  API username evidence, avoiding HTTP-200 lookup misses being treated as
-  positive if checked by status alone.
+- *(doctor)* keep protection suggestions informational.
+- *(build)* build the embedded Web UI before compiling the Docker image
+  and the scheduled registry check.
 - *(registry)* park the stale WMN `Bluesky 1` duplicate so `--only Bluesky`
   scans only the canonical public API probe.
 

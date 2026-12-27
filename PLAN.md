@@ -17,111 +17,43 @@ modern terminal UX, AI-agent-ready surface.
 
 ## Now
 
-Adler is a 4-crate Rust workspace on `main` at v0.12.1:
+The v0.17.0 workspace contains four crates.
 
-- **`adler-core`** — the OSINT engine. 1834 enabled sites + 66
-  disabled-with-reason in the main tranche, plus 674 enabled sites + 1
-  disabled-with-reason in the default-on WhatsMyName supplement
-  (`--no-wmn` to drop it); 11 inheritable
-  engine signatures
-  (uCoz / vBulletin / phpBB / phpBB-Search / XenForo / Flarum /
-  Discourse / op.gg / Wordpress-Author / engine404 / engine404get).
-  Multi-signal detection (status / body / redirect). Two browser
-  backends for bot-protected sites (`LocalBackend` via `chromiumoxide`;
-  `BrowserbaseBackend` via cloud CDP) and FlareSolverr.
-- **`adler-cli`** — the `adler` binary on
-  [crates.io](https://crates.io/crates/adler-cli); five-platform prebuilts
-  attached to every GitHub Release; `cargo binstall adler-cli` works.
-  Doctor flow shipped end-to-end: `--fix` / `--suggest-known-present` /
-  `--suggest-extract` / `--suggest-protection`, each pairable with
-  `--apply --sites <path>` for atomic JSON rewrite. Structured
-  `--format json|ndjson` doctor output.
-- **`adler-server`** — `--web` HTTP API + SolidJS SPA embedded via
-  `rust-embed`. Server-Sent Events for live scan streaming;
-  multi-username batch; mid-scan refilter (cancel-and-restart with
-  overlap); compare-with-previous picker; per-scan egress subset
-  selection; read-only access engine view + transport telemetry.
-- **`adler-mcp`** — Model Context Protocol server on `rmcp 1.7`.
-  Two transports (stdio for Claude Desktop / Cursor / local agents;
-  Streamable HTTP+SSE for remote agents). Six tools (`list_sites`,
-  `scan_username` with streaming progress, `scan_batch`,
-  `doctor_check`, `get_scan_history`, `diff_scans`), six resources (`adler://
-  registry/{sites,tags,disabled}`, `adler://scans/recent`,
-  `adler://scans/{id}` / `adler://scans/{from}/diff/{to}` templates),
-  three prompts (`investigate_username`,
-  `audit_registry_health`, `correlate_accounts`).
+- **`adler-core`** owns the registry, scan engine, evidence, confidence
+  scoring, identity clusters and investigation reports. The base registry
+  has 1,837 enabled and 63 disabled entries. The WhatsMyName supplement
+  has 673 enabled and 2 disabled entries. These are configuration counts.
+  See [registry health baselines](docs/registry-health-baselines.md)
+  for dated measurements and their limitations.
+- **`adler-cli`** provides the `adler` executable, registry diagnostics,
+  and JSON and HTML reports.
+- **`adler-server`** serves the HTTP API and embedded SolidJS UI. It
+  streams results over SSE and stores completed scans for later review.
+- **`adler-mcp`** exposes tools, resources and prompts over stdio and
+  Streamable HTTP. See the [MCP examples](adler-mcp/examples/README.md).
 
-The **Access engine initiative** (6 phases: `Fetcher` seam, impersonate
-transport, egress pool + geo routing, escalation router + telemetry,
-session injection, web UI surface) is fully shipped. It unified what
-used to be ad-hoc transports — single global proxy, bot-protected tag,
-FlareSolverr, `--tor` — into one routing engine where each site
-declares what it needs.
+## Release and compatibility
 
-**Release pipeline.** `release-plz` reads Conventional Commits on
-`main`, opens a Release PR with version bumps + CHANGELOG section; on
-merge, the matching GitHub App publishes both crates to crates.io and
-creates a tagged Release; `release.yml` builds the platform binaries
-on the release event. Nightly `doctor.yml` runs the full doctor across
-both tranches, classifies failures, force-pushes per-site
-consecutive-failure counters to a `_doctor-state` branch, and opens
-a PR proposing `disabled: true` patches when a site fails ≥3
-consecutive nights.
+Build the UI before compiling a checkout. The server embeds
+`adler-server/web/dist` at compile time. See [CONTRIBUTING.md](CONTRIBUTING.md)
+for the local checks. The release-plz workflow publishes the crates in
+dependency order. The CLI owns the workspace tag and GitHub Release.
+The release workflow then builds and signs platform archives.
 
-**Honest about measurement.** The last apples-to-apples detection-rate
-number is from the v0.3.x 411-site registry (67.9% datacenter,
-72.3% US residential). The current ~2600-entry mix has not been
-re-benchmarked end-to-end; the `bench/` harness exists for it but
-results are gitignored on purpose (per-operator variance is too high
-for a single "official" number).
+Version 0.17 moves both persisted scans and investigation reports from
+schema 3 to 5. Keep legacy data readable and document new enum variants
+in the [changelog](CHANGELOG.md) before publishing.
 
 ## Next
 
-Three open items. All three need a clean residential IP to make
-material progress — the tooling for each is shipped, the work that
-remains is content the doctor can only discover from a non-datacenter
-network.
-
-- **Refresh stale `known_present` entries.** 185 entries still carry
-  Sherlock's `"blue"` placeholder. Tooling shipped:
-  `adler --doctor --suggest-known-present --apply --sites <path>
-  --yes`. First batch refreshed 10 from a datacenter IP — recall capped
-  at ~5% from there because most remaining entries are Cloudflare-
-  walled. Contributor passes from cleaner IPs can chew through the
-  rest one batch at a time. The `discover_known_present` guard added
-  in v0.11.7 (probe a nonsense user first; abort if the site responds
-  Found to it) means brand-name catch-alls can't yield false-positive
-  discoveries.
-- **Hand out `extract` rules across the long tail.** The main registry
-  ships with extraction rules on a single site (GitHub) out of 1900
-  entries, and the WhatsMyName supplement currently has none.
-  Tooling shipped: `adler --doctor --suggest-extract --apply --sites
-  <path> --yes` mines OpenGraph + Twitter Card meta tags from each
-  healthy site's `known_present` profile page. Same network constraint
-  — most sites whose profile pages are reachable from a clean IP will
-  yield, JS-only SPAs won't.
-- **Site-specific signal authoring.** A full-registry doctor pass from
-  a datacenter IP turns up ~91 sites that fail
-  `"detection rule too permissive"` while carrying a real-looking
-  `known_present`. Two categories already handled this round:
-  importer-duplicate dedup (59 entries) and structurally-unscrapable
-  Honest-Limits disables (see below). Remaining work:
-  *engine-block tightening* (~32 entries inheriting from a single
-  engine's too-generous signal block — fixing one engine fixes many
-  sites at once) and *custom-page body markers* on ~25 sites where
-  `--doctor --fix` can usually derive a tighter signal when present /
-  absent pages actually differ from the operator's IP. Both
-  clean-IP-bound.
-
-## Long-term product bet
-
-The next large product direction is the Identity Graph / Investigation
-Layer: normalized profile evidence, confidence scoring, account
-correlation, timelines, watchlists, and reports built on top of the
-existing registry, access engine, scan history, Web UI, and MCP server.
-
-Track the implementation as a living checklist in
-[docs/identity-graph-roadmap.md](docs/identity-graph-roadmap.md).
+- Verify the scheduled registry checks produce complete reports for both
+  registries. Keep network failures separate from confirmed regressions.
+- Review stale entries against the [registry reliability roadmap](docs/registry-reliability-roadmap.md).
+  Record the sample size, date and network conditions alongside any
+  measurements. Avoid extrapolating a small sample to the entire registry.
+- Keep the [identity graph](docs/identity-graph-roadmap.md) contracts
+  consistent across the CLI, Web UI and MCP. Include legacy scan fixtures
+  in regression tests when changing report formats.
 
 ## Honest limits (investigated, deferred)
 
@@ -148,15 +80,6 @@ the doctor stops flagging them every night.
   URL returns 200 for arbitrary strings. Re-enableable with a tighter
   body marker authored from a clean IP, but the current signal can't
   be salvaged from datacenter network conditions.
-
-## Quality bar (current, enforced by CI)
-
-`cargo build --workspace --all-targets`,
-`cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace --all-targets`,
-`cargo test --workspace --doc`,
-`cargo fmt --all --check` — all must pass; release-plz blocks the
-Release PR on the same gates.
 
 ## Trajectory
 
@@ -196,6 +119,10 @@ the per-commit detail.
   `--format json|ndjson` doctor output; nightly doctor → auto-PR
   workflow; registry hygiene rounds (66 entries disabled with reasons
   across dedup + Honest Limits).
-- **next release (pending)** — `adler-mcp` crate: Model Context
-  Protocol server with 5 tools + 5 resources + 3 prompts over stdio
-  + Streamable HTTP+SSE transports.
+- **v0.12** — MCP server over stdio and Streamable HTTP.
+- **v0.13** — profile evidence, identity clusters and scan timelines.
+- **v0.14** — historical confidence and HTML investigation reports.
+- **v0.15** — opt-in avatar hashing.
+- **v0.16** — Reddit and Pinterest evidence updates.
+- **v0.17 (in preparation)** — challenge classification, isolated local
+  browser profiles and schema 5 for scan history and reports.
