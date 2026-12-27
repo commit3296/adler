@@ -210,10 +210,9 @@ async fn run_watch(
             .await?;
             tokio::time::sleep(period).await;
         }
-    } else {
-        watch_cycle(cli, client, sites, username, username_raw, &path, options).await?;
-        Ok(ExitCode::SUCCESS)
     }
+    watch_cycle(cli, client, sites, username, username_raw, &path, options).await?;
+    Ok(ExitCode::SUCCESS)
 }
 
 /// One scan-and-diff cycle for `--watch`.
