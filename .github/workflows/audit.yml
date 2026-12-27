@@ -9,11 +9,8 @@ name: Audit
 # - workflow_dispatch lets the maintainer re-run on demand after
 #   merging a vulnerable-dep bump.
 #
-# Exit semantics: cargo-audit exits non-zero on `vulnerability`
-# advisories (real CVEs) and on yanked crates; it exits zero on
-# `unsoundness` / `notice` warnings (those surface in the log but
-# don't fail CI). That's the right default for a green badge — vulns
-# block, soundness reports inform.
+# Audit both lockfiles without GitHub API calls. Keep optional issue
+# tracking separate so API quota and permissions cannot change the verdict.
 
 on:
   push:
@@ -22,13 +19,13 @@ on:
       - "**/Cargo.toml"
       - "**/Cargo.lock"
       - ".github/workflows/audit.yml"
-      - "audit.toml"
+      - ".cargo/audit.toml"
   pull_request:
     paths:
       - "**/Cargo.toml"
       - "**/Cargo.lock"
       - ".github/workflows/audit.yml"
-      - "audit.toml"
+      - ".cargo/audit.toml"
   schedule:
     # Monday 04:00 UTC — early-week so a finding lands at the start
     # of the working week instead of accumulating over the weekend.
@@ -42,19 +39,66 @@ jobs:
   audit:
     name: cargo audit
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      # The audit-check action opens / updates a tracking issue on
-      # scheduled-run failures so a stale main branch doesn't quietly
-      # rot vulnerable.
-      issues: write
-      # Posts a check run on PRs.
-      checks: write
+    outputs:
+      findings: ${{ steps.scan.outputs.findings }}
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           persist-credentials: false
 
-      - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --version 0.23.0 --locked
+
+      - name: Check workspace and fuzz dependencies
+        id: scan
+        shell: bash
+        run: |
+          failed=0
+          for lock in Cargo.lock fuzz/Cargo.lock; do
+            echo "::group::$lock"
+            report="$RUNNER_TEMP/${lock//\//-}.json"
+            if ! cargo audit --file "$lock" --deny yanked --json > "$report"; then
+              failed=1
+              # A database or parse error is a failed check, but should
+              # never open an issue claiming a vulnerable dependency.
+              if jq -e '.vulnerabilities.found or (.warnings.yanked | length > 0)' "$report" >/dev/null; then
+                echo "findings=true" >> "$GITHUB_OUTPUT"
+              fi
+            fi
+            if [[ -s "$report" ]]; then
+              echo "### $lock" >> "$GITHUB_STEP_SUMMARY"
+              jq -r '
+                "Vulnerabilities: \(.vulnerabilities.count)",
+                (.vulnerabilities.list[], .warnings[][] |
+                  "- \(.package.name) \(.package.version) — \(.advisory.id // .kind) \(.advisory.title // "")")
+              ' "$report" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+            echo "::endgroup::"
+          done
+          exit "$failed"
+
+  track:
+    name: Track scheduled findings
+    needs: audit
+    if: failure() && github.event_name == 'schedule' && needs.audit.outputs.findings == 'true'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      issues: write
+    steps:
+      - name: Open or refresh one tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Review cargo audit findings"
+          body="The [weekly audit]($RUN_URL) found vulnerable or yanked dependencies. Review both lockfiles in the run summary."
+          number=$(gh api --method GET "repos/$REPO/issues" \
+            -f creator='github-actions[bot]' -f state=open -F per_page=100 \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [[ -n "$number" ]]; then
+            gh api --method PATCH "repos/$REPO/issues/$number" -f body="$body" --silent
+          else
+            gh api --method POST "repos/$REPO/issues" -f title="$title" -f body="$body" --silent
+          fi

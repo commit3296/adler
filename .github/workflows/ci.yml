@@ -36,10 +36,7 @@ jobs:
       - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
 
       # adler-server embeds `web/dist/` via rust-embed at compile time.
-      # dist/ is gitignored, so cargo would otherwise build a binary
-      # that 503s on `/` with "frontend not built". Build the SolidJS
-      # bundle first; `rust-embed` then snapshots the produced files
-      # into the resulting object code.
+      # A clean checkout has no dist/ directory. Build the UI before Rust.
       - name: Setup Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
@@ -82,21 +79,23 @@ jobs:
         run: cargo fmt --all --check
 
       - name: cargo clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: cargo test
-        run: cargo test --workspace --all-targets
+        run: cargo test --locked --workspace --all-targets
 
       # `--all-targets` skips doctests, so run them explicitly — otherwise a
       # broken `///` example slips through CI.
       - name: cargo test --doc
-        run: cargo test --workspace --doc
+        run: cargo test --locked --workspace --doc
 
-      - name: MCP HTTP probe
+      - name: MCP stdio and HTTP probes
         env:
           ADLER_BIN: target/debug/adler
           ADLER_MCP_SKIP_LIVE: "1"
-        run: python3 adler-mcp/examples/probe_http.py
+        run: |
+          python3 adler-mcp/examples/probe_stdio.py
+          python3 adler-mcp/examples/probe_http.py
 
       # `impersonate` is an optional feature (wreq + BoringSSL via cmake +
       # bindgen via libclang). Off by default in our other CI steps, so a
@@ -106,13 +105,14 @@ jobs:
         timeout-minutes: 25
         env:
           DEBIAN_FRONTEND: noninteractive
-          APT_OPTS: -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
+        shell: bash
         run: |
-          sudo apt-get $APT_OPTS update
-          sudo apt-get $APT_OPTS install -y --no-install-recommends cmake clang libclang-dev
+          apt_opts=(-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
+          sudo apt-get "${apt_opts[@]}" update
+          sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends cmake clang libclang-dev
 
       - name: cargo clippy --features impersonate
-        run: cargo clippy -p adler-cli --features impersonate --all-targets -- -D warnings
+        run: cargo clippy --locked -p adler-cli --features impersonate --all-targets -- -D warnings
 
       - name: cargo test --features impersonate
-        run: cargo test -p adler-core --features impersonate --all-targets
+        run: cargo test --locked -p adler-core --features impersonate --all-targets

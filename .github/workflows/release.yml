@@ -54,7 +54,7 @@ jobs:
             os: macos-15-intel
             features: impersonate
           - target: aarch64-apple-darwin
-            os: macos-14
+            os: macos-15
             features: impersonate
           - target: x86_64-pc-windows-msvc
             os: windows-latest
@@ -77,10 +77,11 @@ jobs:
         timeout-minutes: 25
         env:
           DEBIAN_FRONTEND: noninteractive
-          APT_OPTS: -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
+        shell: bash
         run: |
-          sudo apt-get $APT_OPTS update
-          sudo apt-get $APT_OPTS install -y --no-install-recommends cmake clang libclang-dev
+          apt_opts=(-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
+          sudo apt-get "${apt_opts[@]}" update
+          sudo apt-get "${apt_opts[@]}" install -y --no-install-recommends cmake clang libclang-dev
 
       - name: Install BoringSSL build deps (macOS)
         if: startsWith(matrix.os, 'macos') && matrix.features == 'impersonate'
@@ -94,7 +95,7 @@ jobs:
           # LLVM is preinstalled at C:\Program Files\LLVM on the
           # windows-latest runner image; bindgen needs LIBCLANG_PATH
           # to locate libclang.dll.
-          echo "LIBCLANG_PATH=C:\\Program Files\\LLVM\\bin" >> "$GITHUB_ENV"
+          printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
 
       # adler-server's `rust-embed` bakes the SolidJS bundle in
       # `web/dist/` into the final binary. dist/ is gitignored, so we
