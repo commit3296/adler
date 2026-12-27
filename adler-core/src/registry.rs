@@ -464,6 +464,31 @@ mod tests {
     }
 
     #[test]
+    fn bundled_registry_accounting() {
+        let base = Registry::default_embedded().unwrap();
+        let supplement: Registry = serde_json::from_str(EMBEDDED_WMN_REGISTRY).unwrap();
+        let merged = Registry::default_embedded_with_wmn().unwrap();
+        let raw = base.len() + supplement.len();
+        let enabled = merged.sites().iter().filter(|s| !s.disabled).count();
+        let listed = merged.filter_with(&SiteFilter::default());
+        let expected: Vec<_> = merged
+            .sites()
+            .iter()
+            .filter(|s| !s.disabled && !s.tags.iter().any(|tag| tag.eq_ignore_ascii_case("nsfw")))
+            .map(|s| &s.name)
+            .collect();
+        assert_eq!(listed.iter().map(|s| &s.name).collect::<Vec<_>>(), expected);
+        assert!((base.len()..=raw).contains(&merged.len()));
+        println!(
+            "bundled={raw} overlaps={} disabled={} enabled={enabled} hidden={} listed={}",
+            raw - merged.len(),
+            merged.len() - enabled,
+            enabled - listed.len(),
+            listed.len()
+        );
+    }
+
+    #[test]
     fn wmn_embedded_registry_loads_and_supersets_default() {
         let base = Registry::default_embedded().unwrap();
         let merged = Registry::default_embedded_with_wmn().expect("WMN-merged registry must load");

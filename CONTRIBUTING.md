@@ -111,7 +111,22 @@ string value must equal the canonical username), and `redirect_absent`
 (substring in the final URL). Aggregation is **negative-priority** — any
 NotFound vote wins over Found, and with no votes the verdict is `Uncertain`.
 The field-level shape is described by [`docs/sites.schema.json`](docs/sites.schema.json)
-(point your editor at it for autocomplete).
+and applies to both bundled files. Keep tags unique and trimmed. Set a
+nonblank `disabled_reason` when disabling an entry and remove it when
+re-enabling the entry.
+
+Run these local checks from the repository root with the project
+dependencies installed. They do not contact profile sites.
+
+```sh
+npm run validate:sites-schema
+node --test scripts/validate_sites_schema.test.mjs
+cargo test -p adler-core --lib bundled_registry_accounting -- --nocapture
+```
+
+The Rust test reports overlaps, disabled entries and the default listing
+size using the production loader. Use those counts when updating release
+documentation.
 
 Always set `known_present` to a **real existing account** so the doctor can
 verify the positive case.
