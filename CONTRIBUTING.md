@@ -364,8 +364,8 @@ Adler follows **SemVer**. While we're pre-1.0, the version reads as
 
 After 1.0.0 we switch to standard SemVer (MAJOR for breaks).
 
-Both crates (`adler-core`, `adler-cli`) share one workspace version
-and ship together.
+All four crates (`adler-core`, `adler-server`, `adler-mcp` and `adler-cli`)
+share one workspace version and ship together.
 
 ### Release pipeline
 
@@ -431,6 +431,33 @@ which is materially safer than a long-lived PAT.
 
 The App needs only three repository permissions: **Contents: Read &
 Write**, **Pull requests: Read & Write**, **Workflows: Read & Write**.
+
+### Rehearse a release
+
+Build the UI in `adler-server/web` with `npm ci && npm run build`.
+Run these checks from the repository root on a clean checkout with
+Python 3.11 or newer and current stable Cargo. The generated UI is the
+reason for allowing dirty files during packaging.
+
+```sh
+rustup toolchain install 1.88.0 --profile minimal --no-self-update
+cargo +1.88.0 check --locked --workspace --all-targets
+cargo package --workspace --locked --allow-dirty
+python3 scripts/verify_crate_archives.py target/package
+python3 -m unittest discover -s scripts -p 'test_release*.py'
+```
+
+Compare the proposed version with the intended release before merging.
+Pre-1.0 fixes can produce a patch bump even when the roadmap names a
+minor release. Check all four packages, their internal dependencies and
+the lockfile together.
+
+A manual run of `release.yml` stores five unsigned archives on the
+Actions run. Only a published release with a matching stable version tag
+can upload signed binaries. To retry a failed publication, rerun the
+original release event. If its artifacts expired, rerun all jobs.
+Check all five archives and their ten signature and certificate files
+on the release, following the [verification guide](README.md#verify-release-artifacts).
 
 ### Emergency manual release
 

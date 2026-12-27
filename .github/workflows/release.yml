@@ -1,19 +1,8 @@
 name: release
 
-# Attach cross-platform `adler` binaries to a GitHub Release after
-# release-plz publishes it.
-#
-# Trigger: `release: published`, filtered to releases whose tag is the
-# workspace version pattern `v<X.Y.Z>` (the one release-plz creates
-# for adler-cli; see /release-plz.toml). We deliberately ignore the
-# per-crate releases that release-plz would otherwise emit — only the
-# binary deserves a platform-binary upload.
-#
-# Archive names match the [package.metadata.binstall] template in
-# adler-cli/Cargo.toml so `cargo binstall adler-cli` picks them up.
-#
-# Manual `workflow_dispatch` is kept for re-runs (e.g. one platform
-# job flaked and the rest succeeded).
+# Build five flat cargo-binstall archives. Manual runs leave artifacts
+# on the Actions run only. To retry publication, rerun the original
+# release.published workflow for the matching workspace version.
 
 on:
   release:
@@ -24,15 +13,15 @@ permissions:
   contents: read
 
 jobs:
-  upload:
+  build:
     name: ${{ matrix.target }}
     # Skip the per-crate releases that release-plz creates for
     # adler-core (which have no `v` prefix — they're disabled in
     # release-plz.toml, but defensive).
     if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
     runs-on: ${{ matrix.os }}
-    permissions:
-      contents: write
+    env:
+      PYTHON: ${{ matrix.os == 'windows-latest' && 'python' || 'python3' }}
     strategy:
       fail-fast: false
       matrix:
@@ -41,11 +30,8 @@ jobs:
             os: ubuntu-latest
             features: impersonate
           - target: aarch64-unknown-linux-gnu
-            os: ubuntu-latest
-            # Cross-compiling BoringSSL to aarch64-linux from an x86_64
-            # runner needs an aarch64 C/C++ toolchain wired through to
-            # boring-sys2; ship the slimmer build here for now and let
-            # users opt back in via `cargo install --features impersonate`.
+            os: ubuntu-24.04-arm
+            # Keep the existing Linux ARM64 feature set.
             features: ""
           - target: x86_64-apple-darwin
             # macos-13 was deprecated 2025-09-22 and is effectively
@@ -61,11 +47,24 @@ jobs:
             features: impersonate
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable snapshot; update via dependency PR
         with:
           targets: ${{ matrix.target }}
+
+      - name: Check release tag against the CLI version inherited from the workspace
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(cargo metadata --format-version 1 --locked --no-deps |
+            "$PYTHON" -c 'import json,sys; sys.stdout.write(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]=="adler-cli"))')
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$TAG" == "v$version" && "$GITHUB_REF" == "refs/tags/$TAG" ]]
 
       # BoringSSL (via boring-sys2, pulled in by wreq for the
       # `impersonate` feature) compiles from C/C++ at build time and
@@ -97,10 +96,7 @@ jobs:
           # to locate libclang.dll.
           printf '%s\n' 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
 
-      # adler-server's `rust-embed` bakes the SolidJS bundle in
-      # `web/dist/` into the final binary. dist/ is gitignored, so we
-      # must produce it on every release-job machine before
-      # `taiki-e/upload-rust-binary-action` invokes `cargo build`.
+      # The Rust binary embeds the generated frontend.
       - name: Setup Node.js
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
@@ -114,79 +110,80 @@ jobs:
           npm ci
           npm run build
 
-      - name: Build and upload
-        uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1
+      - name: Build and verify archive
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          FEATURES: ${{ matrix.features }}
+        run: |
+          flags=()
+          if [[ -n "$FEATURES" ]]; then flags+=(--features "$FEATURES"); fi
+          cargo build --locked --release --package adler-cli --bin adler --target "$TARGET" "${flags[@]}"
+          binary="target/$TARGET/release/adler"
+          if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi
+          "$PYTHON" scripts/release_archive.py "$TARGET" "$binary"
+
+      - name: Save verified archive for this run
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          bin: adler
-          # Matches the binstall pkg-url: adler-<target>.tar.gz / .zip
-          archive: adler-$target
-          target: ${{ matrix.target }}
-          # When non-empty, ships the binary with TLS-fingerprint
-          # impersonation built in (Chrome 134 via wreq + BoringSSL).
-          # See the matrix above for per-target settings.
-          features: ${{ matrix.features }}
-          # rustls (no OpenSSL) means no system TLS dep to cross-link.
-          tar: unix
-          zip: windows
-          include: LICENSE,LICENSE-CC-BY-SA-4.0,README.md
-          token: ${{ secrets.GITHUB_TOKEN }}
+          name: release-${{ matrix.target }}
+          path: release-dist/adler-*
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
 
   sign:
-    name: Sign release artifacts
-    needs: upload
+    name: Sign, verify and publish release artifacts
+    needs: build
     if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
-    # cosign keyless signing exchanges the workflow's OIDC token for a
-    # short-lived Sigstore certificate. The certificate is bound to the
-    # workflow file path + ref, so a downstream verifier can pin the
-    # exact origin (`https://github.com/commit3296/adler/.github/workflows/release.yml@refs/tags/v0.X.Y`).
     permissions:
       contents: write
       id-token: write
 
     steps:
+      - name: Fetch archives from this workflow run
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: release-*
+          path: archives
+          merge-multiple: true
+
       - name: Install cosign
         uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
 
-      - name: Download release archives
+      - name: Sign and verify the full set before uploading
+        shell: bash
+        working-directory: archives
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          # taiki-e uploaded archives matching adler-*.tar.gz / .zip
-          # earlier in this workflow. Pull them down to sign locally.
-          gh release download "$TAG" \
-            --repo "${{ github.repository }}" \
-            --pattern 'adler-*.tar.gz' \
-            --pattern 'adler-*.zip'
-          ls -la adler-*
-
-      - name: Sign each archive (cosign keyless, OIDC)
-        run: |
-          for f in adler-*.tar.gz adler-*.zip; do
-            [ -f "$f" ] || continue
-            echo "::group::sign $f"
-            cosign sign-blob \
-              --yes \
-              --output-signature "${f}.sig" \
-              --output-certificate "${f}.pem" \
-              "$f"
-            # Verification sanity-check inside the same job — catches
-            # regressions in the OIDC + Fulcio pipeline before users do.
-            cosign verify-blob \
-              --certificate "${f}.pem" \
-              --signature "${f}.sig" \
-              --certificate-identity-regexp "^https://github\\.com/${{ github.repository }}/\\.github/workflows/release\\.yml@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+" \
-              --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
-              "$f"
-            echo "::endgroup::"
+          archives=(
+            adler-x86_64-unknown-linux-gnu.tar.gz
+            adler-aarch64-unknown-linux-gnu.tar.gz
+            adler-x86_64-apple-darwin.tar.gz
+            adler-aarch64-apple-darwin.tar.gz
+            adler-x86_64-pc-windows-msvc.zip
+          )
+          for f in "${archives[@]}"; do
+            [[ -s "$f" ]] || { echo "::error::Missing archive $f"; exit 1; }
           done
 
-      - name: Upload signatures to the release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          gh release upload "$TAG" adler-*.sig adler-*.pem \
-            --repo "${{ github.repository }}" \
-            --clobber
+          assets=()
+          for f in "${archives[@]}"; do
+            cosign sign-blob --yes \
+              --output-signature "$f.sig" --output-certificate "$f.pem" "$f"
+            cosign verify-blob \
+              --certificate "$f.pem" --signature "$f.sig" \
+              --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/tags/$TAG" \
+              --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$f"
+            assets+=("$f" "$f.sig" "$f.pem")
+          done
+
+          gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          # Check the published bytes against the exact inputs verified above.
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir published --pattern 'adler-*'
+          for asset in "${assets[@]}"; do
+            cmp "$asset" "published/$asset"
+          done
