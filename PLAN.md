@@ -17,15 +17,12 @@ modern terminal UX, AI-agent-ready surface.
 
 ## Now
 
-The next target is **v0.18.0**. See the [audit and release plan](docs/v0.18.0-audit.md)
-for findings, evidence and acceptance criteria. Milestones 1 and 2 passed
-local checks for history isolation, keyboard access, reproducible quality
-comparisons and saved result consistency. The third produced a local v0.18.0-rc.1
-for macOS arm64 and four verified crate archives. The GitHub build matrix
-and signed uploads remain pending. Keep the workspace at v0.17.0 until
-release review.
+The [v0.18.0 audit and release plan](docs/v0.18.0-audit.md) covers history
+integrity, keyboard access, quality comparisons and packaging. All five
+[release candidate builds](https://github.com/commit3296/adler/actions/runs/52170042376)
+passed. Stable releases require their own signed archives.
 
-The v0.17.0 workspace contains four crates.
+The v0.18.0 workspace contains four crates.
 
 - **`adler-core`** owns the registry, scan engine, evidence, confidence
   scoring, identity clusters and investigation reports. The base registry
@@ -133,5 +130,7 @@ the per-commit detail.
 - **v0.14** — historical confidence and HTML investigation reports.
 - **v0.15** — opt-in avatar hashing.
 - **v0.16** — Reddit and Pinterest evidence updates.
-- **v0.17 (in preparation)** — challenge classification, isolated local
+- **v0.17** — challenge classification, isolated local
   browser profiles and schema 5 for scan history and reports.
+- **v0.18** — consistent history and reports, keyboard controls and
+  verified release archives.

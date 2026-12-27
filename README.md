@@ -24,7 +24,7 @@ public profiles in the CLI or web UI, inspect evidence behind uncertain
 results and export reports. Integrations include a Rust library, an HTTP
 API and a Model Context Protocol (MCP) server.
 
-Adler v0.17.0 lists 2,213 [registry entries](#site-registry) by default.
+Adler v0.18.0 lists 2,213 [registry entries](#site-registry) by default.
 Availability varies by site. A matching username alone
 cannot establish who owns a profile.
 
@@ -68,7 +68,7 @@ gets stored and how to handle scan ids, evidence, clusters, and report files.
 
 ## Detection rate
 
-In v0.17.0, 2,246 entries remain enabled after merging the registries.
+In v0.18.0, 2,246 entries remain enabled after merging the registries.
 The default filter lists 2,213 of them. These counts describe
 the registry configuration. They cannot tell you how many sites will return
 a conclusive result or how often the result will be correct.
@@ -77,7 +77,7 @@ The [offline quality checks](bench/registry-quality/) compare metadata
 completeness and synthetic verdicts across releases. The
 [quality report](https://adler-docs.pages.dev/quality/) explains the results.
 
-The [registry health checks](https://github.com/commit3296/adler/blob/v0.17.0/docs/registry-health-baselines.md)
+The [registry health checks](https://github.com/commit3296/adler/blob/v0.18.0/docs/registry-health-baselines.md)
 use sample accounts. To interpret a test, check the date, sample size and
 number of uncertain outcomes before drawing conclusions about coverage.
 
@@ -130,7 +130,7 @@ transparency log). The signature (`.sig`) and certificate (`.pem`) are
 uploaded alongside each archive on the release page.
 
 ```bash
-TAG=v0.17.0                                  # or whichever release
+TAG=v0.18.0                                  # or whichever release
 ARCHIVE=adler-x86_64-unknown-linux-gnu.tar.gz
 
 # Pull the archive + its signature + certificate from the release.
@@ -308,8 +308,8 @@ history by themselves.
 Use `--no-cache` for one-shot scans that should not touch the result
 cache, `adler --cache-clear` to remove the cache file, a temporary
 `XDG_CACHE_HOME` for temporary Web/MCP sessions, and `--scans-dir` to
-select a report directory. The v0.18 development build also honors
-`--scans-dir` in Web and MCP. Set it separately on each process.
+select a report directory. Since v0.18.0, Web and MCP honor this setting.
+Set it separately on each process.
 Non-loopback `--web-bind` and
 `--mcp-http` expose history and scan APIs without Adler-provided
 authentication; put your own access control in front of them.
@@ -378,7 +378,7 @@ own runtime.
 
 ```toml
 [dependencies]
-adler-core = "0.17"
+adler-core = "0.18"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 

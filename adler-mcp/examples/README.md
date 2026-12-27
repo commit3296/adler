@@ -42,7 +42,7 @@ with `ADLER_MCP_PORT=…`.
 
 ```
 == handshake ==
-  [PASS] initialize  server v0.17.0
+  [PASS] initialize  server v0.18.0
   [PASS] capability advertised: tools
   [PASS] capability advertised: resources
   [PASS] capability advertised: prompts
