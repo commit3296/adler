@@ -10,6 +10,14 @@ pre-1.0 bump rules.
 ## [Unreleased]
 
 ### Fixed
+- Changing filters during a scan keeps carried results in the final
+  event and saved history. Reports preserve disabled-site counts across
+  restarts. Existing files with missing rows remain unchanged.
+- History cleanup skips reading file contents until the limit is exceeded.
+  It preserves corrupt files, mismatched IDs, symlinks and future schemas.
+  Equal timestamps are ordered by scan ID.
+- Result names and tags accept Enter and Space independently. The name
+  button exposes the expanded state to assistive technology.
 - Web and MCP now honor `--scans-dir`. Set it on both processes to share
   a custom history. The default directory and existing files are unchanged.
 - Dialogs keep keyboard focus and return it on close. Escape closes Access

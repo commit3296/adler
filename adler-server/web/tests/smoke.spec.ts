@@ -402,3 +402,49 @@ test("history keeps focus inside and restores the opener on Escape", async ({ pa
     await expect(dialog).toHaveCount(0);
     await expect(opener).toBeFocused();
 });
+
+test("keyboard toggles details and adds a tag independently", async ({ page }) => {
+    await page.goto("/#/scan/finished123");
+    const row = page.locator('.result-row[data-site="GitHub"]');
+    const details = row.getByRole("button", { name: "Details for GitHub" });
+    const tag = row.getByRole("button", { name: "Add dev filter" });
+    const drawer = row.getByTestId("evidence-drawer");
+    await expect(details).toHaveAttribute("aria-expanded", "false");
+    await details.focus();
+    await page.keyboard.press("Enter");
+    await expect(details).toHaveAttribute("aria-expanded", "true");
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toHaveAttribute("id", (await details.getAttribute("aria-controls"))!);
+    await page.keyboard.press("Space");
+    await expect(drawer).toHaveCount(0);
+    await expect(tag).toBeEnabled();
+    await page.keyboard.press("Tab");
+    await expect(tag).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(tag).toBeDisabled();
+    await expect(details).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.press("Tab");
+    await expect(row.getByRole("link")).toBeFocused();
+});
+
+test("long translated labels fit a narrow result row", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const site = "Экспериментальное сообщество разработчиков программного обеспечения";
+    const tag = "ПрограммноеОбеспечениеСОткрытымИсходнымКодом";
+    await page.route("/api/sites", route => route.fulfill({ json: [
+        { name: site, url: "https://example.invalid/{username}", tags: [tag], popularity: 1 },
+    ] }));
+    await page.route("/api/scan/narrow", route => route.fulfill({ json: {
+        status: "finished", username: "fixture", site_count: 1, elapsed_ms: 1,
+        summary: { found: 1, not_found: 0, uncertain: 0 },
+        outcomes: [{ site, url: "https://example.invalid/fixture", kind: "found",
+            elapsed_ms: 1, evidence: [tag.repeat(3)] }],
+    } }));
+    await page.goto("/#/scan/narrow");
+    const row = page.locator(".result-row");
+    await row.getByRole("button", { name: `Details for ${site}` }).press("Space");
+    await expect(row.getByTestId("evidence-drawer")).toBeVisible();
+    await expect(row.getByRole("button", { name: `Add ${tag} filter` })).toBeVisible();
+    expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth &&
+        el.getBoundingClientRect().right <= window.innerWidth)).toBe(true);
+});

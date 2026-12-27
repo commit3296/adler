@@ -24,7 +24,7 @@ use super::dto::{
 use super::error::ApiError;
 use super::filter::filter_catalog;
 use crate::persist::{PersistedDisabledMatch, PersistedScan, ScanRequestContext};
-use crate::scan::{ScanHandle, ScanId};
+use crate::scan::{PersistContext, ScanHandle, ScanId};
 use crate::state::AppState;
 
 pub(super) async fn health() -> Json<Health> {
@@ -186,19 +186,8 @@ pub(super) async fn start_scan(
         options = options.deadline(Duration::from_secs(d));
     }
 
-    let id = ScanId::new();
     let site_count = sites.len();
-    let handle = ScanHandle::new(req.username.clone(), site_count, site_count.max(64));
-    state.insert_scan(id.clone(), handle.clone()).await;
-
-    let persist_ctx = state
-        .scans_dir
-        .as_ref()
-        .map(|dir| crate::scan::PersistContext {
-            scan_id: id.clone(),
-            dir: dir.clone(),
-            request_context: request_context(&req, &state.catalog, None),
-        });
+    let (id, handle, persist_ctx) = register_scan(&state, &req, site_count, None).await;
 
     // Per-scan client: when egress_names is non-empty, swap the pool
     // for a subset. The new Client shares all other state (throttle,
@@ -319,30 +308,19 @@ pub(super) async fn refilter_scan(
         options = options.deadline(Duration::from_secs(d));
     }
 
-    let username_str = prev_handle.username().to_owned();
-    start_shape.username = username_str.clone();
-    let username = Username::new(username_str.clone())
+    start_shape.username = prev_handle.username().to_owned();
+    let username = Username::new(start_shape.username.clone())
         .map_err(|e| ApiError::bad_request("invalid_username", e.to_string()))?;
 
-    let id = ScanId::new();
     let site_count = new_sites.len();
-    let handle = ScanHandle::new(username_str.clone(), site_count, site_count.max(64));
-    state.insert_scan(id.clone(), handle.clone()).await;
+    let (id, handle, persist_ctx) =
+        register_scan(&state, &start_shape, site_count, Some(prev_id.clone())).await;
 
     // Pre-populate the new handle with the carried-over outcomes so a
     // subscriber that connects after the refilter sees them
     // immediately via the same `index N appended` events the
     // executor produces.
     handle.extend_outcomes(carried.clone()).await;
-
-    let persist_ctx = state
-        .scans_dir
-        .as_ref()
-        .map(|dir| crate::scan::PersistContext {
-            scan_id: id.clone(),
-            dir: dir.clone(),
-            request_context: request_context(&start_shape, &state.catalog, Some(prev_id.clone())),
-        });
 
     let scan_client: Arc<adler_core::Client> = if req.egress_names.is_empty() {
         state.client.clone()
@@ -373,6 +351,27 @@ fn disabled_matches(catalog: &[Site], req: &StartScanRequest) -> Vec<DisabledSit
         .iter()
         .map(DisabledSiteSummary::from)
         .collect()
+}
+
+async fn register_scan(
+    state: &AppState,
+    req: &StartScanRequest,
+    site_count: usize,
+    derived_from: Option<ScanId>,
+) -> (ScanId, ScanHandle, Option<PersistContext>) {
+    let id = ScanId::new();
+    let handle = ScanHandle::new_with_context(
+        req.username.clone(),
+        site_count,
+        site_count.max(64),
+        Some(request_context(req, &state.catalog, derived_from)),
+    );
+    state.insert_scan(id.clone(), handle.clone()).await;
+    let persist_ctx = state.scans_dir.as_ref().map(|dir| PersistContext {
+        scan_id: id.clone(),
+        dir: dir.clone(),
+    });
+    (id, handle, persist_ctx)
 }
 
 fn request_context(
@@ -528,16 +527,7 @@ async fn load_finished_scans_for_username(state: &AppState, username: &str) -> V
             continue;
         }
         if let Some(finished) = handle.finished().await {
-            by_id.insert(
-                id.clone(),
-                PersistedScan::from_finished(
-                    id,
-                    handle.username().to_owned(),
-                    handle.site_count(),
-                    handle.created_at_ms(),
-                    finished,
-                ),
-            );
+            by_id.insert(id.clone(), handle.snapshot_for_storage(id, finished));
         }
     }
 
@@ -555,13 +545,7 @@ async fn load_finished_scans_for_username(state: &AppState, username: &str) -> V
 async fn load_finished_scan(state: &AppState, scan_id: &ScanId) -> Result<PersistedScan, ApiError> {
     if let Some(scan) = state.get_scan(scan_id).await {
         if let Some(finished) = scan.finished().await {
-            return Ok(PersistedScan::from_finished(
-                scan_id.clone(),
-                scan.username().to_owned(),
-                scan.site_count(),
-                scan.created_at_ms(),
-                finished,
-            ));
+            return Ok(scan.snapshot_for_storage(scan_id.clone(), finished));
         }
         return Err(ApiError::bad_request(
             "scan_not_finished",
@@ -627,17 +611,12 @@ pub(super) async fn retry_site(
     if let Some(handle) = state.get_scan(&scan_id).await {
         handle.replace_outcome(new_outcome.clone()).await;
         if let (Some(finished), Some(dir)) = (handle.finished().await, &state.scans_dir) {
-            let existing_context = crate::persist::load(dir, &scan_id)
-                .await
-                .and_then(|scan| scan.request_context);
-            let mut snap = crate::persist::PersistedScan::from_finished(
-                scan_id.clone(),
-                handle.username().to_owned(),
-                handle.site_count(),
-                handle.created_at_ms(),
-                finished,
-            );
-            snap.request_context = existing_context;
+            let mut snap = handle.snapshot_for_storage(scan_id.clone(), finished);
+            if snap.request_context.is_none() {
+                snap.request_context = crate::persist::load(dir, &scan_id)
+                    .await
+                    .and_then(|scan| scan.request_context);
+            }
             if let Err(err) = crate::persist::save(dir, &snap).await {
                 tracing::warn!(error = %err, scan_id = %scan_id, "failed to re-persist scan");
             }

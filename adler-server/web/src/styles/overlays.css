@@ -570,6 +570,8 @@
            doesn't require a separate grid track. */
         .result-row .evidence {
             grid-column: 2 / -1;
+            min-width: 0;
+            overflow-wrap: anywhere;
             margin-top: 0.4rem;
             font-family: var(--font-mono);
             font-size: 0.8rem;

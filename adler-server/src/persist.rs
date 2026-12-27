@@ -837,7 +837,9 @@ pub(crate) async fn load_all(dir: &Path) -> Vec<PersistedScan> {
         };
         out.push(refresh_derived_fields(scan));
     }
-    out.sort_by_key(|s| std::cmp::Reverse(s.created_at_ms));
+    out.sort_unstable_by(|a, b| {
+        history_key(a.created_at_ms, &a.scan_id).cmp(&history_key(b.created_at_ms, &b.scan_id))
+    });
     out
 }
 
@@ -846,17 +848,63 @@ fn refresh_derived_fields(mut scan: PersistedScan) -> PersistedScan {
     scan
 }
 
-/// Delete scans beyond `keep_newest`. Newest-by-`created_at_ms` wins.
-/// Returns the number of files actually removed.
-pub(crate) async fn prune(dir: &Path, keep_newest: usize) -> usize {
-    let scans = load_all(dir).await;
-    if scans.len() <= keep_newest {
-        return 0;
+/// Keep the same deterministic order for listings and retention, including ties.
+fn history_key(created_at_ms: u64, id: &ScanId) -> (std::cmp::Reverse<u64>, &str) {
+    (std::cmp::Reverse(created_at_ms), id.as_str())
+}
+
+/// Identify overflow on a blocking worker. At or below capacity no file bodies
+/// need reading. Above capacity validate one record at a time, keeping only its
+/// sort key and actual path. A metadata-only parse could discard a good scan
+/// in favour of a newer file with corrupt nested outcomes.
+fn expired_paths(dir: &Path, keep_newest: usize) -> std::io::Result<Vec<PathBuf>> {
+    let mut paths = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.extension().is_some_and(|ext| ext == "json") && entry.file_type()?.is_file() {
+            paths.push(path);
+        }
     }
+    if paths.len() <= keep_newest {
+        return Ok(Vec::new());
+    }
+
+    let mut scans = Vec::new();
+    for path in paths {
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        let Ok(scan) = serde_json::from_slice::<PersistedScan>(&bytes) else {
+            continue;
+        };
+        if scan.schema_version > PERSISTED_SCAN_SCHEMA_VERSION
+            || path.file_stem().and_then(|s| s.to_str()) != Some(scan.scan_id.as_str())
+        {
+            continue;
+        }
+        scans.push((scan.created_at_ms, scan.scan_id, path));
+    }
+    scans.sort_unstable_by(|a, b| history_key(a.0, &a.1).cmp(&history_key(b.0, &b.1)));
+    Ok(scans
+        .into_iter()
+        .skip(keep_newest)
+        .map(|(_, _, path)| path)
+        .collect())
+}
+
+/// Delete the oldest valid scans beyond `keep_newest`. Never construct a
+/// deletion path from an ID read from disk. Count only successful removals.
+pub(crate) async fn prune(dir: &Path, keep_newest: usize) -> usize {
+    let dir = dir.to_owned();
+    let Ok(Ok(expired)) =
+        tokio::task::spawn_blocking(move || expired_paths(&dir, keep_newest)).await
+    else {
+        return 0;
+    };
     let mut removed = 0;
-    for s in &scans[keep_newest..] {
-        let path = dir.join(format!("{}.json", s.scan_id));
-        if fs::remove_file(&path).await.is_ok() {
+    for path in expired {
+        if fs::remove_file(path).await.is_ok() {
             removed += 1;
         }
     }
@@ -1831,5 +1879,89 @@ mod tests {
         assert_eq!(remaining.len(), 2);
         assert_eq!(remaining[0].scan_id.as_str(), "s4");
         assert_eq!(remaining[1].scan_id.as_str(), "s3");
+    }
+
+    #[tokio::test]
+    async fn prune_evicts_one_oldest_scan_at_capacity_plus_one() {
+        let tmp = TempDir::new().unwrap();
+        for id in 0..=MAX_PERSISTED_SCANS {
+            let scan = scan_with_outcomes(&id.to_string(), "fixture", id as u64, vec![]);
+            save(tmp.path(), &scan).await.unwrap();
+        }
+        assert_eq!(prune(tmp.path(), MAX_PERSISTED_SCANS).await, 1);
+        assert!(!tmp.path().join("0.json").exists());
+        assert_eq!(load_all(tmp.path()).await.len(), MAX_PERSISTED_SCANS);
+    }
+
+    #[tokio::test]
+    async fn prune_breaks_timestamp_ties_by_id_and_obeys_zero_limit() {
+        let tmp = TempDir::new().unwrap();
+        for id in ["z", "a-1", "a", "b"] {
+            save(tmp.path(), &sample(id, 200)).await.unwrap();
+        }
+        assert_eq!(prune(tmp.path(), 4).await, 0);
+        assert_eq!(prune(tmp.path(), 2).await, 2);
+        let ids: Vec<_> = load_all(tmp.path())
+            .await
+            .into_iter()
+            .map(|s| s.scan_id.to_string())
+            .collect();
+        assert_eq!(ids, ["a", "a-1"]);
+        assert_eq!(prune(tmp.path(), 2).await, 0);
+        assert_eq!(prune(tmp.path(), 0).await, 2);
+        assert_eq!(prune(tmp.path(), 0).await, 0);
+    }
+
+    #[tokio::test]
+    async fn prune_ignores_invalid_misnamed_and_unrelated_files() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        save(dir, &sample("old", 1)).await.unwrap();
+        save(dir, &sample("keep", 2)).await.unwrap();
+
+        // A stale copy must never select the file named by its embedded ID.
+        let copy = serde_json::to_vec(&sample("keep", 0)).unwrap();
+        let mut damaged = serde_json::to_value(sample("damaged", 5)).unwrap();
+        damaged["outcomes"][0]["elapsed_ms"] = serde_json::json!([]);
+        let mut future = sample("future", 6);
+        future.schema_version += 1;
+        let files = [
+            ("backup.json", copy),
+            ("damaged.json", serde_json::to_vec(&damaged).unwrap()),
+            ("future.json", serde_json::to_vec(&future).unwrap()),
+            ("broken.json", b"{".to_vec()),
+            (
+                "other.json",
+                br#"{"scan_id":"other","created_at_ms":8}"#.to_vec(),
+            ),
+            (
+                "writing.json.tmp",
+                serde_json::to_vec(&sample("writing", 9)).unwrap(),
+            ),
+        ];
+        for (name, bytes) in &files {
+            fs::write(dir.join(name), bytes).await.unwrap();
+        }
+        assert_eq!(prune(dir, 1).await, 1);
+        assert!(dir.join("keep.json").exists());
+        assert!(!dir.join("old.json").exists());
+        assert_eq!(prune(dir, 0).await, 1);
+        for (name, bytes) in files {
+            assert_eq!(fs::read(dir.join(name)).await.unwrap(), bytes);
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn prune_does_not_count_or_remove_symlinks() {
+        let tmp = TempDir::new().unwrap();
+        let archive = TempDir::new().unwrap();
+        save(tmp.path(), &sample("local", 1)).await.unwrap();
+        save(archive.path(), &sample("external", 2)).await.unwrap();
+        let link = tmp.path().join("external.json");
+        std::os::unix::fs::symlink(archive.path().join("external.json"), &link).unwrap();
+        assert_eq!(prune(tmp.path(), 1).await, 0);
+        assert_eq!(prune(tmp.path(), 0).await, 1);
+        assert!(link.is_symlink());
     }
 }

@@ -18,9 +18,9 @@ modern terminal UX, AI-agent-ready surface.
 ## Now
 
 The next target is **v0.18.0**. See the [audit and release plan](docs/v0.18.0-audit.md)
-for findings, evidence and acceptance criteria. The first milestone covers
-history isolation, keyboard access and reproducible quality comparisons.
-The second covers saved result consistency. The third verifies packaging
+for findings, evidence and acceptance criteria. Milestones 1 and 2 passed
+local checks for history isolation, keyboard access, reproducible quality
+comparisons and saved result consistency. The third verifies packaging
 and release readiness. Keep the workspace at v0.17.0 until release review.
 
 The v0.17.0 workspace contains four crates.
