@@ -410,7 +410,7 @@ async fn doctor_format_json_emits_structured_envelope() {
     assert_eq!(sites_arr.len(), 1);
     assert_eq!(sites_arr[0]["name"], "Healthy");
     assert_eq!(sites_arr[0]["verdict"], "healthy");
-    assert!(sites_arr[0]["issues"].as_array().unwrap().is_empty());
+    assert_eq!(sites_arr[0]["issues"].as_array().unwrap().len(), 0);
     assert_eq!(parsed["summary"]["total"], 1);
     assert_eq!(parsed["summary"]["healthy"], 1);
     assert_eq!(parsed["summary"]["failing"], 0);
@@ -519,7 +519,7 @@ async fn doctor_tiktok_oembed_fixture_is_healthy() {
     let parsed: serde_json::Value = serde_json::from_str(&stdout).expect("valid JSON envelope");
     assert_eq!(parsed["sites"][0]["name"], "TikTok");
     assert_eq!(parsed["sites"][0]["verdict"], "healthy");
-    assert!(parsed["sites"][0]["issues"].as_array().unwrap().is_empty());
+    assert_eq!(parsed["sites"][0]["issues"].as_array().unwrap().len(), 0);
     assert_eq!(parsed["summary"]["healthy"], 1);
     assert_eq!(parsed["summary"]["failing"], 0);
 }
@@ -569,7 +569,7 @@ async fn doctor_pinterest_oembed_fixture_is_healthy() {
     let parsed: serde_json::Value = serde_json::from_str(&stdout).expect("valid JSON envelope");
     assert_eq!(parsed["sites"][0]["name"], "Pinterest");
     assert_eq!(parsed["sites"][0]["verdict"], "healthy");
-    assert!(parsed["sites"][0]["issues"].as_array().unwrap().is_empty());
+    assert_eq!(parsed["sites"][0]["issues"].as_array().unwrap().len(), 0);
     assert_eq!(parsed["summary"]["healthy"], 1);
     assert_eq!(parsed["summary"]["failing"], 0);
 }
@@ -617,7 +617,7 @@ async fn doctor_patreon_status_fixture_is_healthy() {
     let parsed: serde_json::Value = serde_json::from_str(&stdout).expect("valid JSON envelope");
     assert_eq!(parsed["sites"][0]["name"], "Patreon");
     assert_eq!(parsed["sites"][0]["verdict"], "healthy");
-    assert!(parsed["sites"][0]["issues"].as_array().unwrap().is_empty());
+    assert_eq!(parsed["sites"][0]["issues"].as_array().unwrap().len(), 0);
     assert_eq!(parsed["summary"]["healthy"], 1);
     assert_eq!(parsed["summary"]["failing"], 0);
 }
@@ -667,7 +667,7 @@ async fn doctor_stackoverflow_api_fixture_is_healthy() {
     let parsed: serde_json::Value = serde_json::from_str(&stdout).expect("valid JSON envelope");
     assert_eq!(parsed["sites"][0]["name"], "StackOverflow");
     assert_eq!(parsed["sites"][0]["verdict"], "healthy");
-    assert!(parsed["sites"][0]["issues"].as_array().unwrap().is_empty());
+    assert_eq!(parsed["sites"][0]["issues"].as_array().unwrap().len(), 0);
     assert_eq!(parsed["summary"]["healthy"], 1);
     assert_eq!(parsed["summary"]["failing"], 0);
 }
@@ -720,7 +720,7 @@ async fn doctor_pypi_profile_marker_ignores_client_challenge() {
     let parsed: serde_json::Value = serde_json::from_str(&stdout).expect("valid JSON envelope");
     assert_eq!(parsed["sites"][0]["name"], "pypi");
     assert_eq!(parsed["sites"][0]["verdict"], "healthy");
-    assert!(parsed["sites"][0]["issues"].as_array().unwrap().is_empty());
+    assert_eq!(parsed["sites"][0]["issues"].as_array().unwrap().len(), 0);
     assert_eq!(parsed["summary"]["healthy"], 1);
     assert_eq!(parsed["summary"]["failing"], 0);
 }
@@ -825,7 +825,7 @@ async fn doctor_reddit_oauth_json_fixture_is_healthy_with_session() {
     let parsed: serde_json::Value = serde_json::from_str(&stdout).expect("valid JSON envelope");
     assert_eq!(parsed["sites"][0]["name"], "Reddit");
     assert_eq!(parsed["sites"][0]["verdict"], "healthy");
-    assert!(parsed["sites"][0]["issues"].as_array().unwrap().is_empty());
+    assert_eq!(parsed["sites"][0]["issues"].as_array().unwrap().len(), 0);
     assert_eq!(parsed["summary"]["healthy"], 1);
     assert_eq!(parsed["summary"]["failing"], 0);
 }
@@ -1919,7 +1919,7 @@ fn mcp_stdio_serves_initialize_tools_resources_prompts() {
     assert_eq!(resource["mimeType"], "application/json");
     let payload: serde_json::Value =
         serde_json::from_str(resource["text"].as_str().unwrap()).unwrap();
-    assert!(!payload["tags"].as_array().unwrap().is_empty());
+    assert_ne!(payload["tags"].as_array().unwrap().len(), 0);
     let message = &responses_by_id[&7]["result"]["messages"][0];
     assert_eq!(message["role"], "user");
     assert_eq!(message["content"]["type"], "text");

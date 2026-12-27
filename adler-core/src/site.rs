@@ -1310,8 +1310,8 @@ mod tests {
 
     proptest::proptest! {
         /// For any mix of per-signal verdicts, aggregation obeys the
-        /// negative-priority spec: any NotFound wins; else any Found; else
-        /// Uncertain.
+        /// negative-priority spec: any `NotFound` wins, followed by `Found`, then
+        /// `Uncertain`.
         #[test]
         fn aggregate_matches_negative_priority_spec(
             votes in proptest::collection::vec(

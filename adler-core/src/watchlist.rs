@@ -308,7 +308,7 @@ mod tests {
         let cfg: WatchlistConfig = serde_json::from_str("{}").unwrap();
 
         assert_eq!(cfg.schema_version, WATCHLIST_CONFIG_SCHEMA_VERSION);
-        assert!(cfg.targets.is_empty());
+        assert_eq!(cfg.targets, []);
         assert!(cfg.validate().is_ok());
     }
 

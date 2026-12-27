@@ -1779,7 +1779,7 @@ mod tests {
             previous.summary.found + previous.summary.not_found + previous.summary.uncertain,
             2_500
         );
-        assert!(!previous.identity_clusters.is_empty());
+        assert_ne!(previous.identity_clusters, []);
 
         let raw = serde_json::to_string(&previous).unwrap();
         let decoded: PersistedScan = serde_json::from_str(&raw).unwrap();

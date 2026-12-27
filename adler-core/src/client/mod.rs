@@ -904,7 +904,7 @@ mod tests {
         let outcome = build_client().check(&site, &user()).await;
 
         assert_eq!(outcome.kind, MatchKind::Found);
-        assert!(outcome.profile_evidence.is_empty());
+        assert_eq!(outcome.profile_evidence, []);
         assert!(
             !outcome
                 .confidence
@@ -961,7 +961,7 @@ mod tests {
         let outcome = build_client().check(&site, &user()).await;
 
         assert_eq!(outcome.kind, MatchKind::NotFound);
-        assert!(outcome.profile_evidence.is_empty());
+        assert_eq!(outcome.profile_evidence, []);
     }
 
     #[tokio::test]

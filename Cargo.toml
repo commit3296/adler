@@ -99,7 +99,6 @@ tower-http = { version = "0.7", default-features = false, features = [
     "cors",
     "trace",
 ] }
-tokio-stream = { version = "0.1", default-features = false }
 async-stream = "0.3"
 # Embed the SolidJS `adler-web/dist/` bundle into the binary so
 # `adler --web` ships a self-contained UI.

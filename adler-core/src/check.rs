@@ -336,7 +336,7 @@ mod tests {
             "elapsed_ms": 42
         }"#;
         let mut outcome: CheckOutcome = serde_json::from_str(json).unwrap();
-        assert!(outcome.profile_evidence.is_empty());
+        assert_eq!(outcome.profile_evidence, []);
         assert_eq!(outcome.confidence, ConfidenceScore::default());
         outcome.refresh_confidence();
         assert_eq!(outcome.confidence.score, 65);

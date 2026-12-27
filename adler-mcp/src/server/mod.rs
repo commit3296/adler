@@ -1568,7 +1568,7 @@ mod tests {
         let payload = server.render_resource("adler://registry/tags").unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&payload).unwrap();
         let tags = parsed["tags"].as_array().unwrap();
-        assert!(!tags.is_empty());
+        assert_ne!(tags.len(), 0);
         // Pick a known-busy tag and verify the count is plausible.
         let dev_count = tags
             .iter()
