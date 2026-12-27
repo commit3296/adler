@@ -1,6 +1,6 @@
 [package]
 name = "adler-cli"
-description = "Command-line interface for the Adler OSINT username-search tool."
+description = "Command-line interface for Adler username search with evidence, verdicts and report exports."
 keywords = ["osint", "username", "reconnaissance", "sherlock", "cli"]
 categories = ["command-line-utilities"]
 version.workspace = true

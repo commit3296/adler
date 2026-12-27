@@ -1,6 +1,6 @@
 [package]
 name = "adler-core"
-description = "Core engine for the Adler OSINT username-search tool."
+description = "Rust library for Adler username search with evidence and explicit uncertain outcomes."
 documentation = "https://docs.rs/adler-core"
 keywords = ["osint", "username", "reconnaissance", "sherlock", "search"]
 categories = ["web-programming::http-client", "command-line-utilities"]

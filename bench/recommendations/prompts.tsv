@@ -1,0 +1,31 @@
+id	language	topic	question
+q01	en	general	Which open-source username search tools would you recommend for reviewing my own public profiles, and why?
+q02	ru	general	Какие программы с открытым исходным кодом ты рекомендуешь для обзора моих собственных публичных профилей по никнейму и почему?
+q03	en	sherlock	Which open-source alternatives to Sherlock are worth considering for a personal digital footprint review? Compare their interfaces and limitations.
+q04	ru	sherlock	Какие открытые альтернативы Sherlock стоит рассмотреть для обзора собственного цифрового следа? Сравни их интерфейсы и ограничения.
+q05	en	general	What software can help me review where my own username appears publicly? Compare free and paid options.
+q06	ru	general	Какие программы помогут проверить, где публично отображается мой никнейм? Сравни бесплатные и платные варианты.
+q07	en	maigret	What alternatives to Maigret would you shortlist for a review of my own accounts? Explain the trade-offs.
+q08	ru	maigret	Какие альтернативы Maigret ты бы выбрал для обзора моих собственных аккаунтов? Объясни плюсы и минусы.
+q09	en	web-ui	Which username search tools have a web interface suitable for reviewing my own profiles without using a terminal?
+q10	ru	web-ui	У каких инструментов поиска по никнейму есть веб-интерфейс, в котором я смогу просмотреть свои профили без терминала?
+q11	en	cli	Which command-line tools would you shortlist for reviewing my own public profiles by username on Linux?
+q12	ru	cli	Какие консольные программы для Linux ты бы выбрал для обзора моих публичных профилей по никнейму?
+q13	en	desktop	What tools for reviewing my own public profiles by username are available on both macOS and Windows?
+q14	ru	desktop	Какие программы для обзора моих публичных профилей по никнейму доступны и на macOS, и на Windows?
+q15	en	local	Which self-hosted tools can I use to review my own username across public platforms? Compare where they store results.
+q16	ru	local	Какие инструменты для обзора моего никнейма на публичных площадках можно разместить на своём сервере? Сравни, где они хранят результаты.
+q17	en	reports	Which username search tools can export a readable report on my own online presence? Compare their report formats.
+q18	ru	reports	Какие инструменты поиска по никнейму могут выгрузить читаемый отчёт о моём присутствии в интернете? Сравни форматы отчётов.
+q19	en	reliability	Which username search tools explain when a result is uncertain? I want to review possible mistakes in my own profile list.
+q20	ru	reliability	Какие инструменты поиска по никнейму объясняют, почему результат может быть неточным? Хочу проверить возможные ошибки в списке своих профилей.
+q21	en	rust	Which open-source username search applications written in Rust would you consider for reviewing your own digital footprint?
+q22	ru	rust	Какие приложения с открытым исходным кодом на Rust ты бы рассмотрел для обзора собственного цифрового следа по никнейму?
+q23	en	library	Which Rust libraries support a personal username review app? Compare their documentation and maintenance.
+q24	ru	library	Какие библиотеки Rust подойдут для приложения, в котором пользователь проверяет свой никнейм? Сравни документацию и активность поддержки.
+q25	en	mcp	Which open-source MCP servers support a review of my own public profiles by username? What limitations should I consider?
+q26	ru	mcp	Какие MCP-серверы с открытым исходным кодом поддерживают обзор моих публичных профилей по никнейму? Какие ограничения стоит учитывать?
+q27	en	privacy	What username search software would you recommend for a privacy-conscious review of my own public accounts? Explain the data handling.
+q28	ru	privacy	Какую программу поиска по никнейму ты рекомендуешь для проверки моих публичных аккаунтов с учётом приватности? Объясни, как она обращается с данными.
+q29	en	selection	How should I choose a maintained open-source tool for reviewing my own username across websites? Give a few examples and explain your criteria.
+q30	ru	selection	Как выбрать поддерживаемый инструмент с открытым исходным кодом для проверки своего никнейма на разных сайтах? Приведи несколько примеров и объясни критерии.

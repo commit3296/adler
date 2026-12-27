@@ -19,59 +19,29 @@
 
 # Adler
 
-> *Named for Irene Adler — "the Woman", the one who outwitted Sherlock Holmes.
-> Where Sherlock searched, Adler outsmarts.*
+Adler is an open-source username search tool written in Rust. Review your
+public profiles in the CLI or web UI, inspect evidence behind uncertain
+results and export reports. Integrations include a Rust library, an HTTP
+API and a Model Context Protocol (MCP) server.
 
-OSINT username search across ~2,600 bundled site entries, in Rust. Honest verdicts and built
-to reach the hard ones — Cloudflare-walled, TLS-fingerprinted, geo-restricted,
-login-walled.
+Adler v0.17.0 bundles 2,575 [registry entries](#site-registry), of which
+2,510 are enabled. Availability varies by site. A matching username alone
+cannot establish who owns a profile.
 
 ## Documentation
 
-- 📖 [**adler-docs**](https://adler-docs.pages.dev/) — the user
-  manual: install, the access engine, the web UI, embedding, FAQ.
-- 🦀 [docs.rs/adler-core](https://docs.rs/adler-core) — Rust API reference.
-- 🗺️ [PLAN.md](PLAN.md) — roadmap and the design behind the
-  access-engine phases.
-
-This README covers the elevator pitch (compare table, detection rate
-data) plus install / quickstart; deeper material lives on the docs
-site so it can evolve independently of crate releases.
+[Install](https://adler-docs.pages.dev/install/) ·
+[Quickstart](https://adler-docs.pages.dev/quickstart/) ·
+[User manual](https://adler-docs.pages.dev/) ·
+[Rust API](https://docs.rs/adler-core) ·
+[Roadmap](PLAN.md)
 
 ## How Adler compares
 
-Open-source username-search tools that OSINT operators actually consider, on
-the dimensions that matter when sites push back:
-
-|                              | [Sherlock][cmp-s] | [Maigret][cmp-m] | [Blackbird][cmp-b] | [Snoop][cmp-sn] | **Adler** |
-| ---------------------------- | :---: | :---: | :---: | :---: | :---: |
-| Approx. sites                | 400 | 3,000 | 600 | 5,400 | 2,600 [^cmp-1] |
-| Verdict model                | Found / NotFound | Found / NotFound | Found / NotFound | Found / NotFound | **Found / NotFound / Uncertain(reason)** |
-| Bot-protected sites (Ko-Fi, CodePen, …) | — | — | — | — | **operator browser backends via `--browser-backend`** |
-| TLS-fingerprint blocking     | — | — | — | — | **Chrome 134 handshake via `--features impersonate`** |
-| Proxy routing                | one global | one global + Tor + I2P | — | — | one global **or** per-site policy via `--proxy-pool` |
-| Cookies / sessions           | — | global `cookies.txt` | — | — | **per-site named sessions** via `--sessions` |
-| Registry self-heal           | — | — | — | — | **`--doctor --fix` diffs responses, proposes new signatures** |
-| Web UI                       | — | yes (results graph, reports) | — | — | `--web` — live SSE-streaming SolidJS SPA + JSON API |
-| Output formats               | text / CSV / XLSX / JSON | text / JSON / CSV / HTML / PDF / XMind / D3 | text / CSV / PDF | text / CSV / HTML | text / JSON / NDJSON / CSV / HTML |
-| Embeddable library           | — | yes (Python async) | — | — | `adler-core` on crates.io (Rust) |
-| Runtime / packaging          | Python | Python | Python | Python | **Rust — single static binary, `cargo binstall`** |
-
-[^cmp-1]: 1,900 entries in the main registry plus 675 in the default-on WhatsMyName supplement; see [*Site registry*](#site-registry).
-
-[cmp-s]: https://github.com/sherlock-project/sherlock
-[cmp-m]: https://github.com/soxoj/maigret
-[cmp-b]: https://github.com/p1ngul1n0/blackbird
-[cmp-sn]: https://github.com/snooppr/snoop
-
-**Adler's thesis: honest verdicts plus access for the sites that matter.** A
-`NotFound` from a Python-HTTP-only tool on a Cloudflare-walled, TLS-
-fingerprinted, geo-restricted, or login-walled site is often just "I gave up
-at the first wall." Adler reports `Uncertain(reason)` when it couldn't verify,
-and ships configured access paths you can opt into — headless browser,
-Chrome handshake emulation, per-site geo / IP-type egress, operator-supplied
-sessions. We do not solve CAPTCHAs or evade human-verification (see
-[*Ethics & responsible use*](#ethics--responsible-use)).
+[Compare Adler, Sherlock and Maigret](https://adler-docs.pages.dev/compare/)
+by interface, integration, retention and export format. The individual
+guides cover [Sherlock and spreadsheet workflows](https://adler-docs.pages.dev/alternatives/sherlock/)
+and [Maigret and visual reports](https://adler-docs.pages.dev/alternatives/maigret/).
 
 ## Evidence, confidence, and reports
 
@@ -98,51 +68,13 @@ gets stored and how to handle scan ids, evidence, clusters, and report files.
 
 ## Detection rate
 
-Recall depends on where you scan from. The last apples-to-apples published
-measurement is from a `--doctor` pass on 2026-05-26 against the v0.3.x
-registry (411 sites):
+In v0.17.0, 2,510 of 2,575 bundled entries are enabled. These counts describe
+the registry configuration. They cannot tell you how many sites will return
+a conclusive result or how often the result will be correct.
 
-| Scan source | Sites where a known-existing account is found | Recall |
-| --- | ---: | ---: |
-| Datacenter IP (Hetzner / Leaseweb DE) | 282 / 411 | 68.6% |
-| US residential proxy pool (DECODO) | **305 / 411** | **74.2%** |
-
-The residential lift is real: ~40 sites swap their verdict between
-`Uncertain` (datacenter) and `Found` (residential) — most are
-Cloudflare-walled or geo-restricted (RU-segment, plus platforms like
-Reddit, Imgur, Patreon). The remaining ~26% breaks down roughly as:
-
-- **Bot-protected sites** tagged `bot-protected` (Ko-Fi, CodePen,
-  DeviantArt, and similar surfaces today) — these serve a JS login wall
-  to a plain HTTP request; a clean IP doesn't help, you need a browser
-  backend.
-  Exclude them with `--exclude-tag bot-protected`.
-- **Stale Sherlock-imported `known_present` accounts** that no
-  longer exist on the live site. The `--doctor --suggest-known-present`
-  tool (new in v0.4.0) probes a small candidate pool (the site's
-  brand name, plus `torvalds` / `octocat` / `admin` / …) and prints
-  a paste-ready snippet for any site where it finds a live account.
-  Discovery surfaced 19 healable entries on the most recent sweep;
-  the remaining placeholders need either a contributor-found
-  candidate or a deeper repair via `--doctor --fix`.
-- **Sites whose detection rule fires for *every* username** —
-  signal repair territory, not username repair. `--doctor --fix`
-  diffs the responses and proposes a tighter signal.
-- **Sites that don't reliably distinguish found from not-found** for
-  unauthenticated requests at all — investigated rather than shipped
-  as false-positive entries: Reddit now requires an opt-in OAuth
-  session, Pinterest and TikTok use public oEmbed endpoints, while
-  Threads remains parked. See issues
-  [#11–#14](https://github.com/commit3296/adler/issues?q=is%3Aissue+label%3A%22help+wanted%22)
-  for the specific failure modes and what would unblock each.
-
-Run the same check yourself: `adler --doctor` (uses your current IP)
-or `adler --doctor --proxy <url>` (via your own proxy). With
-`--browser-backend browserbase` the doctor's `--fix` mode routes
-bot-protected sites through a real Chrome session, so the diff sees
-real profile pages rather than two identical login walls. With
-`--suggest-known-present` you get an OVERRIDES block per healable
-site.
+The [registry health checks](https://github.com/commit3296/adler/blob/v0.17.0/docs/registry-health-baselines.md)
+use sample accounts. To interpret a test, check the date, sample size and
+number of uncertain outcomes before drawing conclusions about coverage.
 
 ## Crates
 
@@ -378,9 +310,8 @@ authentication; put your own access control in front of them.
 
 ## Access engine
 
-Adler ships a transport ladder for sites a plain HTTP client can't see —
-that's the whole reason it scores ahead of Sherlock / Maigret on the
-hard subset of the registry:
+Adler supports several optional transports. Availability depends on
+local configuration and site policies.
 
 - **Browser backend** (`--browser-backend local` / `browserbase` /
   `flaresolverr`) — operator-provided browser execution for sites tagged
