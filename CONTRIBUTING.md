@@ -24,10 +24,10 @@ npm run smoke
 ```
 
 `npm run unit` covers store/action behavior without a browser.
-`npm run smoke` starts the Vite dev server through Playwright and covers
-the home/catalog path plus a cold `#/scan/:id` snapshot route. Use these
-for SPA routing, store/action, and component changes; use the Rust
-workspace checks above for server/API changes.
+`npm run smoke` builds the UI and starts its own Vite preview through
+Playwright. It checks the home page, filters, saved results, comparison
+and keyboard focus. If port 4173 is busy, use a free port such as
+`ADLER_TEST_PORT=4180 npm run smoke`. Leave other servers running.
 
 ## Quality bar
 

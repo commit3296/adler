@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { CheckOutcome } from "../types";
 import { createTestStore } from "../store/testHelpers";
+import { createUiActions } from "../store/uiActions";
 import { createKeyboardHandler } from "./useKeyboardShortcuts";
 
 function keyEvent(key: string, target: { tagName?: string } = {}): KeyboardEvent {
@@ -28,19 +29,14 @@ const github: CheckOutcome = {
 };
 
 describe("createKeyboardHandler", () => {
-    it("applies the Escape cascade before stopping a scan", () => {
-        const [store, set] = createTestStore({
-            ui: { shortcutsOpen: true },
-        });
+    it.each([
+        "shortcutsOpen", "aboutOpen", "filtersOpen", "drawerOpen",
+        "accessOpen", "comparePickerOpen",
+    ] as const)("Escape closes %s before stopping a scan", (overlay) => {
+        const [store, set] = createTestStore({ ui: { [overlay]: true } });
         const actions = {
+            ...createUiActions({ set, store }),
             selectSite: vi.fn(),
-            setAbout: vi.fn(),
-            setDrawer: vi.fn(),
-            setFilters: vi.fn(),
-            setShortcuts: vi.fn((open: boolean) =>
-                set("ui", "shortcutsOpen", open),
-            ),
-            toast: vi.fn(),
             toggleShowNotFound: vi.fn(),
         };
         const lifecycle = {
@@ -58,24 +54,35 @@ describe("createKeyboardHandler", () => {
             store,
         });
 
+        handler(keyEvent("n"));
+        expect(actions.toggleShowNotFound).not.toHaveBeenCalled();
         handler(keyEvent("Escape"));
+        handler(Object.assign(keyEvent("Escape"), { repeat: true }));
 
-        expect(actions.setShortcuts).toHaveBeenCalledWith(false);
+        expect(store.ui[overlay]).toBe(false);
         expect(lifecycle.stopScan).not.toHaveBeenCalled();
+        expect(lifecycle.exitDiff).not.toHaveBeenCalled();
+
+        for (const flags of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { isComposing: true }]) {
+            const event = keyEvent("f");
+            Object.assign(event, flags);
+            handler(event);
+            expect(event.preventDefault).not.toHaveBeenCalled();
+        }
+        expect(store.ui.filtersOpen).toBe(false);
+
+        handler(keyEvent("Escape"));
+        expect(lifecycle.stopScan).toHaveBeenCalledTimes(1);
     });
 
     it("moves result selection with keyboard navigation", () => {
         const [store, set] = createTestStore();
         const rows = [row("GitHub"), row("GitLab")];
         const actions = {
+            ...createUiActions({ set, store }),
             selectSite: vi.fn((site: string | null) => {
                 set("view", "selectedSite", site);
             }),
-            setAbout: vi.fn(),
-            setDrawer: vi.fn(),
-            setFilters: vi.fn(),
-            setShortcuts: vi.fn(),
-            toast: vi.fn(),
             toggleShowNotFound: vi.fn(),
         };
         const handler = createKeyboardHandler({
@@ -100,7 +107,7 @@ describe("createKeyboardHandler", () => {
     });
 
     it("opens and copies the selected outcome URL", async () => {
-        const [store] = createTestStore({
+        const [store, set] = createTestStore({
             scan: {
                 id: "scan-1",
                 username: "alice",
@@ -128,11 +135,8 @@ describe("createKeyboardHandler", () => {
         const toast = vi.fn();
         const handler = createKeyboardHandler({
             actions: {
+                ...createUiActions({ set, store }),
                 selectSite: vi.fn(),
-                setAbout: vi.fn(),
-                setDrawer: vi.fn(),
-                setFilters: vi.fn(),
-                setShortcuts: vi.fn(),
                 toast,
                 toggleShowNotFound: vi.fn(),
             },

@@ -388,3 +388,17 @@ test("routed diff renders server scan diff details", async ({ page }) => {
     await expect(page.getByText("not_found")).toBeVisible();
     await expect(page.getByText("found").first()).toBeVisible();
 });
+
+test("history keeps focus inside and restores the opener on Escape", async ({ page }) => {
+    await page.goto("/");
+    const opener = page.getByRole("button", { name: "History", exact: true });
+    await opener.click();
+    const dialog = page.getByRole("dialog", { name: /History/ });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("textbox")).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+});
