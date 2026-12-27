@@ -9,6 +9,11 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+## [0.17.1](https://github.com/commit3296/adler/compare/v0.17.0...v0.17.1) - 2026-12-27
+
+### Fixed
+- preserve saved history and verify release packages for v0.18.0 ([#228](https://github.com/commit3296/adler/pull/228))
+
 ### Fixed
 - Changing filters during a scan keeps carried results in the final
   event and saved history. Reports preserve disabled-site counts across
