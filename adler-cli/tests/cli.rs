@@ -1863,9 +1863,19 @@ fn mcp_stdio_serves_initialize_tools_resources_prompts() {
     // Spawn the binary with `--mcp` (stdio transport), drive a full
     // JSON-RPC handshake, discovery, and read-only requests from a
     // legacy host. No external service or user data is needed.
+    let isolated = tempfile::tempdir().unwrap();
+    let default_cache = tempfile::tempdir().unwrap();
+    std::fs::write(
+        isolated.path().join("fixture.json"),
+        r#"{"username":"fixture","outcomes":[]}"#,
+    )
+    .unwrap();
     let mut child = std::process::Command::cargo_bin("adler")
         .expect("cargo bin adler")
         .arg("--mcp")
+        .env("XDG_CACHE_HOME", default_cache.path())
+        .arg("--scans-dir")
+        .arg(isolated.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -1882,6 +1892,7 @@ fn mcp_stdio_serves_initialize_tools_resources_prompts() {
         r#"{"jsonrpc":"2.0","method":"resources/templates/list","id":5}"#,
         r#"{"jsonrpc":"2.0","method":"resources/read","params":{"uri":"adler://registry/tags"},"id":6}"#,
         r#"{"jsonrpc":"2.0","method":"prompts/get","params":{"name":"audit_registry_health","arguments":{"focus":"signals"}},"id":7}"#,
+        r#"{"jsonrpc":"2.0","method":"tools/call","params":{"name":"get_scan_history","arguments":{}},"id":8}"#,
     ];
     for line in writes {
         writeln!(stdin, "{line}").expect("write stdin");
@@ -1906,13 +1917,16 @@ fn mcp_stdio_serves_initialize_tools_resources_prompts() {
         if let Some(id) = value.get("id").and_then(serde_json::Value::as_u64) {
             responses_by_id.insert(id, value);
         }
-        if (1..=7).all(|id| responses_by_id.contains_key(&id)) {
+        if (1..=8).all(|id| responses_by_id.contains_key(&id)) {
             break;
         }
     }
 
     assert!(child.wait().unwrap().success());
     assert_mcp_discovery(&responses_by_id);
+    let history = &responses_by_id[&8]["result"]["structuredContent"];
+    assert_eq!(history["total"], 1);
+    assert_eq!(history["scans"][0]["id"], "fixture");
 
     let resource = &responses_by_id[&6]["result"]["contents"][0];
     assert_eq!(resource["uri"], "adler://registry/tags");

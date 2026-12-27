@@ -306,8 +306,10 @@ history by themselves.
 
 Use `--no-cache` for one-shot scans that should not touch the result
 cache, `adler --cache-clear` to remove the cache file, a temporary
-`XDG_CACHE_HOME` for throwaway Web/MCP sessions, and `--scans-dir` when
-history needs an explicit location. Non-loopback `--web-bind` and
+`XDG_CACHE_HOME` for temporary Web/MCP sessions, and `--scans-dir` to
+select a report directory. The v0.18 development build also honors
+`--scans-dir` in Web and MCP. Set it separately on each process.
+Non-loopback `--web-bind` and
 `--mcp-http` expose history and scan APIs without Adler-provided
 authentication; put your own access control in front of them.
 

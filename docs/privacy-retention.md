@@ -9,7 +9,7 @@ clients inspect previous work.
 - CLI result cache: ordinary one-shot scans may read/write a cache file
   unless `--no-cache` is used. Clear it with `adler --cache-clear` or
   override its location with `--cache-path`.
-- Web scan history: `adler --web` writes finished scan JSON files under
+- Web scan history: unless you specify `--scans-dir`, `adler --web` writes finished scan JSON files under
   `$XDG_CACHE_HOME/adler/scans/`, falling back to
   `$HOME/.cache/adler/scans/`.
 - Watch snapshots: `adler --watch` stores the previous found-account
@@ -21,7 +21,7 @@ clients inspect previous work.
   `adler://scans/{from}/diff/{to}`, and
   `adler://timelines/{username}`.
 - Investigation reports: `adler --report-scan <ID>` reads a persisted
-  scan and writes a Markdown or JSON report to stdout. If you redirect
+  scan and writes a Markdown, JSON or HTML report to stdout. If you redirect
   it to a file, that file contains the same case material in a more
   portable form.
 
@@ -54,16 +54,26 @@ scope.
 The web persistence layer keeps a bounded local history and prunes older
 scan JSON files on save. Treat the scan directory as operator-owned
 local data: move or delete it when a case ends, and use a temporary
-`XDG_CACHE_HOME` for short-lived investigations. Markdown and JSON
+`XDG_CACHE_HOME` for short-lived investigations. Markdown, JSON and HTML
 reports are not pruned by Adler because they are ordinary files wherever
 the operator redirects stdout.
 
-Examples:
+Starting with v0.18.0, Web and MCP also honor `--scans-dir`. Each process
+uses its own configuration. To isolate a session, choose an empty directory
+and pass the same path only to clients that should share this history.
+The option does not redirect the result cache or watch snapshots.
+On v0.17.0, set a temporary cache root for each process instead.
 
 ```bash
-XDG_CACHE_HOME="$(mktemp -d)" adler --web --only GitHub
-rm -rf "$XDG_CACHE_HOME/adler/scans"
+(
+  session_cache="$(mktemp -d)" || exit 1
+  printf 'Session cache saved in %s\n' "$session_cache"
+  XDG_CACHE_HOME="$session_cache" adler --web
+)
 ```
+
+After shutdown, review the printed directory before removing it. The
+parent shell's cache setting still points to its original location.
 
 ## Exposure boundaries
 

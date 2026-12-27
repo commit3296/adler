@@ -424,10 +424,9 @@ pub(crate) struct Cli {
     #[arg(long, requires = "doctor", help_heading = "Doctor")]
     browser_matrix: bool,
 
-    /// Directory holding persisted scan JSON files for doctor telemetry and
-    /// report generation. Defaults to `$XDG_CACHE_HOME/adler/scans/` (then
-    /// `$HOME/.cache/adler/scans/`), the same path the web UI writes to.
-    #[arg(long, value_name = "PATH", help_heading = "Doctor")]
+    /// History directory for Web, MCP, reports and doctor telemetry.
+    /// Defaults to `$XDG_CACHE_HOME/adler/scans/` or `$HOME/.cache/adler/scans/`.
+    #[arg(long, value_name = "PATH", help_heading = "Reports")]
     scans_dir: Option<PathBuf>,
 
     /// Generate an investigation report from a persisted web scan id and exit.
@@ -806,7 +805,7 @@ async fn run(cli: Cli) -> Result<ExitCode> {
     }
 
     if cli.mcp || cli.mcp_http.is_some() {
-        return run_mcp(cli.mcp_http).await;
+        return run_mcp(cli.mcp_http, history_dir(&cli)).await;
     }
 
     if cli.doctor {
@@ -830,6 +829,12 @@ async fn run(cli: Cli) -> Result<ExitCode> {
     run_scan(&cli, &client, &sites).await
 }
 
+fn history_dir(cli: &Cli) -> PathBuf {
+    cli.scans_dir
+        .clone()
+        .unwrap_or_else(adler_server::default_scans_dir)
+}
+
 /// `--mcp` / `--mcp-http`: start the MCP server. When `http_bind` is
 /// `Some`, listens for HTTP+SSE on that address (mounted at `/mcp`);
 /// otherwise drives the stdio transport.
@@ -839,8 +844,10 @@ async fn run(cli: Cli) -> Result<ExitCode> {
 /// declare their own filter parameters via MCP arguments. Stdout is
 /// reserved for the JSON-RPC stream in stdio mode — boot banners,
 /// tracing, and errors all go to stderr so the protocol stays clean.
-async fn run_mcp(http_bind: Option<SocketAddr>) -> Result<ExitCode> {
-    let server = adler_mcp::AdlerMcp::new().context("building adler-mcp server")?;
+async fn run_mcp(http_bind: Option<SocketAddr>, scans_dir: PathBuf) -> Result<ExitCode> {
+    let server = adler_mcp::AdlerMcp::new()
+        .context("building adler-mcp server")?
+        .with_scans_dir(scans_dir);
     if let Some(addr) = http_bind {
         eprintln!(
             "adler-mcp v{} — http+sse transport, endpoint http://{addr}{}, registry: {} sites",
@@ -878,7 +885,7 @@ async fn run_web(
     let bind = cli
         .web_bind
         .unwrap_or_else(|| SocketAddr::from(([127, 0, 0, 1], 8765)));
-    let scans_dir = adler_server::default_scans_dir();
+    let scans_dir = history_dir(cli);
     let config = adler_server::AppConfig {
         bind,
         scan_capacity: 32,
@@ -1009,6 +1016,23 @@ async fn run_add_site(cli: &Cli, client: &Client, url: &str) -> Result<ExitCode>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn server_modes_respect_explicit_history_dir_and_keep_the_default() {
+        for args in [
+            vec!["--web"],
+            vec!["--mcp"],
+            vec!["--mcp-http", "127.0.0.1:0"],
+        ] {
+            let mut argv = vec!["adler"];
+            argv.extend(args);
+            let cli = Cli::try_parse_from(&argv).unwrap();
+            assert_eq!(history_dir(&cli), adler_server::default_scans_dir());
+            argv.extend(["--scans-dir", "isolated history"]);
+            let cli = Cli::try_parse_from(argv).unwrap();
+            assert_eq!(history_dir(&cli), PathBuf::from("isolated history"));
+        }
+    }
 
     #[test]
     fn derive_name_titlecases_host_label() {
