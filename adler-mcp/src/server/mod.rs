@@ -277,7 +277,7 @@ impl AdlerMcp {
     /// Scan a single username across the filtered registry. Streams
     /// per-site progress as MCP `notifications/progress` messages when
     /// the client supplies a `progressToken` in `_meta`; the final
-    /// return value is always the aggregated [`ScanOutput`].
+    /// return value is always the aggregated `ScanOutput`.
     #[tool(
         name = "scan_username",
         description = "Scan a single username across Adler's site registry, optionally \
