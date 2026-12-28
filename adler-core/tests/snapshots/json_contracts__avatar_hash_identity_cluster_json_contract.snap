@@ -41,6 +41,9 @@ expression: pretty_json(&clusters)
           }
         ],
         "confidence": {
+          "model_version": 2,
+          "verification": "unknown",
+          "origin": "unknown",
           "score": 85,
           "label": "high",
           "reasons": [
@@ -94,6 +97,9 @@ expression: pretty_json(&clusters)
           }
         ],
         "confidence": {
+          "model_version": 2,
+          "verification": "unknown",
+          "origin": "unknown",
           "score": 85,
           "label": "high",
           "reasons": [

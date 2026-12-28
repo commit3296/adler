@@ -21,7 +21,8 @@ const AVATAR_HASH_SCORE: u8 = 45;
 const DISPLAY_NAME_SCORE: u8 = 60;
 const BIO_PHRASE_SCORE: u8 = 65;
 const LOCATION_SCORE: u8 = 45;
-const HISTORICAL_CO_OCCURRENCE_SCORE: u8 = 10;
+// Repeated observations are descriptive only.
+const HISTORICAL_CO_OCCURRENCE_SCORE: u8 = 0;
 const MAX_CLUSTER_CONFIDENCE: u8 = 95;
 const MIN_DISPLAY_NAME_CHARS: usize = 8;
 const MIN_DISPLAY_NAME_TOKENS: usize = 2;
@@ -156,11 +157,8 @@ pub fn build_identity_clusters(username: &str, outcomes: &[CheckOutcome]) -> Vec
 
 /// Build deterministic identity clusters with historical co-occurrence support.
 ///
-/// Historical co-occurrence is deliberately conservative: it can reinforce a
-/// pair that already links on current profile evidence, but it never creates a
-/// cluster by itself and never lifts a below-threshold current link over the
-/// threshold. This keeps repeated scans of the same username from becoming an
-/// identity signal on their own.
+/// Historical co-occurrence annotates an existing link. Its weight is zero
+/// because multiple runs can contain copies of one observation.
 #[must_use]
 pub fn build_identity_clusters_with_history<'a>(
     current: HistoricalScanRef<'a>,
@@ -1025,7 +1023,7 @@ mod tests {
     }
 
     #[test]
-    fn historical_co_occurrence_reinforces_existing_current_link() {
+    fn historical_co_occurrence_describes_existing_current_link() {
         let current = [
             found("GitHub", &[("website", "https://alice.dev")]),
             found("GitLab", &[("website", "https://alice.dev")]),
@@ -1048,7 +1046,7 @@ mod tests {
         );
 
         assert_eq!(clusters.len(), 1);
-        assert_eq!(clusters[0].confidence, 95);
+        assert_eq!(clusters[0].confidence, 90);
         assert!(!clusters[0].uncertain);
         assert!(
             clusters[0]

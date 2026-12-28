@@ -1,10 +1,10 @@
 ---
 source: adler-mcp/src/server/mod.rs
-assertion_line: 1300
 expression: pretty_json(&value)
 ---
 {
   "schema_version": 5,
+  "revision": "da4b04fe1541ff747458dcf6ae988b191d9bb25772b104bb7b9fec3a27d2550f",
   "username": "alice",
   "summary": {
     "total": 3,
@@ -25,8 +25,11 @@ expression: pretty_json(&value)
       "site": "GitHub",
       "url": "https://github.example/alice",
       "confidence": {
-        "score": 100,
-        "label": "verified",
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
+        "score": 90,
+        "label": "high",
         "reasons": [
           {
             "kind": "found_by_signal"
@@ -119,8 +122,11 @@ expression: pretty_json(&value)
       "site": "GitLab",
       "url": "https://gitlab.example/alice",
       "confidence": {
-        "score": 100,
-        "label": "verified",
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
+        "score": 85,
+        "label": "high",
         "reasons": [
           {
             "kind": "found_by_signal"
@@ -183,8 +189,11 @@ expression: pretty_json(&value)
       "site": "GitHub",
       "url": "https://github.example/alice",
       "confidence": {
-        "score": 100,
-        "label": "verified",
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
+        "score": 90,
+        "label": "high",
         "reasons": [
           {
             "kind": "found_by_signal"
@@ -277,8 +286,11 @@ expression: pretty_json(&value)
       "site": "GitLab",
       "url": "https://gitlab.example/alice",
       "confidence": {
-        "score": 100,
-        "label": "verified",
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
+        "score": 85,
+        "label": "high",
         "reasons": [
           {
             "kind": "found_by_signal"
@@ -341,6 +353,9 @@ expression: pretty_json(&value)
       "site": "Reddit",
       "url": "https://Reddit.example/u",
       "confidence": {
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
         "score": 15,
         "label": "low",
         "reasons": [
@@ -485,8 +500,11 @@ expression: pretty_json(&value)
             }
           ],
           "confidence": {
-            "score": 100,
-            "label": "verified",
+            "model_version": 2,
+            "verification": "unknown",
+            "origin": "unknown",
+            "score": 90,
+            "label": "high",
             "reasons": [
               {
                 "kind": "found_by_signal"
@@ -539,8 +557,11 @@ expression: pretty_json(&value)
             }
           ],
           "confidence": {
-            "score": 100,
-            "label": "verified",
+            "model_version": 2,
+            "verification": "unknown",
+            "origin": "unknown",
+            "score": 85,
+            "label": "high",
             "reasons": [
               {
                 "kind": "found_by_signal"

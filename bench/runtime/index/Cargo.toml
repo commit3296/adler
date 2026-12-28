@@ -1,0 +1,20 @@
+# Standalone benchmark only. Never linked into Adler.
+[workspace]
+
+[package]
+name = "history-index-trial"
+version = "0.1.0"
+publish = false
+edition = "2024"
+rust-version = "1.89"
+
+[[bin]]
+name = "history-index-trial"
+path = "main.rs"
+
+[dependencies]
+adler-server = { path = "../../../adler-server" }
+rusqlite = "=0.41.1"
+serde_json = "1"
+tempfile = "3"
+sha2 = "0.11"

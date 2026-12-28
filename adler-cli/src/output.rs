@@ -10,7 +10,7 @@
 use std::io::{self, Write};
 use std::time::Duration;
 
-use adler_core::{CheckOutcome, ConfidenceLabel, ConfidenceReason, CorrelationReport, MatchKind};
+use adler_core::{CheckOutcome, ConfidenceReason, CorrelationReport, MatchKind};
 use anyhow::{Context as _, Result};
 use indicatif::{ProgressBar, ProgressStyle};
 
@@ -119,20 +119,7 @@ fn confidence_text(o: &CheckOutcome) -> Option<String> {
     if o.confidence.score == 0 && o.confidence.reasons.is_empty() {
         return None;
     }
-    Some(format!(
-        "{} {}%",
-        confidence_label(o.confidence.label),
-        o.confidence.score
-    ))
-}
-
-fn confidence_label(label: ConfidenceLabel) -> &'static str {
-    match label {
-        ConfidenceLabel::Low => "low",
-        ConfidenceLabel::Medium => "medium",
-        ConfidenceLabel::High => "high",
-        ConfidenceLabel::Verified => "verified",
-    }
+    Some(o.confidence.display_points())
 }
 
 fn confidence_reason(reason: &ConfidenceReason) -> String {
@@ -303,7 +290,7 @@ pub(crate) fn print_correlation(
     for cluster in &report.clusters {
         write!(
             out,
-            "  • {} — {:.0}% confidence",
+            "  • {} — {:.0} points",
             cluster.members.join(", "),
             cluster.confidence * 100.0,
         )?;
@@ -518,7 +505,7 @@ mod tests {
         o.refresh_confidence();
 
         let text = render(OutputFormat::Text, false, &[o]);
-        assert!(text.contains("confidence: medium 70%"), "{text}");
+        assert!(text.contains("confidence: medium 70 points"), "{text}");
     }
 
     #[test]

@@ -1,0 +1,43 @@
+{
+  "case_ids": [
+    "absent-01",
+    "absent-02",
+    "absent-03",
+    "absent-04",
+    "absent-05",
+    "absent-06",
+    "present-01",
+    "present-02",
+    "present-03",
+    "present-04",
+    "present-05",
+    "present-06"
+  ],
+  "features": [
+    "default"
+  ],
+  "harness_revision": "3c6ca8949344fa073e351302f82c8624170ff72c",
+  "harness_sha256": {
+    "compare.py": "b2f3d98b8137a5ec4259ad9205da2000b11244784e99f4edaa6f5c7f11f61308",
+    "metadata.py": "1517ad4df7bf2d98cf1af6885ef108007e67309a78ee0b3a2d2a976587735a9d",
+    "snapshot.py": "13107fa75d4bc0a19efe77e6981d3b8ef8488fa8688266807b7bbc5934e8528e"
+  },
+  "input_sha256": {
+    "sites.json": "d6f1b7e14b01e7a8accf31ab33b829c3de299da2ca789fa121f78e63ae843a20",
+    "sites_wmn.json": "cb3078263812bdb3b53aafe5f1fb800f5fdfc5e1ca7e416ba7a57268f4590131"
+  },
+  "lockfile_sha256": "f124ed3c10fc299c68a8b0f1592880ed3723843595de3b01253bea455acf4be4",
+  "mode": "working-tree",
+  "report_sha256": "ecb960954315e10bd16539799988be5e7a8bdcd8a0709fd7b664116bea194ff1",
+  "schema_version": 1,
+  "source_revision": "3c6ca8949344fa073e351302f82c8624170ff72c",
+  "suite": "votes-v1",
+  "suite_sha256": "cb807783d038f44cb6a7dce3798fd590f7a98de5ea59144eac40eff877a1fe84",
+  "target": "aarch64-apple-darwin",
+  "toolchain": {
+    "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+    "python": "3.14.6",
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)\nbinary: rustc\ncommit-hash: 48a229ceaefd4985c50990b14116b6d856af0985\ncommit-date: 2026-09-01\nhost: aarch64-apple-darwin\nrelease: 1.98.1\nLLVM version: 22.1.8"
+  },
+  "working_tree_changes": false
+}

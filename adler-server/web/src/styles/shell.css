@@ -145,7 +145,7 @@
         #username::placeholder { color: var(--fg-faint); font-weight: 400; }
         .scan-btn {
             background: var(--red);
-            color: #fff;
+            color: #000;
             border: none;
             padding: 0 2rem;
             font-family: var(--sans);
@@ -324,6 +324,12 @@
             align-items: center;
             font-size: 0.82rem;
         }
+        .storage-status {
+            color: var(--fg-dim);
+            max-width: min(26ch, 78vw);
+            white-space: normal;
+        }
+        .storage-status.failed { color: var(--amber-text); }
         .state-pill {
             display: inline-flex;
             align-items: center;

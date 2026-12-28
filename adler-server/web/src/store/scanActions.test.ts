@@ -189,6 +189,28 @@ describe("scanActions", () => {
         ]);
     });
 
+    it("ignores a late retry after loading a newer view with the same ID", async () => {
+        const { actions, store, toast } = createActions();
+        const retry = vi.spyOn(api, "retrySite").mockResolvedValue({
+            outcome: { ...gitlab, kind: "found" },
+            revision: "old",
+        });
+        actions.beginScan("a", "alice", 1, filterAtStart);
+        actions.finishScan({ found: 0, not_found: 1, uncertain: 0 }, [gitlab], 10, [], {
+            revision: "base", storage_status: "saved",
+        });
+        const pending = actions.retrySite("GitLab");
+        expect(retry).toHaveBeenCalledWith("a", "GitLab", "base");
+        actions.beginScan("b", "bob", 1, filterAtStart);
+        actions.beginScan("a", "alice", 1, filterAtStart);
+        await pending;
+        expect(store.ui.retrying).toEqual({});
+        expect(store.scan?.outcomes).toEqual([]);
+        expect(store.scan?.revision).toBeUndefined();
+        expect(store.scan?.storage_status).toBeUndefined();
+        expect(toast).not.toHaveBeenCalled();
+    });
+
     it("retries a site, updates summary, and clears retrying state", async () => {
         const { actions, store, toast } = createActions();
         vi.spyOn(api, "retrySite").mockResolvedValue({
@@ -199,7 +221,7 @@ describe("scanActions", () => {
         actions.appendOutcomes([github, gitlab]);
         await actions.retrySite("GitLab");
 
-        expect(api.retrySite).toHaveBeenCalledWith("scan-1", "GitLab");
+        expect(api.retrySite).toHaveBeenCalledWith("scan-1", "GitLab", undefined);
         expect(store.ui.retrying).toEqual({});
         expect(store.scan?.outcomes.find((o) => o.site === "GitLab")?.kind).toBe(
             "found",

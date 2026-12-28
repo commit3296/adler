@@ -1,4 +1,4 @@
-"""Compare two offline quality reports. Metadata changes are informational.
+"""Compare offline quality reports. Input changes require explicit review.
 
 Exit codes: 0 unchanged, 1 regression or review required, 2 invalid input,
 3 different measurement code or class sizes. Counts include abstentions.
@@ -13,7 +13,7 @@ import re
 import subprocess
 import tomllib
 
-from metadata import FIELDS, FILES
+from metadata import FIELDS, FILES, summarize
 
 
 COUNTS = ("tp", "tn", "fp", "fn", "uncertain_positive", "uncertain_negative")
@@ -111,6 +111,12 @@ def validate_provenance(data):
         source = git_bytes("cat-file", "blob", f"{commit}:{path}") if commit else (ROOT / path).read_bytes()
         if inputs[name] != hashlib.sha256(source).hexdigest():
             raise ValueError(f"input_sha256 disagrees with {version} for {name}")
+        # Recompute from exactly the bytes we hashed. Consistent file and
+        # total counters alone cannot detect a paired edit to the report.
+        raw = json.loads(source, object_pairs_hook=unique_keys,
+                         parse_constant=finite_float, parse_float=finite_float)
+        if dict(summarize(raw)) != data["metadata"]["files"][name]:
+            raise ValueError(f"metadata disagrees with {version} source for {name}")
 
 
 def validate_metadata(data):
@@ -155,8 +161,8 @@ def load(path):
             raise ValueError(f"expected a hexadecimal {field} digest")
     validate_metadata(data.get("metadata"))
     counts = data.get("synthetic")
-    if not isinstance(counts, dict):
-        raise ValueError("expected a synthetic object")
+    if not isinstance(counts, dict) or set(counts) != set(COUNTS):
+        raise ValueError("expected the six votes-v1 counters only")
     for key in COUNTS:
         if type(counts.get(key)) is not int or counts[key] < 0:
             raise ValueError(f"synthetic.{key} must be a nonnegative integer")
@@ -193,7 +199,7 @@ def changes(before, after):
     return result
 
 
-def compare(baseline, current):
+def compare(baseline, current, reviewed_inputs=None):
     before, after = baseline["synthetic"], current["synthetic"]
     output = {
         "baseline": baseline["version"],
@@ -202,6 +208,8 @@ def compare(baseline, current):
                            if baseline["input_sha256"][name] != current["input_sha256"][name]],
     }
     reasons = []
+    if reviewed_inputs is not None and reviewed_inputs != current["input_sha256"]:
+        raise ValueError("reviewed input digests disagree with current report")
     if baseline["metadata_script_sha256"].lower() != current["metadata_script_sha256"].lower():
         reasons.append("metadata_script_sha256 changed")
     else:
@@ -220,6 +228,8 @@ def compare(baseline, current):
 
     regressions = [key for key in GUARDED if after[key] > before[key]]
     status = "regression" if regressions else "ok"
+    if output["changed_inputs"] and reviewed_inputs is None and not regressions:
+        status = "review_required"
     if "cases" in baseline:
         previous = {row["id"]: row["observed"] for row in baseline["cases"]}
         latest = {row["id"]: row["observed"] for row in current["cases"]}
@@ -231,6 +241,8 @@ def compare(baseline, current):
             status = "review_required"
     return dict(output, status=status,
                 class_sizes=sizes, regressions=regressions,
+                total=sum(sizes.values()),
+                unresolved=after["uncertain_positive"] + after["uncertain_negative"],
                 synthetic_changes=changes({k: before[k] for k in COUNTS},
                                           {k: after[k] for k in COUNTS}))
 
@@ -239,9 +251,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("current", type=Path)
+    parser.add_argument("--reviewed-inputs", type=Path,
+                        help="reviewed current registry digests for a deliberate input change")
     args = parser.parse_args()
     try:
-        output = compare(load(args.baseline), load(args.current))
+        reviewed = (json.loads(args.reviewed_inputs.read_text(encoding="utf-8"),
+                               object_pairs_hook=unique_keys) if args.reviewed_inputs else None)
+        if args.reviewed_inputs and not isinstance(reviewed, dict):
+            raise ValueError("expected an object of reviewed registry digests")
+        output = compare(load(args.baseline), load(args.current), reviewed)
         print(json.dumps(output, indent=2, allow_nan=False))
         return EXIT[output["status"]]
     except (OSError, ValueError, OverflowError, RecursionError) as exc:

@@ -1,117 +1,146 @@
+import { t } from "../lib/i18n";
 import { createSignal, onCleanup } from "solid-js";
 
 import { ApiClientError, api, streamScan } from "../api";
 import { filterSnapshot, refilterRequestBody, scanRequestBody } from "../lib/scanRequest";
 import { actions, store } from "../store";
+import { createOutcomeBuffer } from "./useOutcomeBuffer";
 
 type RefreshHistory = () => Promise<void>;
-type OutcomeHandler = (outcome: unknown) => void;
 
-export function useScanLifecycle(
-    refreshHistory: RefreshHistory,
-    onOutcome: OutcomeHandler,
-) {
-    let sseClose: (() => void) | null = null;
-    let elapsedTimer: number | null = null;
+export function useScanLifecycle(refreshHistory: RefreshHistory) {
+    // One logical item may span several subscriptions (pause, refilter,
+    // disconnect). Only the current attachment may settle the item.
+    let generation = 0;
+    let batchGeneration = 0;
+    let detach: ((keepPartial: boolean) => void) | null = null;
+    let resolveItem: ((id: string | null) => void) | null = null;
     const [lastUsername, setLastUsername] = createSignal<string>("");
 
-    function closeStream() {
-        if (sseClose) {
-            sseClose();
-            sseClose = null;
+    function settle(id: string | null) {
+        const resolve = resolveItem;
+        resolveItem = null;
+        resolve?.(id);
+    }
+
+    function disconnect(keepPartial = false) {
+        detach?.(keepPartial);
+        detach = null;
+        return ++generation;
+    }
+
+    function leaveView() {
+        ++batchGeneration;
+        disconnect();
+        settle(null);
+        if (store.batch?.running) actions.clearBatch();
+        actions.clearScan();
+    }
+
+    function confirmLeaveBatch() {
+        return !store.batch?.running ||
+            window.confirm(t("leave"));
+    }
+
+    function attach(id: string) {
+        const token = disconnect();
+        const current = () => generation === token && store.scan?.id === id;
+        const buffer = createOutcomeBuffer(current);
+        const timer = window.setInterval(() => {
+            if (current()) actions.tickElapsed();
+        }, 100);
+        let close: (() => void) | undefined;
+        detach = (keepPartial) => {
+            buffer.close(keepPartial);
+            window.clearInterval(timer);
+            close?.();
+        };
+
+        function onError() {
+            if (!current()) return;
+            disconnect(true);
+            actions.pauseScan();
+            actions.toast(t("interrupted"), "error");
+        }
+
+        try {
+            close = streamScan(id, {
+                onOutcome: buffer.push,
+                onCancelled: () => {
+                    if (!current()) return;
+                    disconnect(true);
+                    actions.markCancelled(id);
+                    settle(null);
+                    void refreshHistory();
+                },
+                onDone: (f) => {
+                    if (!current()) return;
+                    disconnect();
+                    actions.finishScan(f.summary, f.outcomes, f.elapsed_ms, f.identity_clusters, f);
+                    settle(id);
+                    void refreshHistory();
+                },
+                onError,
+            });
+            if (!current()) close();
+        } catch {
+            onError();
         }
     }
 
-    function stopElapsedTimer() {
-        if (elapsedTimer !== null) {
-            window.clearInterval(elapsedTimer);
-            elapsedTimer = null;
-        }
-    }
-
-    function startElapsedTimer() {
-        elapsedTimer = window.setInterval(() => actions.tickElapsed(), 100);
-    }
-
-    function onCancelled(id: string) {
-        if (store.scan?.id !== id) return;
-        stopElapsedTimer();
-        actions.markCancelled(id);
-        refreshHistory();
-    }
-
-    function currentFilterSnapshot() {
-        return filterSnapshot(store.filter);
-    }
-
-    async function startScan(username: string): Promise<string | null> {
-        closeStream();
-        stopElapsedTimer();
+    async function startItem(username: string): Promise<string | null> {
+        const token = disconnect();
         actions.clearScan();
         setLastUsername(username);
         actions.setLoading(true);
-
         try {
-            const filterAtStart = currentFilterSnapshot();
+            const filterAtStart = filterSnapshot(store.filter);
             const r = await api.startScan(scanRequestBody(username, store.filter));
+            if (generation !== token) return null;
             actions.beginScan(r.scan_id, r.username, r.site_count, filterAtStart);
             history.replaceState(null, "", `#/scan/${r.scan_id}`);
-            startElapsedTimer();
-            return await new Promise<string | null>((resolve) => {
-                sseClose = streamScan(r.scan_id, {
-                    onCancelled: () => {
-                        onCancelled(r.scan_id);
-                        resolve(null);
-                    },
-                    onOutcome,
-                    onDone: (f) => {
-                        stopElapsedTimer();
-                        actions.finishScan(
-                            f.summary,
-                            f.outcomes,
-                            f.elapsed_ms,
-                            f.identity_clusters ?? [],
-                        );
-                        refreshHistory();
-                        resolve(r.scan_id);
-                    },
-                    onError: () => {
-                        actions.toast("Stream disconnected", "error");
-                        stopElapsedTimer();
-                        resolve(null);
-                    },
-                });
-                refreshHistory();
+            return new Promise<string | null>((resolve) => {
+                resolveItem = resolve;
+                attach(r.scan_id);
+                void refreshHistory();
             });
         } catch (err) {
-            const msg = apiErrorMessage(err);
-            actions.toast(`Scan failed: ${msg}`, "error");
+            if (generation !== token) return null;
+            actions.toast(`${t("scanFailed")}: ${apiErrorMessage(err)}`, "error");
             actions.setLoading(false);
-            stopElapsedTimer();
             return null;
         }
+    }
+
+    async function startScan(username: string) {
+        if (!confirmLeaveBatch()) return null;
+        leaveView();
+        actions.clearBatch();
+        return startItem(username);
     }
 
     async function runBatch(usernames: string[]) {
         const uniq = [...new Set(usernames.map((u) => u.trim()).filter(Boolean))];
         if (uniq.length === 0) return;
         if (uniq.length === 1) {
-            actions.clearBatch();
             await startScan(uniq[0]!);
             return;
         }
+        if (!confirmLeaveBatch()) return;
+        leaveView();
+        const token = batchGeneration;
         actions.startBatch(uniq);
-        for (let i = 0; i < uniq.length; i++) {
-            if (!store.batch) break;
-            actions.updateBatchEntry(i, { status: "running" });
-            const id = await startScan(uniq[i]!);
-            if (!store.batch) break;
+        for (const [index, username] of uniq.entries()) {
+            actions.updateBatchEntry(index, { status: "running" });
+            const id = await startItem(username);
+            if (batchGeneration !== token || !store.batch) return;
             if (id) {
-                const found =
-                    store.scan?.id === id ? (store.scan.summary?.found ?? 0) : 0;
-                actions.updateBatchEntry(i, { status: "done", scanId: id, found });
+                actions.updateBatchEntry(index, {
+                    status: "done", scanId: id, found: store.scan?.summary?.found ?? 0,
+                    storage_status: store.scan?.storage_status,
+                });
             } else {
-                actions.updateBatchEntry(i, { status: "error" });
+                actions.updateBatchEntry(index, { status: "error" });
             }
         }
         actions.finishBatch();
@@ -124,141 +153,69 @@ export function useScanLifecycle(
 
     async function refilterRunningScan() {
         const cur = store.scan;
-        if (!cur || cur.status !== "running") return;
+        if (!cur || cur.status !== "running" || !detach) return;
+        // The old server stream may emit cancellation before the POST
+        // returns. Its terminal event must not end this logical batch item.
+        const id = cur.id;
+        const token = disconnect(true);
+        const current = () => token === generation && store.scan?.id === id;
         try {
-            const filterAtStart = currentFilterSnapshot();
-            const r = await api.refilterScan(cur.id, refilterRequestBody(store.filter));
-            closeStream();
-            stopElapsedTimer();
+            const filterAtStart = filterSnapshot(store.filter);
+            const r = await api.refilterScan(id, refilterRequestBody(store.filter));
+            if (!current()) return;
             actions.rebindScanAfterRefilter(r.scan_id, r.site_count, filterAtStart);
             history.replaceState(null, "", `#/scan/${r.scan_id}`);
-            startElapsedTimer();
-            sseClose = streamScan(r.scan_id, {
-                onCancelled: () => onCancelled(r.scan_id),
-                onOutcome,
-                onDone: (f) => {
-                    stopElapsedTimer();
-                    actions.finishScan(
-                        f.summary,
-                        f.outcomes,
-                        f.elapsed_ms,
-                        f.identity_clusters ?? [],
-                    );
-                    refreshHistory();
-                },
-                onError: () => {
-                    actions.toast("Stream disconnected", "error");
-                    stopElapsedTimer();
-                },
-            });
-            actions.toast(
-                r.carried_outcomes > 0
-                    ? `Refiltered — ${r.carried_outcomes} carried over, ${r.site_count - r.carried_outcomes} to probe`
-                    : `Refiltered — ${r.site_count} sites to probe`,
-                "success",
-            );
-            refreshHistory();
+            attach(r.scan_id);
+            actions.toast(`${t("carried")} · ${r.carried_outcomes}`, "success");
+            void refreshHistory();
         } catch (err) {
-            const msg = apiErrorMessage(err);
-            actions.toast(`Refilter failed: ${msg}`, "error");
+            if (!current()) return;
+            actions.toast(`${t("filterFailed")}: ${apiErrorMessage(err)}`, "error");
+            attach(id);
         }
     }
 
     function stopScan() {
-        closeStream();
-        stopElapsedTimer();
+        if (!detach || store.scan?.status !== "running") return;
+        disconnect(true);
         actions.pauseScan();
-        actions.toast("Stopped — backend keeps probing in the background", "info");
+        actions.toast(t("serverContinues"), "info");
     }
 
     function continueScan() {
-        if (!store.scan) return;
-        const id = store.scan.id;
+        if (store.scan?.status !== "stopped") return;
         actions.resumeScan();
-        startElapsedTimer();
-        sseClose = streamScan(id, {
-            onCancelled: () => onCancelled(id),
-            onOutcome: (o) => actions.appendOutcome(o),
-            onDone: (f) => {
-                stopElapsedTimer();
-                actions.finishScan(
-                    f.summary,
-                    f.outcomes,
-                    f.elapsed_ms,
-                    f.identity_clusters ?? [],
-                );
-                refreshHistory();
-            },
-            onError: () => {
-                actions.toast("Stream disconnected", "error");
-                stopElapsedTimer();
-            },
-        });
+        attach(store.scan.id);
     }
 
     async function loadScan(id: string) {
         if (store.scan?.id === id && !store.diff) return;
-        closeStream();
-        stopElapsedTimer();
+        leaveView();
+        const token = generation;
         actions.setLoading(true);
         try {
             const data = await api.scan(id);
+            if (token !== generation) return;
+            setLastUsername(data.username);
+            actions.beginScan(id, data.username, data.site_count, filterSnapshot(store.filter));
             if (data.status === "finished") {
-                actions.loadScan({
-                    id,
-                    username: data.username,
-                    filterAtStart: currentFilterSnapshot(),
-                    outcomes: data.outcomes,
-                    outcomeSites: {},
-                    bucketsByCategory: {},
-                    identityClusters: data.identity_clusters ?? [],
-                    status: "finished",
-                    summary: data.summary,
-                    siteCount: data.site_count,
-                    startedAtMs: Date.now() - (data.elapsed_ms || 0),
-                    elapsedMs: data.elapsed_ms,
-                });
-                setLastUsername(data.username);
+                actions.finishScan(data.summary, data.outcomes, data.elapsed_ms, data.identity_clusters, data);
             } else {
-                actions.beginScan(
-                    id,
-                    data.username,
-                    data.site_count,
-                    currentFilterSnapshot(),
-                );
-                setLastUsername(data.username);
+                actions.appendOutcomes(data.partial);
                 if (data.status === "cancelled") {
-                    actions.appendOutcomes(data.partial);
                     actions.markCancelled(id, data.elapsed_ms);
-                    return;
+                } else {
+                    attach(id);
                 }
-                startElapsedTimer();
-                sseClose = streamScan(id, {
-                    onCancelled: () => onCancelled(id),
-                    onOutcome,
-                    onDone: (f) => {
-                        stopElapsedTimer();
-                        actions.finishScan(
-                            f.summary,
-                            f.outcomes,
-                            f.elapsed_ms,
-                            f.identity_clusters ?? [],
-                        );
-                        refreshHistory();
-                    },
-                    onError: () => {
-                        actions.toast("Stream disconnected", "error");
-                        stopElapsedTimer();
-                    },
-                });
             }
         } catch (err) {
+            if (token !== generation) return;
             if (err instanceof ApiClientError && err.code === "scan_not_found") {
                 actions.setNotFound({ kind: "scan", detail: id });
             } else {
-                const msg = err instanceof ApiClientError ? err.message : String(err);
-                actions.toast(`Failed to load scan: ${msg}`, "error");
+                actions.toast(`${t("loadFailed")}: ${apiErrorMessage(err)}`, "error");
                 actions.setLoading(false);
+                location.hash = "#/";
             }
         }
     }
@@ -268,6 +225,9 @@ export function useScanLifecycle(
         bId: string,
         opts: { fromUrl?: boolean } = {},
     ) {
+        if (!opts.fromUrl && !confirmLeaveBatch()) return;
+        leaveView();
+        const token = generation;
         actions.setLoading(true);
         try {
             const [scanDiff, a, b] = await Promise.all([
@@ -275,10 +235,9 @@ export function useScanLifecycle(
                 api.scan(aId),
                 api.scan(bId),
             ]);
+            if (token !== generation) return;
             const outA = a.status === "finished" ? a.outcomes : a.partial;
             const outB = b.status === "finished" ? b.outcomes : b.partial;
-            closeStream();
-            stopElapsedTimer();
             actions.setDiff({
                 a: { id: aId, username: a.username, outcomes: outA },
                 b: { id: bId, username: b.username, outcomes: outB },
@@ -287,13 +246,13 @@ export function useScanLifecycle(
             actions.setDrawer(false);
             if (!opts.fromUrl) location.hash = `#/diff/${aId}/${bId}`;
         } catch (err) {
+            if (token !== generation) return;
             if (err instanceof ApiClientError && err.code === "scan_not_found") {
                 actions.setNotFound({ kind: "diff", detail: `${aId} / ${bId}` });
             } else {
-                const msg = err instanceof ApiClientError ? err.message : String(err);
-                actions.toast(`Diff failed: ${msg}`, "error");
+                actions.toast(`${t("diffFailed")}: ${apiErrorMessage(err)}`, "error");
                 actions.setLoading(false);
-                if (opts.fromUrl) history.replaceState(null, "", "#/");
+                location.hash = "#/";
             }
         }
     }
@@ -308,8 +267,9 @@ export function useScanLifecycle(
     }
 
     function goHome() {
+        if (!confirmLeaveBatch()) return;
+        leaveView();
         actions.clearBatch();
-        actions.clearScan();
         location.hash = "#/";
     }
 
@@ -324,12 +284,15 @@ export function useScanLifecycle(
     }
 
     onCleanup(() => {
-        closeStream();
-        stopElapsedTimer();
+        ++batchGeneration;
+        disconnect();
+        settle(null);
+        actions.resetRetries();
     });
 
     return {
-        closeStream,
+        confirmLeaveBatch,
+        leaveView,
         continueScan,
         exitDiff,
         goHome,
@@ -340,9 +303,8 @@ export function useScanLifecycle(
         runBatch,
         startDiff,
         startScan,
-        stopElapsedTimer,
         stopScan,
-        isStreaming: () => sseClose !== null,
+        isStreaming: () => detach !== null,
     };
 }
 

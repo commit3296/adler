@@ -1,0 +1,79 @@
+"""Round-trip synthetic history with two local Adler executables, without live lookups."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+from audit_ephemeral import run_fixture
+from audit_saved_reports import record, write
+
+
+def inventory(directory):
+    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(directory.iterdir())}
+
+
+def audit(previous, candidate, root):
+    env = dict(HOME=str(root), XDG_CACHE_HOME=str(root), XDG_CONFIG_HOME=str(root),
+               PATH=os.defpath)
+    if "SystemRoot" in os.environ:
+        env["SystemRoot"] = os.environ["SystemRoot"]
+
+    def run(binary, *args):
+        return subprocess.run([binary, *args], cwd=root, env=env, check=True,
+                              text=True, capture_output=True, timeout=30).stdout
+
+    def report(binary, directory, key):
+        return json.loads(run(binary, "--scans-dir", directory, "--report-scan", key,
+                              "--report-format", "json"))
+
+    versions = [run(b, "--version").splitlines()[0] for b in (previous, candidate)]
+    if versions[0] != "adler 0.19.0" or not versions[1].startswith("adler 0.20.0"):
+        raise ValueError(versions)
+    history = root / "originals"
+    history.mkdir()
+    for version in range(6):
+        key = f"example{version}"
+        data = record(key, 1700000000000 + version)
+        data["extension"] = {"preserved": True}
+        if version:
+            data["schema_version"] = version
+        else:
+            del data["schema_version"], data["created_at_ms"]
+        write(history, key, data)
+    before = inventory(history)
+    keys = [Path(name).stem for name in before]
+    original = [report(previous, history, key) for key in keys]
+    upgraded = [report(candidate, history, key) for key in keys]
+    if before != inventory(history) or not all(r.get("revision") for r in upgraded):
+        raise RuntimeError("upgrade changed originals or omitted a revision")
+    if original != [report(previous, history, key) for key in keys] or before != inventory(history):
+        raise RuntimeError("rollback changed saved files or v0.19.0 reports")
+
+    key = run_fixture(candidate, root, ephemeral=False)
+    saved = root / "history"
+    saved_before = inventory(saved)
+    raw = json.loads((saved / f"{key}.json").read_bytes())
+    if raw["schema_version"] != 5:
+        raise RuntimeError("unexpected saved schema")
+    for binary in (candidate, previous):
+        summary = report(binary, saved, key)["summary"]
+        if summary["total"] != 1 or summary["uncertain"] != 1:
+            raise RuntimeError(f"saved outcome changed on read: {summary}")
+    if saved_before != inventory(saved):
+        raise RuntimeError("read changed new history")
+    return dict(versions=versions, original_sha256=before, unchanged=True,
+                new_schema=5, new_record_reopened=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("previous", type=Path)
+    parser.add_argument("candidate", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as directory:
+        print(json.dumps(audit(args.previous.resolve(), args.candidate.resolve(),
+                               Path(directory)), indent=2))

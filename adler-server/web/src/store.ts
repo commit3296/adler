@@ -19,6 +19,7 @@ import type {
     IdentityCluster,
     ScanDiff,
     ScanListEntry,
+    ScanStorage,
     SiteSummary,
     Summary,
 } from "./types";
@@ -80,7 +81,7 @@ export interface ScanFilterSnapshot {
     egressNames: string[];
 }
 
-export interface ScanState {
+export interface ScanState extends ScanStorage {
     id: string;
     username: string;
     /// Filter the scan was launched with (or refiltered into). Stable
@@ -148,6 +149,7 @@ export interface NotFoundState {
 /// created, `found` once it finishes. Batch runs are sequential, so at
 /// most one entry is `running` at a time.
 export interface BatchEntry {
+    storage_status?: ScanStorage["storage_status"];
     username: string;
     scanId: string | null;
     status: "queued" | "running" | "done" | "error";
@@ -227,6 +229,7 @@ export interface AppStore {
     /// own scan in turn, and the per-scan `clearScan` must not wipe it.
     batch: BatchState | null;
     history: ScanListEntry[];
+    historyStale: boolean;
     /// Access-engine config from `GET /api/access`. Loaded once at
     /// startup; the Access modal can refetch on demand. `null` until
     /// the bootstrap fetch resolves (or stays null if the endpoint
@@ -259,6 +262,7 @@ const [store, set] = createStore<AppStore>({
     serverVersion: null,
     batch: null,
     history: [],
+    historyStale: false,
     accessConfig: null,
     view: {
         sort: persisted.sort ?? "status",

@@ -1,0 +1,15 @@
+{
+  "old_report": true,
+  "latest_report": true,
+  "scope": true,
+  "deadline": true,
+  "negative": true,
+  "resumed": true,
+  "diff": true,
+  "order": true,
+  "web_history": true,
+  "copy": true,
+  "reject": true,
+  "neighbors": true,
+  "read_only": true
+}

@@ -1,6 +1,7 @@
 use adler_core::{CheckOutcome, Site};
 use serde::{Deserialize, Serialize};
 
+use crate::commit::StorageStatus;
 use crate::scan::{FinishedScan, ScanId};
 
 #[derive(Serialize)]
@@ -80,9 +81,38 @@ pub(super) struct SessionName {
     pub(super) name: String,
 }
 
+#[derive(Serialize)]
+pub(super) struct SnapshotMeta {
+    pub(super) revision: String,
+    pub(super) storage_status: StorageStatus,
+    pub(super) undated: bool,
+    pub(super) summary_mismatch: bool,
+}
+
+impl SnapshotMeta {
+    pub(super) fn new(scan: &crate::PersistedScan, storage_status: StorageStatus) -> Self {
+        Self {
+            revision: scan.revision(),
+            storage_status,
+            undated: scan.undated,
+            summary_mismatch: scan.summary_mismatch,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub(super) struct Done {
+    #[serde(flatten)]
+    pub(super) meta: SnapshotMeta,
+    #[serde(flatten)]
+    pub(super) finished: FinishedScan,
+}
+
 /// One row in `GET /api/scans`.
 #[derive(Serialize)]
 pub(super) struct ScanListEntry {
+    #[serde(flatten)]
+    pub(super) meta: Option<SnapshotMeta>,
     pub(super) scan_id: ScanId,
     pub(super) username: String,
     pub(super) site_count: usize,
@@ -223,7 +253,7 @@ pub(super) enum ScanSnapshot {
         username: String,
         site_count: usize,
         #[serde(flatten)]
-        finished: FinishedScan,
+        done: Done,
     },
 }
 
@@ -232,11 +262,15 @@ pub(super) enum ScanSnapshot {
 pub(super) struct RetryRequest {
     /// Name of the site to re-probe (must match `Site::name`).
     pub(super) site: String,
+    pub(super) revision: Option<String>,
 }
 
 #[derive(Serialize)]
 pub(super) struct RetryResponse {
     pub(super) outcome: CheckOutcome,
+    pub(super) identity_clusters: Vec<adler_core::IdentityCluster>,
+    #[serde(flatten)]
+    pub(super) meta: SnapshotMeta,
 }
 
 #[derive(Serialize)]

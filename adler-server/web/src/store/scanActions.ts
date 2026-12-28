@@ -1,7 +1,8 @@
+import { t } from "../lib/i18n";
 import { produce, reconcile, type SetStoreFunction } from "solid-js/store";
 
 import { ApiClientError, api } from "../api";
-import type { CheckOutcome, IdentityCluster, Summary } from "../types";
+import type { CheckOutcome, IdentityCluster, ScanStorage, Summary } from "../types";
 import type {
     AppStore,
     NotFoundState,
@@ -32,6 +33,13 @@ export function createScanActions({
     bucketsFrom,
     toast,
 }: Deps) {
+    let viewGeneration = 0;
+    function resetRetries() {
+        ++viewGeneration;
+        set("view", "selectedSite", null);
+        set("ui", "retrying", reconcile({}));
+    }
+
     function setRetrying(site: string, on: boolean) {
         set(
             "ui",
@@ -77,12 +85,14 @@ export function createScanActions({
     }
 
     return {
+        resetRetries,
         beginScan(
             id: string,
             username: string,
             siteCount: number,
             filterAtStart: ScanFilterSnapshot,
         ) {
+            resetRetries();
             set("diff", null);
             set("notFound", null);
             set("loading", false);
@@ -99,6 +109,10 @@ export function createScanActions({
                 siteCount,
                 startedAtMs: Date.now(),
                 elapsedMs: 0,
+                storage_status: undefined,
+                revision: undefined,
+                undated: undefined,
+                summary_mismatch: undefined,
             });
         },
         rebindScanAfterRefilter(
@@ -107,7 +121,12 @@ export function createScanActions({
             filterAtStart: ScanFilterSnapshot,
         ) {
             if (!store.scan) return;
+            resetRetries();
             set("scan", "id", id);
+            set("scan", "revision", undefined);
+            set("scan", "storage_status", undefined);
+            set("scan", "undated", undefined);
+            set("scan", "summary_mismatch", undefined);
             set("scan", "siteCount", siteCount);
             set("scan", "outcomes", []);
             set("scan", "outcomeSites", reconcile({}));
@@ -158,14 +177,20 @@ export function createScanActions({
         replaceOutcome,
         setRetrying,
         async retrySite(site: string) {
-            if (!store.scan) return;
+            if (!store.scan || store.scan.undated || store.ui.retrying[site]) return;
             const scanId = store.scan.id;
+            const revision = store.scan.revision;
+            const token = viewGeneration;
+            const active = () => token === viewGeneration && store.scan?.id === scanId;
             setRetrying(site, true);
             try {
-                const r = await api.retrySite(scanId, site);
-                // Guard: another scan may have loaded mid-flight.
-                if (store.scan?.id === scanId) {
+                const r = await api.retrySite(scanId, site, revision);
+                if (active() && store.scan?.revision === revision) {
                     replaceOutcome(r.outcome);
+                    set("scan", "revision", r.revision);
+                    set("scan", "summary_mismatch", r.summary_mismatch);
+                    set("scan", "storage_status", r.storage_status);
+                    set("scan", "identityClusters", r.identity_clusters ?? []);
                     if (r.outcome.kind === "found") {
                         toast(`${site}: found`, "success");
                     } else if (r.outcome.kind === "not_found") {
@@ -175,10 +200,15 @@ export function createScanActions({
                     }
                 }
             } catch (e) {
+                if (!active()) return;
+                if (e instanceof ApiClientError && e.code === "revision_conflict") {
+                    toast(t("conflict"), "error");
+                    return;
+                }
                 const msg = e instanceof ApiClientError ? e.message : String(e);
                 toast(`Retry failed: ${msg}`, "error");
             } finally {
-                setRetrying(site, false);
+                if (active()) setRetrying(site, false);
             }
         },
         finishScan(
@@ -186,6 +216,7 @@ export function createScanActions({
             outcomes: CheckOutcome[],
             elapsedMs: number,
             identityClusters: IdentityCluster[] = [],
+            storage: ScanStorage = {},
         ) {
             const sites = Object.fromEntries(
                 outcomes.map((o) => [o.site, true as const]),
@@ -196,6 +227,10 @@ export function createScanActions({
                 produce((s: ScanState | null) => {
                     if (!s) return;
                     s.status = "finished";
+                    s.revision = storage.revision;
+                    s.storage_status = storage.storage_status;
+                    s.undated = storage.undated;
+                    s.summary_mismatch = storage.summary_mismatch;
                     s.summary = summary;
                     s.outcomes = outcomes;
                     s.outcomeSites = sites;
@@ -206,6 +241,7 @@ export function createScanActions({
             );
         },
         loadScan(scan: LoadableScanState) {
+            resetRetries();
             set("diff", null);
             set("notFound", null);
             set("loading", false);
@@ -224,10 +260,11 @@ export function createScanActions({
                     store.categoryBySite,
                 );
             }
-            set("scan", scan as ScanState);
+            set("scan", reconcile(scan as ScanState));
         },
         clearScan() {
             set("scan", null);
+            resetRetries();
             set("diff", null);
             set("notFound", null);
             set("loading", false);
@@ -235,6 +272,7 @@ export function createScanActions({
         setNotFound(nf: NotFoundState | null) {
             if (nf) {
                 set("scan", null);
+                resetRetries();
                 set("diff", null);
                 set("loading", false);
             }

@@ -1,4 +1,5 @@
-import { For, Show, createMemo, type Component } from "solid-js";
+import { t } from "../lib/i18n";
+import { For, Show, createMemo, createSignal, type Component } from "solid-js";
 
 import { api, type ReportFormat } from "../api";
 import { store } from "../store";
@@ -15,11 +16,13 @@ const FORMATS: Array<{
 ];
 
 export const ReportExportPanel: Component = () => {
+    const [redacted, setRedacted] = createSignal(false);
     const scan = createMemo(() =>
         store.scan?.status === "finished" ? store.scan : null,
     );
 
     function filename(format: (typeof FORMATS)[number]): string {
+        if (redacted()) return `adler-summary.${format.ext}`;
         const current = scan();
         if (!current) return `adler-report.${format.ext}`;
         const base = `${current.username}-${current.id}`.replace(
@@ -35,15 +38,19 @@ export const ReportExportPanel: Component = () => {
                 <section
                     class="report-export-panel"
                     data-testid="report-export-panel"
-                    aria-label="Investigation report exports"
+                    aria-label={t("reports")}
                 >
-                    <span class="report-export-title">Case file</span>
+                    <span class="report-export-title">{t("case")}</span>
+                    <label class="redact-report">
+                        <input type="checkbox" checked={redacted()} onChange={(e) => setRedacted(e.currentTarget.checked)} />
+                        {t("redacted")}
+                    </label>
                     <div class="report-export-actions">
                         <For each={FORMATS}>
                             {(format) => (
                                 <a
                                     class="report-export-link"
-                                    href={api.reportUrl(current().id, format.format)}
+                                    href={api.reportUrl(current().id, format.format, redacted())}
                                     download={filename(format)}
                                 >
                                     <Icon name="download" />

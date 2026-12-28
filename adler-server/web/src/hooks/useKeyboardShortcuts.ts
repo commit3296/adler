@@ -43,15 +43,14 @@ export function createKeyboardHandler({
         const sites = rows.map((r) => r.dataset.site!);
         let idx = store.view.selectedSite ? sites.indexOf(store.view.selectedSite) : -1;
         idx = Math.max(0, Math.min(rows.length - 1, idx + delta));
-        for (const r of rows) r.style.outline = "";
-        rows[idx]!.style.outline = "2px solid var(--red)";
-        rows[idx]!.style.outlineOffset = "-1px";
+        rows[idx]!.querySelector<HTMLButtonElement>(".site-name")?.focus({preventScroll: true});
         rows[idx]!.scrollIntoView({ block: "nearest" });
         actions.selectSite(sites[idx]!);
     }
 
     function selectedOutcome(): CheckOutcome | null {
         if (!store.scan || !store.view.selectedSite) return null;
+        if (!getRows().some((row) => row.dataset.site === store.view.selectedSite)) return null;
         return store.scan.outcomes.find((o) => o.site === store.view.selectedSite) ?? null;
     }
 
@@ -134,8 +133,8 @@ export function useKeyboardShortcuts(lifecycle: ScanLifecycle): void {
     const handleKey = createKeyboardHandler({
         actions,
         clipboard: navigator.clipboard,
-        getInput: () => document.getElementById("username") as HTMLInputElement | null,
-        getRows: () => Array.from(document.querySelectorAll<HTMLElement>(".result-row")),
+        getInput: () => document.querySelector<HTMLInputElement>("#username, .results-toolbar input:not([type=radio])"),
+        getRows: () => Array.from(document.querySelectorAll<HTMLElement>(".result-row[data-site]")),
         lifecycle,
         openWindow: (url, target, features) => window.open(url, target, features),
         store,

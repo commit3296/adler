@@ -85,8 +85,11 @@ expression: pretty_json(&output)
         }
       ],
       "confidence": {
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
         "score": 100,
-        "label": "verified",
+        "label": "high",
         "reasons": [
           {
             "kind": "found_by_signal"
@@ -175,8 +178,11 @@ expression: pretty_json(&output)
         }
       ],
       "confidence": {
-        "score": 100,
-        "label": "verified",
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
+        "score": 95,
+        "label": "high",
         "reasons": [
           {
             "kind": "found_by_signal"
@@ -273,8 +279,11 @@ expression: pretty_json(&output)
             }
           ],
           "confidence": {
+            "model_version": 2,
+            "verification": "unknown",
+            "origin": "unknown",
             "score": 100,
-            "label": "verified",
+            "label": "high",
             "reasons": [
               {
                 "kind": "found_by_signal"
@@ -356,8 +365,11 @@ expression: pretty_json(&output)
             }
           ],
           "confidence": {
-            "score": 100,
-            "label": "verified",
+            "model_version": 2,
+            "verification": "unknown",
+            "origin": "unknown",
+            "score": 95,
+            "label": "high",
             "reasons": [
               {
                 "kind": "found_by_signal"

@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { Show, type Component } from "solid-js";
 import { store } from "../store";
 
@@ -18,7 +19,7 @@ export const Footer: Component<Props> = (p) => (
         </Show>
         <span class="f-sep">·</span>
         <button class="f-link" type="button" onClick={() => p.onAbout()}>
-            About
+            {t("about")}
         </button>
         <span class="f-sep">·</span>
         <a class="f-link" href={REPO} target="_blank" rel="noopener">
@@ -26,7 +27,7 @@ export const Footer: Component<Props> = (p) => (
         </a>
         <span class="f-sep">·</span>
         <span class="f-api">
-            JSON API at <code>/api</code>
+            JSON API <code>/api</code>
         </span>
     </footer>
 );

@@ -95,7 +95,7 @@ def membership(rows, actual, label):
     return {"entries": len(expected), "names_sha256": fingerprint(expected)}
 
 
-def audit(base, supplement, listed_names=None, *, enabled_names=None, base_names=None):
+def audit(base, supplement, listed_names=None, *, enabled_names=None, base_names=None, trace=None):
     """Check the raw labels independently, so a runtime fallback cannot hide a lost tag."""
     by_name(supplement)
     names = by_name(base)
@@ -121,6 +121,8 @@ def audit(base, supplement, listed_names=None, *, enabled_names=None, base_names
         # A name and URL can select different rows. Check both independently.
         winners = by_name([match] if match else [])
         winners.update(by_name(matches))
+        if trace is not None:
+            trace["overlaps"][site["name"]] = (reason, sorted(w["name"] for w in winners.values()))
         for winner in winners.values():
             same = winner["url"] == site["url"]
             decisions.append((site["name"], winner["name"], site["url"], winner["url"], reason, same,
@@ -152,6 +154,8 @@ def audit(base, supplement, listed_names=None, *, enabled_names=None, base_names
         if (restricted(site) or site["name"] in inherited) and not restricted(target):
             raise ValueError("canonical target loses a duplicate's restriction")
         references.append((site["name"], target["name"]))
+        if trace is not None:
+            trace["canonical"][site["name"]] = target["name"]
     return {
         "raw": coverage(base + supplement),
         "overlaps": dict(overlaps),

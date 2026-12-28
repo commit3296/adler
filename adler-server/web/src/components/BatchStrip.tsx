@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { For, Show, type Component } from "solid-js";
 import { store, type BatchEntry } from "../store";
 
@@ -8,13 +9,13 @@ interface Props {
 function titleFor(e: BatchEntry): string {
     switch (e.status) {
         case "queued":
-            return "Queued";
+            return t("queued");
         case "running":
-            return "Scanning…";
+            return t("scanning");
         case "done":
-            return `${e.found} found`;
+            return e.storage_status === "write_failed" ? t("saveFailed") : `${e.found} ${t("found")}`;
         case "error":
-            return "Scan failed";
+            return t("scanFailed");
     }
 }
 
@@ -33,9 +34,9 @@ export const BatchStrip: Component<Props> = (p) => {
 
     return (
         <Show when={store.batch}>
-            <div class="batch-strip" role="list" aria-label="Batch progress">
+            <div class="batch-strip" role="group" aria-label={t("batch")}>
                 <span class="batch-strip-label">
-                    Batch{" "}
+                    {t("batch")}{" "}
                     <span class="bs-count">
                         {done()}/{total()}
                     </span>
@@ -45,7 +46,6 @@ export const BatchStrip: Component<Props> = (p) => {
                         {(e) => (
                             <button
                                 type="button"
-                                role="listitem"
                                 class={`batch-chip ${e.status} ${
                                     e.scanId && store.scan?.id === e.scanId
                                         ? "active"
@@ -58,6 +58,9 @@ export const BatchStrip: Component<Props> = (p) => {
                                 <span class="bc-user">@{e.username}</span>
                                 <Show when={e.status === "done"}>
                                     <span class="bc-found">{e.found}</span>
+                                    <Show when={e.storage_status === "write_failed"}>
+                                        <span role="alert">{t("saveFailed")}</span>
+                                    </Show>
                                 </Show>
                                 <Show when={e.status === "running"}>
                                     <span class="bc-spin" aria-hidden="true" />

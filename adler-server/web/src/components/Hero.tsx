@@ -1,3 +1,4 @@
+import { t, category, siteWord, count } from "../lib/i18n";
 import { For, Show, createSignal, type Component } from "solid-js";
 import { PRESETS } from "../constants";
 import { actions, store } from "../store";
@@ -58,32 +59,32 @@ export const Hero: Component<Props> = (p) => {
             <div class="hero-inner">
                 <h1 class="hero-logo">ADLER</h1>
                 <p class="hero-tagline">
-                    OSINT username search ·{" "}
+                    {t("searchTitle")} ·{" "}
                     <Show
                         when={store.catalog.length > 0}
                         fallback={<span class="count-skel" aria-hidden="true" />}
                     >
                         <span class="count">
-                            {store.catalog.length.toLocaleString()}
+                            {count(store.catalog.length)}
                         </span>
                     </Show>{" "}
-                    sites
+                    {siteWord(store.catalog.length)}
                 </p>
 
-                <div class="hero-mode" role="tablist">
+                <div class="hero-mode" role="group" aria-label={t("scan")}>
                     <button
                         type="button"
                         class={`hm-tab ${mode() === "single" ? "active" : ""}`}
-                        onClick={() => setMode("single")}
+                        aria-pressed={mode() === "single"} onClick={() => setMode("single")}
                     >
-                        Single
+                        {t("single")}
                     </button>
                     <button
                         type="button"
                         class={`hm-tab ${mode() === "batch" ? "active" : ""}`}
-                        onClick={() => setMode("batch")}
+                        aria-pressed={mode() === "batch"} onClick={() => setMode("batch")}
                     >
-                        Batch
+                        {t("batch")}
                     </button>
                 </div>
 
@@ -101,7 +102,7 @@ export const Hero: Component<Props> = (p) => {
                             <textarea
                                 class="batch-input"
                                 rows={5}
-                                placeholder={"one username per line\n\nlinus\ntorvalds\noctocat"}
+                                placeholder={t("onePerLine")} aria-label={t("names")}
                                 autofocus
                                 value={batchRaw()}
                                 onInput={(e) => setBatchRaw(e.currentTarget.value)}
@@ -114,17 +115,16 @@ export const Hero: Component<Props> = (p) => {
                             />
                             <div class="batch-actions">
                                 <span class="batch-hint">
-                                    {batchCount()} username
-                                    {batchCount() === 1 ? "" : "s"} ·{" "}
+                                    {t("names")} · {count(batchCount())} ·{" "}
                                     <kbd>⌘</kbd>
-                                    <kbd>↵</kbd> to run
+                                    <kbd>↵</kbd> {t("run")}
                                 </span>
                                 <button
                                     class="scan-btn"
                                     type="submit"
                                     disabled={batchCount() === 0}
                                 >
-                                    Scan {batchCount() || ""}
+                                    {t("scan")} {batchCount() || ""}
                                 </button>
                             </div>
                         </form>
@@ -143,13 +143,13 @@ export const Hero: Component<Props> = (p) => {
                             id="username"
                             ref={inputRef}
                             type="text"
-                            placeholder="username"
+                            placeholder={t("username")} aria-label={t("username")}
                             required
                             minlength="1"
                             autofocus
                         />
                         <button class="scan-btn" type="submit">
-                            Scan
+                            {t("scan")}
                         </button>
                     </form>
                 </Show>
@@ -164,10 +164,10 @@ export const Hero: Component<Props> = (p) => {
                                 }`}
                                 onClick={() => actions.applyPreset(p)}
                             >
-                                {p.label}
+                                {category(p.label)}
                                 <Show when={store.catalog.length > 0}>
                                     <span class="count">
-                                        {countPreset(p.id).toLocaleString()}
+                                        {count(countPreset(p.id))}
                                     </span>
                                 </Show>
                             </button>
@@ -175,7 +175,7 @@ export const Hero: Component<Props> = (p) => {
                     </For>
                 </div>
                 <button class="advanced-link" onClick={() => actions.setFilters(true)}>
-                    Advanced filters
+                    {t("advanced")}
                 </button>
                 <Show when={store.disabledCatalog.length > 0}>
                     <p class="parked-note">

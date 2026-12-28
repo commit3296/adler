@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { displayUrl } from "../lib/format";
 import { actions, store } from "../store";
 
@@ -11,13 +12,13 @@ export function useResultExport(): (kind: ExportKind) => void {
                 .filter((o) => o.kind === "found")
                 .map((o) => displayUrl(o.url));
             if (urls.length === 0) {
-                actions.toast("No found URLs to copy", "error");
+                actions.toast(t("emptyCopy"), "error");
                 return;
             }
             navigator.clipboard
                 .writeText(urls.join("\n"))
-                .then(() => actions.toast(`Copied ${urls.length} URLs`, "success"))
-                .catch(() => actions.toast("Copy failed", "error"));
+                .then(() => actions.toast(`${t("urlsCopied")} · ${urls.length}`, "success"))
+                .catch(() => actions.toast(t("copyFailed"), "error"));
             return;
         }
 
@@ -29,6 +30,10 @@ export function useResultExport(): (kind: ExportKind) => void {
                 {
                     username: store.scan.username,
                     scan_id: store.scan.id,
+                    revision: store.scan.revision,
+                    undated: store.scan.undated,
+                    summary_mismatch: store.scan.summary_mismatch,
+                    storage_status: store.scan.storage_status,
                     summary: store.scan.summary,
                     outcomes: store.scan.outcomes,
                 },

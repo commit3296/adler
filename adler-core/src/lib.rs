@@ -179,7 +179,9 @@ pub use client::{
     BOT_PROTECTED_TAG, Client, ClientBuilder, DEFAULT_BROWSER_BUDGET, DEFAULT_ESCALATION_BUDGET,
     RawResponse,
 };
-pub use confidence::{ConfidenceLabel, ConfidenceReason, ConfidenceScore};
+pub use confidence::{
+    ConfidenceLabel, ConfidenceReason, ConfidenceScore, ObservationOrigin, Verification,
+};
 pub use correlate::{Cluster, CorrelationReport, LINK_THRESHOLD, correlate};
 pub use doctor::{DoctorReport, ExtractSuggestion, FixSuggestion};
 pub use error::{Error, Result};
@@ -194,7 +196,7 @@ pub use permute::{MAX_VARIANTS, PermuteLevel, permute};
 pub use profile::{
     EvidenceAccessPath, EvidenceOrigin, EvidenceSource, ProfileEvidence, ProfileEvidenceKind,
 };
-pub use registry::{Registry, SiteFilter};
+pub use registry::{Registry, SiteFilter, provenance};
 pub use report::{
     INVESTIGATION_REPORT_SCHEMA_VERSION, InvestigationReport, InvestigationReportBuilder,
     ReportAccount, ReportDisabledSite, ReportEvidence, ReportLimitation, ReportLimitationKind,

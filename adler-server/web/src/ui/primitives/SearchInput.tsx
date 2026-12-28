@@ -34,6 +34,7 @@ export const SearchInput: Component<SearchInputProps> = (props) => {
             <Icon name="search" />
             <input
                 id={own.id}
+                aria-label={own.placeholder}
                 placeholder={own.placeholder}
                 value={own.value}
                 onInput={(e) => own.onInput(e.currentTarget.value)}

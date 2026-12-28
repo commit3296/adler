@@ -220,6 +220,7 @@ impl AdlerMcp {
                 _ => ResourceError::Io(e),
             })?;
         let mut scan = record.scan;
+        value["revision"] = serde_json::Value::String(scan.revision());
         let related_scans = history_store::read_history(self.scans_dir.as_ref())
             .map_err(ResourceError::Io)?
             .records
@@ -230,9 +231,28 @@ impl AdlerMcp {
 
         if let Some(object) = value.as_object_mut() {
             object.insert(
-                "outcomes".to_owned(),
-                serde_json::to_value(&scan.outcomes).map_err(ResourceError::Json)?,
+                "summary".into(),
+                serde_json::to_value(scan.summary).map_err(ResourceError::Json)?,
             );
+            for (key, flag) in [
+                ("summary_mismatch", scan.summary_mismatch),
+                ("undated", scan.undated),
+            ] {
+                object.remove(key);
+                if flag {
+                    object.insert(key.into(), serde_json::Value::Bool(true));
+                }
+            }
+            // Overlay only derived fields. Keep extension keys on source rows.
+            if let Some(rows) = object
+                .get_mut("outcomes")
+                .and_then(serde_json::Value::as_array_mut)
+            {
+                for (row, interpreted) in rows.iter_mut().zip(&scan.outcomes) {
+                    row["confidence"] = serde_json::to_value(&interpreted.confidence)
+                        .map_err(ResourceError::Json)?;
+                }
+            }
             let identity_clusters = scan.identity_clusters;
             if identity_clusters.is_empty() {
                 object.remove("identity_clusters");

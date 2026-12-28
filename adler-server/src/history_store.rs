@@ -41,7 +41,7 @@ pub fn read_document(dir: &Path, id: &str) -> io::Result<(Record, Value)> {
     Ok((record, value))
 }
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     !id.trim().is_empty() && !matches!(id, "." | "..") && !id.contains(['/', '\\', '\0'])
 }
 
@@ -62,25 +62,38 @@ fn read_value(dir: &Path, id: &str) -> io::Result<Value> {
         .map_err(|e| invalid(format!("invalid saved scan JSON: {e}")))
 }
 
-fn decode(value: Value, id: &str) -> io::Result<Record> {
+pub(crate) fn decode(value: Value, id: &str) -> io::Result<Record> {
+    let has_summary = value.get("summary").is_some();
     let mut record = validate(value, id)?;
+    let original = record.scan.summary;
     record.scan.refresh_derived_fields();
+    let actual = record.scan.summary;
+    record.scan.summary_mismatch = has_summary
+        && (original.found, original.not_found, original.uncertain)
+            != (actual.found, actual.not_found, actual.uncertain);
     Ok(record)
+}
+
+/// Return (recognized, native retention candidate) without opening or mutating files.
+#[must_use]
+pub fn classify_snapshot(id: &str, bytes: &[u8]) -> (bool, bool) {
+    if retention_key_bytes(id, bytes).is_some() {
+        return (true, true);
+    }
+    let recognized = valid_id(id)
+        && serde_json::from_slice(bytes).is_ok_and(|value| validate(value, id).is_ok());
+    (recognized, false)
 }
 
 /// Retention requires the original complete native shape as well as the
 /// current read contract. Never select a legacy import by normalizing it.
-pub(crate) fn retention_key(path: &Path) -> Option<(u64, crate::ScanId)> {
-    let id = path.file_stem()?.to_str()?;
-    if !valid_id(id) || !fs::symlink_metadata(path).ok()?.is_file() {
+pub(crate) fn retention_key_bytes(id: &str, bytes: &[u8]) -> Option<(u64, crate::ScanId)> {
+    if !valid_id(id) {
         return None;
     }
-    let bytes = fs::read(path).ok()?;
     // Strict native deserialization also rejects duplicate fields.
-    serde_json::from_slice::<PersistedScan>(&bytes).ok()?;
-    let scan = validate(serde_json::from_slice(&bytes).ok()?, id)
-        .ok()?
-        .scan;
+    serde_json::from_slice::<PersistedScan>(bytes).ok()?;
+    let scan = validate(serde_json::from_slice(bytes).ok()?, id).ok()?.scan;
     Some((scan.created_at_ms, scan.scan_id))
 }
 
@@ -139,8 +152,9 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
             .entry("summary")
             .or_insert_with(|| json!(crate::Summary::from_outcomes(&[])));
     }
-    let scan: PersistedScan =
+    let mut scan: PersistedScan =
         serde_json::from_value(value).map_err(|e| invalid(format!("invalid saved scan: {e}")))?;
+    scan.undated = started_at.is_none();
     if scan.username.trim().is_empty() {
         return Err(invalid("empty scan username"));
     }
@@ -159,37 +173,135 @@ pub fn read_scan(dir: &Path, id: &str) -> io::Result<PersistedScan> {
     decode(read_value(dir, id)?, id).map(|record| record.scan)
 }
 
+/// Shared eligibility policy for report timelines and private replay.
+pub(crate) fn earlier(other: &PersistedScan, target: &PersistedScan) -> bool {
+    if target.undated || other.undated || other.scan_id == target.scan_id {
+        return false;
+    }
+    other.username == target.username
+        && crate::persist::timeline_key(other) < crate::persist::timeline_key(target)
+}
+
+/// Build the same saved report in CLI, Web and MCP. The selected revision
+/// is already pinned. Other records are context only, never replacement rows.
+///
+/// # Errors
+/// Propagates errors enumerating history. Invalid neighbors are counted
+/// separately so a caller can warn without changing report content.
+pub fn saved_report(
+    dir: &Path,
+    scan: PersistedScan,
+) -> io::Result<(adler_core::InvestigationReport, usize)> {
+    let mut related = Vec::new();
+    let skipped = visit_records(dir, |r| {
+        let other = r.scan;
+        if earlier(&other, &scan) {
+            related.push(other);
+        }
+    })?;
+    Ok((
+        crate::persist::build_investigation_report(scan, &related),
+        skipped,
+    ))
+}
+
+/// Compact, validated history listing entry. No outcomes or evidence are held.
+#[derive(Debug)]
+pub struct Listing {
+    /// Source record ID.
+    pub id: crate::ScanId,
+    /// Source format, absent for pre-versioned records.
+    pub schema_version: Option<u16>,
+    /// Normalized content revision.
+    pub revision: String,
+    /// Username in the saved record.
+    pub username: String,
+    /// Absent for undated legacy records.
+    pub created_at_ms: Option<u64>,
+    /// ISO representation for MCP clients.
+    pub started_at: Option<String>,
+    /// Duration in milliseconds.
+    pub elapsed_ms: u64,
+    /// Original requested scope size.
+    pub site_count: usize,
+    /// Counts from outcomes.
+    pub summary: crate::Summary,
+    /// Original counts differed from outcomes.
+    pub summary_mismatch: bool,
+}
+
+/// Stream one record at a time. Preserve the same validation, ordering and
+/// rejection count as full history. Optional filtering precedes any caller limit.
+///
+/// # Errors
+/// Directory access and enumeration failures propagate to the caller.
+pub fn read_summaries(dir: &Path, username: Option<&str>) -> io::Result<(Vec<Listing>, usize)> {
+    let mut rows = Vec::new();
+    let skipped = visit_records(dir, |record| {
+        let scan = record.scan;
+        if username.is_some_and(|name| name != scan.username) {
+            return;
+        }
+        rows.push(Listing {
+            revision: scan.revision(),
+            id: scan.scan_id,
+            schema_version: record.schema_version,
+            username: scan.username,
+            created_at_ms: (!scan.undated).then_some(scan.created_at_ms),
+            started_at: record.started_at,
+            elapsed_ms: scan.elapsed_ms,
+            site_count: scan.site_count,
+            summary: scan.summary,
+            summary_mismatch: scan.summary_mismatch,
+        });
+    })?;
+    rows.sort_unstable_by(|a, b| {
+        b.created_at_ms
+            .cmp(&a.created_at_ms)
+            .then_with(|| a.id.as_str().cmp(b.id.as_str()))
+    });
+    Ok((rows, skipped))
+}
+
 /// Read candidate JSON files. A directory not created yet is empty.
 ///
 /// # Errors
 /// Directory access and enumeration failures propagate to the caller.
 pub fn read_history(dir: &Path) -> io::Result<History> {
+    let mut records = Vec::new();
+    let skipped = visit_records(dir, |record| records.push(record))?;
+    records.sort_unstable_by(|a, b| {
+        a.scan.undated.cmp(&b.scan.undated).then_with(|| {
+            crate::persist::history_key(a.scan.created_at_ms, &a.scan.scan_id).cmp(
+                &crate::persist::history_key(b.scan.created_at_ms, &b.scan.scan_id),
+            )
+        })
+    });
+    Ok(History { records, skipped })
+}
+
+fn visit_records(dir: &Path, mut visit: impl FnMut(Record)) -> io::Result<usize> {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(History::default()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
         Err(error) => return Err(error),
     };
-    let mut history = History::default();
+    let mut skipped = 0;
     for entry in entries {
         let path = entry?.path();
         if path.extension().is_none_or(|ext| ext != "json") {
             continue;
         }
         let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
-            history.skipped += 1;
+            skipped += 1;
             continue;
         };
         match read_value(dir, id).and_then(|value| decode(value, id)) {
-            Ok(record) => history.records.push(record),
-            Err(_) => history.skipped += 1,
+            Ok(record) => visit(record),
+            Err(_) => skipped += 1,
         }
     }
-    history.records.sort_unstable_by(|a, b| {
-        crate::persist::history_key(a.scan.created_at_ms, &a.scan.scan_id).cmp(
-            &crate::persist::history_key(b.scan.created_at_ms, &b.scan.scan_id),
-        )
-    });
-    Ok(history)
+    Ok(skipped)
 }
 
 #[cfg(test)]

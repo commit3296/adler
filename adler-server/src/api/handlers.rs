@@ -17,12 +17,13 @@ use futures::Stream;
 use serde::Deserialize;
 
 use super::dto::{
-    AccessSummary, DisabledSiteSummary, Health, RefilterRequest, RefilterResponse, RetryRequest,
-    RetryResponse, ScanListEntry, ScanSnapshot, SessionName, SiteSummary, SitesResponse,
-    StartEvent, StartScanRequest, StartScanResponse,
+    AccessSummary, DisabledSiteSummary, Done, Health, RefilterRequest, RefilterResponse,
+    RetryRequest, RetryResponse, ScanListEntry, ScanSnapshot, SessionName, SiteSummary,
+    SitesResponse, SnapshotMeta, StartEvent, StartScanRequest, StartScanResponse,
 };
 use super::error::ApiError;
 use super::filter::filter_catalog;
+use crate::commit::{EditError, StorageStatus};
 use crate::persist::{PersistedDisabledMatch, PersistedScan, ScanRequestContext};
 use crate::scan::{PersistContext, ScanHandle, ScanId};
 use crate::state::AppState;
@@ -89,15 +90,33 @@ pub(super) async fn list_scans(
     };
     let mut by_id: HashMap<ScanId, ScanListEntry> = HashMap::with_capacity(handles.len());
     for (id, handle) in handles {
+        // Saved records can be changed or removed by another process.
+        if handle
+            .initial()
+            .is_some_and(|(_, status)| status == StorageStatus::Saved)
+        {
+            continue;
+        }
         let finished = handle.finished().await;
+        let meta = finished.as_ref().and_then(|scan| {
+            let (_, storage) = handle.initial()?;
+            Some(SnapshotMeta::new(
+                &handle.snapshot_for_storage(id.clone(), scan.clone()),
+                storage,
+            ))
+        });
         by_id.insert(
             id.clone(),
             ScanListEntry {
+                meta,
                 scan_id: id,
                 username: handle.username().to_owned(),
                 site_count: handle.site_count(),
                 started_at_ms: handle.created_at_ms(),
-                elapsed_ms: u64::try_from(handle.elapsed().as_millis()).unwrap_or(u64::MAX),
+                elapsed_ms: finished.as_ref().map_or_else(
+                    || u64::try_from(handle.elapsed().as_millis()).unwrap_or(u64::MAX),
+                    |scan| scan.elapsed_ms,
+                ),
                 status: if finished.is_some() {
                     "finished"
                 } else if handle.is_cancelled() {
@@ -112,26 +131,43 @@ pub(super) async fn list_scans(
     // Layer in on-disk archive (older scans evicted from memory).
     // In-memory entries always win — they may still be running.
     if let Some(dir) = &state.scans_dir {
-        for ps in crate::persist::try_load_all(dir)
-            .await
-            .map_err(|e| ApiError::history(&e))?
-        {
-            by_id.entry(ps.scan_id.clone()).or_insert(ScanListEntry {
-                scan_id: ps.scan_id,
-                username: ps.username,
-                site_count: ps.site_count,
-                started_at_ms: ps.created_at_ms,
-                elapsed_ms: ps.elapsed_ms,
-                status: "finished",
-                summary: Some(ps.summary),
-            });
+        let dir = dir.clone();
+        let (rows, skipped) =
+            tokio::task::spawn_blocking(move || crate::history_store::read_summaries(&dir, None))
+                .await
+                .map_err(|e| ApiError::history(&std::io::Error::other(e)))?
+                .map_err(|e| ApiError::history(&e))?;
+        if skipped > 0 {
+            tracing::warn!(skipped, "invalid or unreadable history entries");
+        }
+        for row in rows {
+            by_id
+                .entry(row.id.clone())
+                .or_insert_with(|| ScanListEntry {
+                    meta: Some(SnapshotMeta {
+                        revision: row.revision,
+                        undated: row.created_at_ms.is_none(),
+                        summary_mismatch: row.summary_mismatch,
+                        storage_status: StorageStatus::Saved,
+                    }),
+                    scan_id: row.id,
+                    username: row.username,
+                    site_count: row.site_count,
+                    started_at_ms: row.created_at_ms.unwrap_or_default(),
+                    elapsed_ms: row.elapsed_ms,
+                    status: "finished",
+                    summary: Some(row.summary),
+                });
         }
     }
     let mut entries: Vec<ScanListEntry> = by_id.into_values().collect();
     // Newest first — convenient for a history sidebar.
     entries.sort_by(|a, b| {
-        crate::persist::history_key(a.started_at_ms, &a.scan_id)
-            .cmp(&crate::persist::history_key(b.started_at_ms, &b.scan_id))
+        let undated = |entry: &ScanListEntry| entry.meta.as_ref().is_some_and(|meta| meta.undated);
+        undated(a).cmp(&undated(b)).then_with(|| {
+            crate::persist::history_key(a.started_at_ms, &a.scan_id)
+                .cmp(&crate::persist::history_key(b.started_at_ms, &b.scan_id))
+        })
     });
     Ok(Json(entries))
 }
@@ -298,6 +334,10 @@ pub(super) async fn refilter_scan(
     let carried: Vec<adler_core::CheckOutcome> = prev_outcomes
         .into_iter()
         .filter(|o| new_site_names.contains(&o.site))
+        .map(|mut row| {
+            row.confidence.origin = adler_core::ObservationOrigin::Reused;
+            row
+        })
         .collect();
     let carried_names: std::collections::HashSet<String> =
         carried.iter().map(|o| o.site.clone()).collect();
@@ -420,56 +460,47 @@ pub(super) async fn get_scan(
     AxumPath(id): AxumPath<String>,
 ) -> Result<Json<ScanSnapshot>, ApiError> {
     let scan_id = ScanId::from(id);
-    if let Some(scan) = state.get_scan(&scan_id).await {
-        return Ok(match scan.finished().await {
-            Some(finished) => Json(ScanSnapshot::Finished {
-                username: scan.username().to_owned(),
-                site_count: scan.site_count(),
-                finished,
-            }),
-            None if scan.is_cancelled() => Json(ScanSnapshot::Cancelled {
-                username: scan.username().to_owned(),
-                site_count: scan.site_count(),
-                elapsed_ms: u64::try_from(scan.elapsed().as_millis()).unwrap_or(u64::MAX),
-                partial: scan.outcomes_snapshot().await,
-            }),
-            None => Json(ScanSnapshot::Running {
-                username: scan.username().to_owned(),
-                site_count: scan.site_count(),
-                elapsed_ms: u64::try_from(scan.elapsed().as_millis()).unwrap_or(u64::MAX),
-                partial: scan.outcomes_snapshot().await,
-            }),
-        });
-    }
-    // Fall back to on-disk archive.
-    if let Some(dir) = &state.scans_dir
-        && let Some(mut ps) = crate::persist::try_load(dir, &scan_id)
-            .await
-            .map_err(|e| ApiError::history(&e))?
+    if let Some(scan) = state.get_scan(&scan_id).await
+        && !scan.is_finished_now()
     {
-        let related_scans = crate::persist::try_load_all(dir)
-            .await
-            .map_err(|e| ApiError::history(&e))?;
-        crate::persist::apply_historical_confidence_overlay(&mut ps, &related_scans);
-        return Ok(Json(ScanSnapshot::Finished {
-            username: ps.username,
-            site_count: ps.site_count,
-            finished: crate::scan::FinishedScan {
-                summary: ps.summary,
-                outcomes: ps.outcomes,
-                identity_clusters: ps.identity_clusters,
-                elapsed_ms: ps.elapsed_ms,
-            },
+        let username = scan.username().to_owned();
+        let site_count = scan.site_count();
+        let elapsed_ms = u64::try_from(scan.elapsed().as_millis()).unwrap_or(u64::MAX);
+        let partial = scan.live_rows().await;
+        return Ok(Json(if scan.is_cancelled() {
+            ScanSnapshot::Cancelled {
+                username,
+                site_count,
+                elapsed_ms,
+                partial,
+            }
+        } else {
+            ScanSnapshot::Running {
+                username,
+                site_count,
+                elapsed_ms,
+                partial,
+            }
         }));
     }
-    Err(ApiError::not_found(
-        "scan_not_found",
-        "no scan with that ID",
-    ))
+    let (mut ps, storage) = load_current(&state, &scan_id).await?;
+    let meta = SnapshotMeta::new(&ps, storage);
+    apply_context(&state, &mut ps, storage).await?;
+    Ok(Json(ScanSnapshot::Finished {
+        username: ps.username.clone(),
+        site_count: ps.site_count,
+        done: Done {
+            meta,
+            finished: ps.into(),
+        },
+    }))
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct ReportQuery {
+    #[serde(default)]
+    redacted: bool,
     format: Option<String>,
 }
 
@@ -480,10 +511,44 @@ pub(super) async fn get_scan_report(
 ) -> Result<Response, ApiError> {
     let format = ReportResponseFormat::parse(query.format.as_deref())?;
     let scan_id = ScanId::from(id);
-    let scan = load_finished_scan(&state, &scan_id).await?;
-    let related_scans = load_finished_scans_for_username(&state, &scan.username).await?;
-    let report = crate::persist::build_investigation_report(scan, &related_scans);
+    let (scan, storage) = load_current(&state, &scan_id).await?;
+    let report = match storage {
+        StorageStatus::Saved => {
+            let dir = state.scans_dir.clone().ok_or(EditError::Missing)?;
+            let (report, skipped) =
+                tokio::task::spawn_blocking(move || crate::history_store::saved_report(&dir, scan))
+                    .await
+                    .map_err(|e| ApiError::history(&std::io::Error::other(e)))?
+                    .map_err(|e| ApiError::history(&e))?;
+            if skipped > 0 {
+                tracing::warn!(skipped, "invalid or unreadable history entries");
+            }
+            report
+        }
+        // A failed write must remain exportable even if the directory is unavailable.
+        StorageStatus::WriteFailed => crate::persist::build_investigation_report(scan, &[]),
+        StorageStatus::Ephemeral => {
+            let related = load_finished_scans_for_username(&state, &scan.username).await?;
+            crate::persist::build_investigation_report(scan, &related)
+        }
+    };
 
+    if query.redacted {
+        let summary = crate::RedactedReport::from(&report);
+        return Ok(match format {
+            ReportResponseFormat::Json => Json(summary).into_response(),
+            ReportResponseFormat::Markdown => (
+                [(header::CONTENT_TYPE, "text/markdown; charset=utf-8")],
+                summary.markdown(),
+            )
+                .into_response(),
+            ReportResponseFormat::Html => (
+                [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+                summary.html(),
+            )
+                .into_response(),
+        });
+    }
     Ok(match format {
         ReportResponseFormat::Json => Json(report).into_response(),
         ReportResponseFormat::Markdown => (
@@ -545,7 +610,11 @@ async fn load_finished_scans_for_username(
     let mut by_id: HashMap<ScanId, PersistedScan> = HashMap::with_capacity(handles.len());
 
     for (id, handle) in handles {
-        if handle.username() != username {
+        if handle.username() != username
+            || handle
+                .initial()
+                .is_some_and(|(_, status)| status == StorageStatus::Saved)
+        {
             continue;
         }
         if let Some(finished) = handle.finished().await {
@@ -568,29 +637,53 @@ async fn load_finished_scans_for_username(
 }
 
 async fn load_finished_scan(state: &AppState, scan_id: &ScanId) -> Result<PersistedScan, ApiError> {
+    Ok(load_current(state, scan_id).await?.0)
+}
+
+async fn load_current(
+    state: &AppState,
+    scan_id: &ScanId,
+) -> Result<(PersistedScan, StorageStatus), ApiError> {
     if let Some(scan) = state.get_scan(scan_id).await {
-        if let Some(finished) = scan.finished().await {
-            return Ok(scan.snapshot_for_storage(scan_id.clone(), finished));
-        }
         if scan.is_cancelled() {
             return Err(ApiError::cancelled());
         }
-        return Err(ApiError::bad_request(
-            "scan_not_finished",
-            "scan is still running",
-        ));
+        let Some((_, storage)) = scan.initial() else {
+            return Err(ApiError::bad_request(
+                "scan_not_finished",
+                "scan is still running",
+            ));
+        };
+        if storage != StorageStatus::Saved {
+            let finished = scan.finished().await.ok_or(EditError::Missing)?;
+            return Ok((
+                scan.snapshot_for_storage(scan_id.clone(), finished),
+                storage,
+            ));
+        }
     }
-    if let Some(dir) = &state.scans_dir
-        && let Some(scan) = crate::persist::try_load(dir, scan_id)
-            .await
-            .map_err(|e| ApiError::history(&e))?
+    let dir = state.scans_dir.as_ref().ok_or(EditError::Missing)?;
+    let scan = crate::persist::try_load(dir, scan_id)
+        .await
+        .map_err(|e| ApiError::history(&e))?
+        .ok_or(EditError::Missing)?;
+    Ok((scan, StorageStatus::Saved))
+}
+
+async fn apply_context(
+    state: &AppState,
+    scan: &mut PersistedScan,
+    storage: StorageStatus,
+) -> Result<(), ApiError> {
+    if storage == StorageStatus::Saved
+        && let Some(dir) = &state.scans_dir
     {
-        return Ok(scan);
+        let history = crate::persist::try_load_all(dir)
+            .await
+            .map_err(|e| ApiError::history(&e))?;
+        crate::persist::apply_historical_confidence_overlay(scan, &history);
     }
-    Err(ApiError::not_found(
-        "scan_not_found",
-        "no scan with that ID",
-    ))
+    Ok(())
 }
 
 /// Boxed alias used by [`stream_scan`] to unify two same-Item streams
@@ -604,32 +697,6 @@ pub(super) async fn retry_site(
 ) -> Result<Json<RetryResponse>, ApiError> {
     let scan_id = ScanId::from(id);
 
-    // Locate the username for this scan — in-memory first, then disk.
-    let live = state.get_scan(&scan_id).await;
-    let username_raw: String = if let Some(handle) = &live {
-        if handle.is_cancelled() {
-            return Err(ApiError::cancelled());
-        }
-        handle.username().to_owned()
-    } else if let Some(dir) = &state.scans_dir {
-        if let Some(ps) = crate::persist::try_load(dir, &scan_id)
-            .await
-            .map_err(|e| ApiError::history(&e))?
-        {
-            ps.username
-        } else {
-            return Err(ApiError::not_found(
-                "scan_not_found",
-                "no scan with that ID",
-            ));
-        }
-    } else {
-        return Err(ApiError::not_found(
-            "scan_not_found",
-            "no scan with that ID",
-        ));
-    };
-
     let site = state
         .sites
         .iter()
@@ -639,52 +706,37 @@ pub(super) async fn retry_site(
             ApiError::bad_request("site_not_in_catalog", "site not in current catalog")
         })?;
 
-    if live.is_some_and(|scan| !scan.is_finished_now()) {
-        return Err(ApiError::bad_request(
-            "scan_not_finished",
-            "scan is still running",
-        ));
+    let (scan, storage) = load_current(&state, &scan_id).await?;
+    let base = scan.revision();
+    if req.revision.is_some_and(|revision| revision != base) {
+        return Err(EditError::Conflict.into());
     }
-    let username = Username::new(username_raw.clone())
+
+    let index = scan.row_index(&site.name)?;
+    let username = Username::new(scan.username)
         .map_err(|e| ApiError::bad_request("invalid_username", e.to_string()))?;
-
-    let new_outcome = state.client.check(&site, &username).await;
-
-    // Update in-memory scan handle (if loaded) and re-persist.
-    if let Some(handle) = state.get_scan(&scan_id).await {
-        handle.replace_outcome(new_outcome.clone()).await;
-        if let (Some(finished), Some(dir)) = (handle.finished().await, &state.scans_dir) {
-            let mut snap = handle.snapshot_for_storage(scan_id.clone(), finished);
-            if snap.request_context.is_none() {
-                snap.request_context = crate::persist::try_load(dir, &scan_id)
-                    .await
-                    .map_err(|e| ApiError::history(&e))?
-                    .and_then(|scan| scan.request_context);
-            }
-            if let Err(err) = crate::persist::save(dir, &snap).await {
-                tracing::warn!(error = %err, scan_id = %scan_id, "failed to re-persist scan");
-            }
+    let row = state.client.check(&site, &username).await;
+    let updated = if storage == StorageStatus::Saved {
+        let dir = state.scans_dir.as_ref().ok_or(EditError::Missing)?;
+        if let Some(handle) = state.get_scan(&scan_id).await {
+            handle.edit_saved(dir, scan_id, base, row).await?
+        } else {
+            crate::commit::retry(dir, scan_id, base, row).await?
         }
-    } else if let Some(dir) = &state.scans_dir {
-        // In-memory eviction already happened; patch the on-disk file.
-        if let Some(mut ps) = crate::persist::try_load(dir, &scan_id)
-            .await
-            .map_err(|e| ApiError::history(&e))?
-        {
-            if let Some(slot) = ps.outcomes.iter_mut().find(|o| o.site == new_outcome.site) {
-                *slot = new_outcome.clone();
-            } else {
-                ps.outcomes.push(new_outcome.clone());
-            }
-            ps.refresh_derived_fields();
-            if let Err(err) = crate::persist::save(dir, &ps).await {
-                tracing::warn!(error = %err, scan_id = %scan_id, "failed to patch persisted scan");
-            }
-        }
-    }
+    } else {
+        // Hold membership through publication so eviction cannot silently
+        // turn a retry into an edit of a detached handle.
+        let scans = state.scans.read().await;
+        let handle = scans.get(&scan_id).ok_or(EditError::Missing)?;
+        let updated = handle.replace_outcome(scan_id, &base, row).await?;
+        drop(scans);
+        updated
+    };
 
     Ok(Json(RetryResponse {
-        outcome: new_outcome,
+        meta: SnapshotMeta::new(&updated, storage),
+        outcome: updated.outcomes[index].clone(),
+        identity_clusters: updated.identity_clusters,
     }))
 }
 
@@ -693,50 +745,36 @@ pub(super) async fn stream_scan(
     AxumPath(id): AxumPath<String>,
 ) -> Result<Sse<KeepAliveStream<SseStream>>, ApiError> {
     let scan_id = ScanId::from(id);
-    if let Some(scan) = state.get_scan(&scan_id).await {
-        let stream: SseStream = Box::pin(scan_event_stream(scan));
-        return Ok(Sse::new(stream).keep_alive(KeepAlive::new()));
-    }
-    if let Some(dir) = &state.scans_dir
-        && let Some(ps) = crate::persist::try_load(dir, &scan_id)
-            .await
-            .map_err(|e| ApiError::history(&e))?
+    let stream: SseStream = if let Some(scan) = state.get_scan(&scan_id).await
+        && !scan.is_finished_now()
     {
-        let stream: SseStream = Box::pin(persisted_event_stream(ps));
-        return Ok(Sse::new(stream).keep_alive(KeepAlive::new()));
-    }
-    Err(ApiError::not_found(
-        "scan_not_found",
-        "no scan with that ID",
-    ))
+        Box::pin(scan_event_stream(scan_id, scan))
+    } else {
+        // Pin a single immutable revision before yielding the first row.
+        let (mut ps, storage) = load_current(&state, &scan_id).await?;
+        let meta = SnapshotMeta::new(&ps, storage);
+        apply_context(&state, &mut ps, storage).await?;
+        Box::pin(persisted_event_stream(
+            ps.username.clone(),
+            Done {
+                meta,
+                finished: ps.into(),
+            },
+        ))
+    };
+    Ok(Sse::new(stream).keep_alive(KeepAlive::new()))
 }
 
-/// Build an SSE stream that replays a [`PersistedScan`] all-at-once
-/// then terminates. Mirrors [`scan_event_stream`]'s event types so the
-/// client side handles both cases identically.
 fn persisted_event_stream(
-    ps: crate::persist::PersistedScan,
+    username: String,
+    done: Done,
 ) -> impl Stream<Item = Result<Event, Infallible>> + Send {
-    let username = ps.username.clone();
-    let outcomes = ps.outcomes.clone();
-    let finished = crate::scan::FinishedScan {
-        summary: ps.summary,
-        outcomes: ps.outcomes,
-        identity_clusters: ps.identity_clusters,
-        elapsed_ms: ps.elapsed_ms,
-    };
     stream! {
-        yield Ok(Event::default()
-            .event("start")
-            .json_data(StartEvent { username })
-            .unwrap_or_default());
-        for o in &outcomes {
-            yield Ok(outcome_event(o));
+        yield Ok(Event::default().event("start").json_data(StartEvent { username }).unwrap_or_default());
+        for row in &done.finished.outcomes {
+            yield Ok(outcome_event(row));
         }
-        yield Ok(Event::default()
-            .event("done")
-            .json_data(&finished)
-            .unwrap_or_default());
+        yield Ok(Event::default().event("done").json_data(&done).unwrap_or_default());
     }
 }
 
@@ -745,7 +783,10 @@ fn persisted_event_stream(
 /// Replay and follow outcomes after `start`. The final event is either
 /// `done` with a complete aggregate or `cancelled` without one. Clients
 /// must close their `EventSource` for either event to avoid reconnects.
-fn scan_event_stream(scan: ScanHandle) -> impl Stream<Item = Result<Event, Infallible>> {
+fn scan_event_stream(
+    id: ScanId,
+    scan: ScanHandle,
+) -> impl Stream<Item = Result<Event, Infallible>> {
     stream! {
         yield Ok(Event::default()
             .event("start")
@@ -757,11 +798,11 @@ fn scan_event_stream(scan: ScanHandle) -> impl Stream<Item = Result<Event, Infal
         let mut rx = scan.subscribe();
         let mut last_index = 0;
         loop {
-            let snap = scan.outcomes_snapshot().await;
-            for outcome in &snap[last_index..] {
+            let snap = scan.live_suffix(last_index).await;
+            for outcome in &snap {
                 yield Ok(outcome_event(outcome));
             }
-            last_index = snap.len();
+            last_index += snap.len();
             tokio::select! {
                 biased;
                 () = scan.wait_done() => break,
@@ -774,15 +815,16 @@ fn scan_event_stream(scan: ScanHandle) -> impl Stream<Item = Result<Event, Infal
 
         // Emit any outcomes the live loop missed (shouldn't happen in
         // practice, but cheap insurance).
-        let final_snap = scan.outcomes_snapshot().await;
-        for outcome in &final_snap[last_index..] {
+        let final_snap = scan.live_suffix(last_index).await;
+        for outcome in &final_snap {
             yield Ok(outcome_event(outcome));
         }
 
-        if let Some(finished) = scan.finished().await {
+        if let Some((snapshot, storage)) = scan.terminal_snapshot(id) {
+            let done = Done { meta: SnapshotMeta::new(&snapshot, storage), finished: snapshot.into() };
             yield Ok(Event::default()
                 .event("done")
-                .json_data(&finished)
+                .json_data(&done)
                 .unwrap_or_default());
         } else if scan.is_cancelled() {
             yield Ok(Event::default().event("cancelled").data("{}"));
@@ -795,4 +837,83 @@ fn outcome_event(outcome: &adler_core::CheckOutcome) -> Event {
         .event("outcome")
         .json_data(outcome)
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod stream_tests {
+    use super::*;
+    use futures::StreamExt;
+
+    /// Poll the fast stream once per row. A second client falls behind
+    /// a one-element ring buffer and must catch up from the same revision.
+    async fn copies_for(size: usize) -> usize {
+        let scan = ScanHandle::new("fixture", size, 1);
+        let id = ScanId::new();
+        let subscribe = || {
+            Sse::new(scan_event_stream(id.clone(), scan.clone()))
+                .into_response()
+                .into_body()
+                .into_data_stream()
+        };
+        let mut fast = subscribe();
+        let mut slow = subscribe();
+        for stream in [&mut fast, &mut slow] {
+            let bytes = stream.next().await.unwrap().unwrap();
+            assert!(bytes.starts_with(b"event: start"));
+        }
+
+        let mut rows = Vec::new();
+        for index in 0..size {
+            let mut row: adler_core::CheckOutcome = serde_json::from_value(serde_json::json!({
+                "site":format!("fixture{index}"), "url":"https://example.invalid",
+                "kind":"found", "elapsed_ms":1
+            }))
+            .unwrap();
+            row.refresh_confidence();
+            rows.push(row.clone());
+            scan.extend_outcomes(vec![row]).await;
+            let bytes = fast.next().await.unwrap().unwrap();
+            let expected = format!(
+                "event: outcome\ndata: {}\n\n",
+                serde_json::to_string(&rows[index]).unwrap()
+            );
+            assert_eq!(bytes.as_ref(), expected.as_bytes());
+            if index == 0 {
+                assert_eq!(slow.next().await.unwrap().unwrap(), bytes);
+            }
+        }
+        scan.publish(crate::FinishedScan::from_outcomes(
+            "fixture",
+            rows.clone(),
+            10,
+        ))
+        .await;
+        for row in &rows[1..] {
+            let bytes = slow.next().await.unwrap().unwrap();
+            let expected = format!(
+                "event: outcome\ndata: {}\n\n",
+                serde_json::to_string(row).unwrap()
+            );
+            assert_eq!(bytes.as_ref(), expected.as_bytes());
+        }
+        for stream in [&mut fast, &mut slow] {
+            let bytes = stream.next().await.unwrap().unwrap();
+            let data = std::str::from_utf8(&bytes)
+                .unwrap()
+                .strip_prefix("event: done\ndata: ")
+                .unwrap();
+            let done: serde_json::Value = serde_json::from_str(data).unwrap();
+            assert_eq!(done["outcomes"], serde_json::json!(rows));
+            assert!(stream.next().await.is_none());
+        }
+        scan.stream_copies()
+    }
+
+    #[tokio::test]
+    async fn two_live_subscriptions_copy_only_new_rows_and_one_terminal_snapshot() {
+        let small = copies_for(32).await;
+        let large = copies_for(64).await;
+        assert_eq!(small, 2 * (32 + 32));
+        assert_eq!(large, 2 * small);
+    }
 }

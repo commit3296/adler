@@ -390,7 +390,7 @@
 
         .primary-btn {
             background: var(--red);
-            color: #fff;
+            color: #000;
             border: none;
             padding: 0.55rem 1.4rem;
             font-family: var(--sans);
@@ -541,8 +541,7 @@
             color: var(--color-fg-dim);
             background: color-mix(in srgb, var(--color-bg-elev) 88%, var(--color-border));
         }
-        .confidence-high,
-        .confidence-verified {
+        .confidence-high {
             color: var(--color-success);
             border-color: color-mix(in srgb, var(--color-success) 55%, var(--color-border));
             background: color-mix(in srgb, var(--color-success) 10%, var(--color-bg-elev));

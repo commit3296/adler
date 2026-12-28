@@ -6,7 +6,7 @@ use std::path::Path;
 use adler_core::{
     InvestigationReport, render_investigation_report_html, render_investigation_report_markdown,
 };
-use adler_server::{build_investigation_report, history_store};
+use adler_server::history_store;
 use anyhow::{Context as _, Result};
 use clap::ValueEnum;
 
@@ -32,21 +32,149 @@ pub(crate) fn run_report_scan(
     let dir = scans_dir.map_or_else(adler_server::default_scans_dir, Path::to_path_buf);
     let scan = history_store::read_scan(&dir, scan_id)
         .map_err(|err| anyhow::anyhow!("reading saved scan {scan_id:?}: {err}"))?;
-    let history = history_store::read_history(&dir).context("reading saved history")?;
-    if history.skipped > 0 {
-        eprintln!(
-            "Skipped {} invalid or unreadable history entries",
-            history.skipped
-        );
+    let (report, skipped) =
+        history_store::saved_report(&dir, scan).context("reading saved history")?;
+    if skipped > 0 {
+        eprintln!("Skipped {skipped} invalid or unreadable history entries");
     }
-    let related = history
-        .records
-        .into_iter()
-        .map(|r| r.scan)
-        .filter(|other| other.username == scan.username)
-        .collect::<Vec<_>>();
-    let report = build_investigation_report(scan, &related);
     write_report(&report, format, out)
+}
+
+/// Pilot for the human-readable saved-report overview.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub(crate) enum Language {
+    En,
+    Ru,
+}
+
+fn overview(report: &InvestigationReport, language: Language, out: &mut impl Write) -> Result<()> {
+    let tr = |en, ru| match language {
+        Language::En => en,
+        Language::Ru => ru,
+    };
+    let summary = &report.summary;
+    writeln!(
+        out,
+        "{} {}",
+        tr("Saved revision", "Сохранённая ревизия"),
+        report.revision.as_deref().unwrap_or("—")
+    )?;
+    writeln!(
+        out,
+        "{} {} · {} {} · {} {}",
+        tr("Found", "Найдено"),
+        summary.found,
+        tr("Not found", "Не найдено"),
+        summary.not_found,
+        tr("Uncertain", "Не определено"),
+        summary.uncertain
+    )?;
+    if report.undated {
+        writeln!(
+            out,
+            "{}",
+            tr(
+                "Unknown date. Excluded from timeline.",
+                "Дата неизвестна. Запись исключена из хронологии."
+            )
+        )?;
+    } else {
+        writeln!(
+            out,
+            "{} {}",
+            tr("Timeline events", "Событий в хронологии"),
+            summary.timeline_events
+        )?;
+    }
+    if report.summary_mismatch {
+        writeln!(
+            out,
+            "{}",
+            tr(
+                "Stored totals differed. Counts were recalculated.",
+                "Сохранённые итоги расходились с результатами. Счётчики пересчитаны."
+            )
+        )?;
+    }
+    for row in &report.uncertain_accounts {
+        use adler_core::UncertainReason as R;
+        let reason = match row.reason.as_ref() {
+            Some(R::Deadline) => tr("Deadline reached", "Истекло время проверки"),
+            Some(R::RateLimited) => tr("Rate limited", "Превышен лимит запросов"),
+            Some(R::Network(_)) => tr("Network error", "Ошибка сети"),
+            Some(R::SessionRequired) => tr("Session required", "Требуется сеанс"),
+            Some(R::UsernameNotAllowed) => tr("Unsupported username", "Имя не поддерживается"),
+            Some(R::BrowserFailed(_) | R::BrowserBudget) => {
+                tr("Browser unavailable", "Браузер недоступен")
+            }
+            Some(R::BodyRead(_)) => tr("Unreadable response", "Не удалось прочитать ответ"),
+            Some(
+                R::Captcha | R::ClientChallenge | R::CloudfrontChallenge | R::CloudflareChallenge,
+            ) => tr("Challenge page", "Страница дополнительной проверки"),
+            Some(R::GeoUnavailable | R::RobotsDisallowed) => {
+                tr("Access restricted", "Доступ ограничен")
+            }
+            Some(R::SchedulerClosed) => tr("Scheduler closed", "Планировщик остановлен"),
+            _ => tr("Unknown reason", "Причина неизвестна"),
+        };
+        writeln!(out, "  {:?} — {reason}", row.site)?;
+    }
+    Ok(())
+}
+
+/// Local-only report options. Never send private manifests over HTTP.
+pub(crate) fn private_report(cli: &crate::Cli, out: &mut impl Write) -> Result<()> {
+    let dir = crate::history_dir(cli);
+    let report = if let Some(path) = &cli.replay_manifest {
+        let manifest: adler_server::replay::Manifest =
+            serde_json::from_slice(&std::fs::read(path).context("reading private manifest")?)
+                .context("invalid private manifest")?;
+        manifest.replay(&dir)?
+    } else {
+        let id = cli
+            .report_scan
+            .as_deref()
+            .context("missing saved scan ID")?;
+        if let Some(path) = &cli.report_manifest {
+            let parent = path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
+            anyhow::ensure!(
+                !parent.canonicalize()?.starts_with(dir.canonicalize()?),
+                "store the private manifest outside the history directory"
+            );
+            let (report, manifest) = adler_server::replay::capture(&dir, id)?;
+            if manifest.skipped() > 0 {
+                eprintln!(
+                    "Skipped {} invalid or unreadable history entries",
+                    manifest.skipped()
+                );
+            }
+            let mut file = tempfile::NamedTempFile::new_in(parent)?;
+            serde_json::to_writer_pretty(file.as_file_mut(), &manifest)?;
+            file.as_file().sync_all()?;
+            file.persist_noclobber(path)
+                .context("cannot publish private manifest without overwriting")?;
+            report
+        } else {
+            let scan = history_store::read_scan(&dir, id)?;
+            history_store::saved_report(&dir, scan)?.0
+        }
+    };
+    if let Some(language) = cli.report_overview {
+        return overview(&report, language, out);
+    }
+    if cli.redacted {
+        let safe = adler_server::RedactedReport::from(&report);
+        match cli.report_format {
+            ReportFormat::Json => writeln!(out, "{}", serde_json::to_string_pretty(&safe)?)?,
+            ReportFormat::Markdown => out.write_all(safe.markdown().as_bytes())?,
+            ReportFormat::Html => out.write_all(safe.html().as_bytes())?,
+        }
+        return Ok(());
+    }
+    write_report(&report, cli.report_format, out)
 }
 
 fn write_report(
@@ -115,6 +243,8 @@ mod tests {
             scan_id: ScanId::from(scan_id.to_owned()),
             username: username.to_owned(),
             request_context: None,
+            undated: false,
+            summary_mismatch: false,
             site_count: outcomes.len(),
             created_at_ms: 1_781_192_451_000,
             summary: Summary::from_outcomes(&outcomes),
@@ -189,22 +319,22 @@ mod tests {
 
 | Site | URL | Confidence | Transport | Cluster | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| GitHub | <https://github.example/alice> | high 85% (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)) | http | identity-0001 | 1 |
-| GitLab | <https://gitlab.example/alice> | high 85% (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)) | http | identity-0001 | 1 |
+| GitHub | <https://github.example/alice> | high 85 points (verification unknown) (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)) | http | identity-0001 | 1 |
+| GitLab | <https://gitlab.example/alice> | high 85 points (verification unknown) (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)) | http | identity-0001 | 1 |
 
 ## Found Accounts
 
 | Site | URL | Confidence | Transport | Cluster | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| GitHub | <https://github.example/alice> | high 85% (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)) | http | identity-0001 | 1 |
-| GitLab | <https://gitlab.example/alice> | high 85% (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)) | http | identity-0001 | 1 |
+| GitHub | <https://github.example/alice> | high 85 points (verification unknown) (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)) | http | identity-0001 | 1 |
+| GitLab | <https://gitlab.example/alice> | high 85 points (verification unknown) (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)) | http | identity-0001 | 1 |
 
 ## Identity Clusters
 
-- `identity-0001`: 90%
+- `identity-0001`: 90 points
   - Reasons: shared external link: https://alice.dev/
-  - GitHub: https://github.example/alice (high 85% (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)))
-  - GitLab: https://gitlab.example/alice (high 85% (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)))
+  - GitHub: https://github.example/alice (high 85 points (verification unknown) (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)))
+  - GitLab: https://gitlab.example/alice (high 85 points (verification unknown) (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)))
 
 ## Uncertain Accounts
 

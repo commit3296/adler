@@ -1,18 +1,29 @@
 import { actions } from "../store";
+import type { CheckOutcome } from "../types";
 
-export function useOutcomeBuffer(): (outcome: unknown) => void {
-    let outcomeBuffer: unknown[] = [];
-    let outcomeRafQueued = false;
+// Keep a frame local to one attachment. Cancelling the frame alone cannot
+// prevent a callback already dequeued by the browser from running.
+export function createOutcomeBuffer(current: () => boolean) {
+    let pending: CheckOutcome[] = [];
+    let frame: number | undefined;
 
-    return (outcome: unknown) => {
-        outcomeBuffer.push(outcome);
-        if (outcomeRafQueued) return;
-        outcomeRafQueued = true;
-        requestAnimationFrame(() => {
-            const batch = outcomeBuffer as Parameters<typeof actions.appendOutcomes>[0];
-            outcomeBuffer = [];
-            outcomeRafQueued = false;
-            actions.appendOutcomes(batch);
-        });
+    function flush() {
+        frame = undefined;
+        const rows = pending;
+        pending = [];
+        if (current()) actions.appendOutcomes(rows);
+    }
+
+    return {
+        push(row: CheckOutcome) {
+            if (!current()) return;
+            pending.push(row);
+            frame ??= requestAnimationFrame(flush);
+        },
+        close(keepPartial: boolean) {
+            if (frame !== undefined) cancelAnimationFrame(frame);
+            if (keepPartial) flush();
+            pending = [];
+        },
     };
 }

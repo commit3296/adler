@@ -35,8 +35,11 @@ expression: pretty_json(&parsed)
         }
       ],
       "confidence": {
-        "score": 100,
-        "label": "verified",
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
+        "score": 85,
+        "label": "high",
         "reasons": [
           {
             "kind": "found_by_signal"

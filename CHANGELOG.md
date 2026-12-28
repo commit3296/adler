@@ -9,6 +9,40 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+## [0.20.0](https://github.com/commit3296/adler/compare/v0.19.0...v0.20.0) - 2026-12-28
+
+### Upgrade notes
+- Read the [migration guide](docs/v0.20.0-migration.md) before switching
+  writers. Keep schema 5 history and back up the originals. Rebuild Rust
+  consumers to account for added fields and updated score labels.
+- JSON remains the only shipped history store. The [SQLite trial](docs/v0.20.0-index.md)
+  runs separately. See the [candidate checks](docs/v0.20.0-rc.1.md)
+  for test results and outstanding release work.
+
+### Changed
+- Saved CLI, Web and MCP reports share a source revision and one interpretation
+  of totals and timestamps. Unknown dates are excluded from timelines.
+- Verdict scores use points. Verification stays unknown. Access mode and
+  prior observations no longer increase scores. See the
+  [upgrade notes](docs/v0.20.0-alpha.md) for JSON and Rust API changes.
+
+### Fixed
+- Concurrent edits detect stale revisions. Web shows failed writes and
+  preserves a result for export. Watch reports damaged baselines and
+  publishes replacements atomically.
+- Web drops stale callbacks after navigation and settles resumed queues
+  and cancelled subscriptions.
+
+### Added
+- [Private replay manifests, redacted summaries and EN/RU report views](docs/v0.20.0-beta.md).
+  Inspect local storage with `--inventory` and `--cleanup-preview` or run
+  a session with `--ephemeral`.
+- Track stable registry IDs, aliases and rule revisions for both sources.
+- Bound outstanding work, replay unseen stream rows by cursor and reuse
+  validated history metadata during retention.
+- Pin v0.19.0 quality artifacts, verify metadata against source files
+  and check offline invariants independently of synthetic vote labels.
+
 ## [0.19.0](https://github.com/commit3296/adler/compare/v0.18.0...v0.19.0) - 2026-12-28
 
 ### Breaking changes and upgrade notes
@@ -544,6 +578,6 @@ Pass `&BTreeMap::new()` from callers that don't need custom headers.
 
 Initial public release.
 
-[Unreleased]: https://github.com/commit3296/adler/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/commit3296/adler/compare/v0.20.0...HEAD
 [0.2.0]: https://github.com/commit3296/adler/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/commit3296/adler/releases/tag/v0.1.0

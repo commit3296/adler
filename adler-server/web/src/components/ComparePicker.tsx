@@ -1,3 +1,4 @@
+import { t, locale, sites } from "../lib/i18n";
 import { For, Show, createMemo, type Component } from "solid-js";
 import { actions, store } from "../store";
 import { Modal } from "../ui";
@@ -14,17 +15,17 @@ interface Props {
 /// behaviour — when there's only one other scan, the result is the
 /// same; when there are several, the operator now chooses.
 ///
-/// Sorting: newest first. The first row is labelled "Most recent" so
+/// Sorting: newest first. The first row is labelled t("newest") so
 /// the default-equivalent option keeps a visible anchor — same one
 /// the auto-pick used.
 export const ComparePicker: Component<Props> = (p) => {
     const candidates = createMemo<ScanListEntry[]>(() => {
         const cur = store.scan;
-        if (!cur || cur.status !== "finished") return [];
+        if (!cur || cur.undated || cur.status !== "finished") return [];
         return store.history
             .filter(
                 (h) =>
-                    h.username === cur.username &&
+                    !h.undated && h.username === cur.username &&
                     h.scan_id !== cur.id &&
                     h.status === "finished",
             )
@@ -41,21 +42,18 @@ export const ComparePicker: Component<Props> = (p) => {
         <Modal
             open={store.ui.comparePickerOpen}
             onClose={() => actions.setComparePicker(false)}
-            title="Compare with previous"
+            title={t("comparePrevious")}
             maxWidth="32rem"
         >
             <div class="compare-picker">
                 <p class="compare-picker__intro">
-                    Pick a previous finished scan of{" "}
-                    <code>{store.scan?.username}</code> to diff against the
-                    current one. The newest is selected by default if you press
-                    Enter.
+                    {t("pickPrevious")} <code>{store.scan?.username}</code>
                 </p>
                 <Show
                     when={candidates().length > 0}
                     fallback={
                         <p class="compare-picker__empty">
-                            No other finished scans of this username yet.
+                            {t("noOther")}
                         </p>
                     }
                 >
@@ -72,15 +70,15 @@ export const ComparePicker: Component<Props> = (p) => {
                                         autofocus={i() === 0}
                                     >
                                         <span class="compare-picker__when">
-                                            {i() === 0 ? "Most recent" : fmtAgo(entry.started_at_ms)}
+                                            {i() === 0 ? t("newest") : fmtAgo(entry.started_at_ms)}
                                         </span>
                                         <span class="compare-picker__meta">
-                                            {entry.summary?.found ?? 0} found ·{" "}
-                                            {entry.site_count} sites ·{" "}
+                                            {entry.summary?.found ?? 0} {t("found")} ·{" "}
+                                            {sites(entry.site_count)} ·{" "}
                                             {fmtElapsed(entry.elapsed_ms)}
                                         </span>
                                         <span class="compare-picker__ts">
-                                            {new Date(entry.started_at_ms).toLocaleString()}
+                                            {new Date(entry.started_at_ms).toLocaleString(locale())}
                                         </span>
                                     </button>
                                 </li>

@@ -67,10 +67,14 @@ use tokio::signal;
 
 mod api;
 mod assets;
+mod commit;
 mod error;
 #[cfg(test)]
 mod history_bench;
 pub mod history_store;
+mod redacted;
+pub mod replay;
+pub use redacted::RedactedReport;
 mod persist;
 mod scan;
 mod state;

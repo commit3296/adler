@@ -132,7 +132,7 @@
 
 .ui-btn--primary {
     background: var(--color-accent);
-    color: #fff;
+    color: #000;
     border-color: var(--color-accent);
 }
 .ui-btn--primary:hover:not(:disabled) { background: #ff5050; border-color: #ff5050; }
@@ -319,12 +319,14 @@
 }
 .ui-tab:active { transform: scale(0.98); }
 .ui-tab:hover { color: var(--color-fg); }
-.ui-tab[aria-selected="true"] {
+.ui-tab:has(input:checked) {
     background: var(--color-accent-bg);
     color: var(--color-fg);
     box-shadow: inset 0 -2px 0 var(--color-accent);
 }
-.ui-tab:focus-visible {
+.ui-tab { position: relative; }
+.ui-tab input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.ui-tab:has(input:focus-visible) {
     outline: 2px solid var(--color-accent);
     outline-offset: -2px;
 }

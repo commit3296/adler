@@ -173,6 +173,17 @@ fn replace_cache(path: &Path, write: impl FnOnce(&mut File) -> Result<()>) -> Re
 }
 
 impl Cache {
+    /// Validate an inventory candidate without opening a cache or scheduling writes.
+    #[must_use]
+    pub fn is_snapshot(bytes: &[u8]) -> bool {
+        serde_json::from_slice::<CacheFile>(bytes).is_ok_and(|file| {
+            file.version == CACHE_VERSION
+                && file.entries.iter().all(|entry| {
+                    cacheable(&entry.site, &entry.outcome) && Username::new(&entry.username).is_ok()
+                })
+        })
+    }
+
     /// Load a cache from `path`, dropping entries older than `ttl`.
     ///
     /// Infallible: a missing, unreadable, or corrupt file yields an empty
@@ -216,6 +227,7 @@ impl Cache {
         }
         let mut outcome = entry.outcome.clone();
         outcome.refresh_confidence();
+        outcome.confidence.origin = crate::ObservationOrigin::Reused;
         Some(outcome)
     }
 
@@ -486,11 +498,16 @@ mod tests {
         let user = Username::new("alice").unwrap();
         {
             let mut cache = Cache::load(path.clone(), Duration::from_secs(3600));
-            cache.put(&s, &user, outcome(MatchKind::Found));
+            let mut row = outcome(MatchKind::Found);
+            row.confidence.origin = crate::ObservationOrigin::Fresh;
+            row.confidence.observation_id = Some("opaque".into());
+            cache.put(&s, &user, row);
             cache.save().unwrap();
         }
         let reloaded = Cache::load(path, Duration::from_secs(3600));
         let got = reloaded.get(&s, &user).unwrap();
+        assert_eq!(got.confidence.origin, crate::ObservationOrigin::Reused);
+        assert_eq!(got.confidence.observation_id.as_deref(), Some("opaque"));
         assert_eq!(got.kind, MatchKind::Found);
     }
 

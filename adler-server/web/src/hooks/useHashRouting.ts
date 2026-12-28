@@ -16,7 +16,7 @@ interface HashRoutingDeps {
     getHash: () => string;
     lifecycle: Pick<
         ScanLifecycle,
-        "closeStream" | "loadScan" | "startDiff" | "stopElapsedTimer"
+        "leaveView" | "loadScan" | "startDiff"
     >;
     setRouteHash: (hash: string) => void;
     store: Pick<typeof store, "diff">;
@@ -44,8 +44,7 @@ export function createHashRouteHandler({
             lifecycle.startDiff(diffIds[0], diffIds[1], { fromUrl: true });
             return;
         }
-        lifecycle.closeStream();
-        lifecycle.stopElapsedTimer();
+        lifecycle.leaveView();
         if (isHomeHash(hash)) {
             actions.clearBatch();
             actions.clearScan();
@@ -66,8 +65,16 @@ export function useHashRouting(lifecycle: ScanLifecycle) {
         store,
     });
 
+    function navigate(event: HashChangeEvent) {
+        if (!lifecycle.confirmLeaveBatch()) {
+            history.replaceState(null, "", event.oldURL);
+            return;
+        }
+        handleHash();
+    }
+
     onMount(() => {
-        window.addEventListener("hashchange", handleHash);
+        window.addEventListener("hashchange", navigate);
 
         const initScan = scanIdFromHash(location.hash);
         const initDiff = diffIdsFromHash(location.hash);
@@ -79,7 +86,7 @@ export function useHashRouting(lifecycle: ScanLifecycle) {
     });
 
     onCleanup(() => {
-        window.removeEventListener("hashchange", handleHash);
+        window.removeEventListener("hashchange", navigate);
     });
 
     return { urlHasView };

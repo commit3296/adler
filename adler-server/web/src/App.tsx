@@ -1,3 +1,4 @@
+import { t } from "./lib/i18n";
 import { For, Show, createMemo, onMount, type Component } from "solid-js";
 
 import { api } from "./api";
@@ -30,14 +31,12 @@ import { useDocumentTitle } from "./hooks/useDocumentTitle";
 import { useHashRouting } from "./hooks/useHashRouting";
 import { useHistoryPolling } from "./hooks/useHistoryPolling";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
-import { useOutcomeBuffer } from "./hooks/useOutcomeBuffer";
 import { useResultExport } from "./hooks/useResultExport";
 import { useScanLifecycle } from "./hooks/useScanLifecycle";
 
 export const App: Component = () => {
-    const onOutcome = useOutcomeBuffer();
     const refreshHistory = useHistoryPolling();
-    const lifecycle = useScanLifecycle(refreshHistory, onOutcome);
+    const lifecycle = useScanLifecycle(refreshHistory);
     const { urlHasView } = useHashRouting(lifecycle);
     const handleExport = useResultExport();
     useKeyboardShortcuts(lifecycle);
@@ -45,19 +44,12 @@ export const App: Component = () => {
     /// Document title reflecting the current view. Read inside a
     /// `createEffect` so it tracks the relevant store slices.
     function computeTitle(): string {
-        const base = "Adler";
-        if (store.notFound) return `Not found — ${base}`;
-        if (store.diff) {
-            return `Diff: ${store.diff.a.username} ↔ ${store.diff.b.username} — ${base}`;
-        }
-        if (store.scan) {
-            const s = store.scan;
-            if (s.status === "running") return `Scanning ${s.username}… — ${base}`;
-            if (s.status === "cancelled") return `${s.username} · Cancelled — ${base}`;
-            return `${s.username} · ${s.summary?.found ?? 0} found — ${base}`;
-        }
-        if (store.loading) return `Loading… — ${base}`;
-        return `${base} — OSINT username search`;
+        // Neutral titles avoid leaking handles in browser history and tab previews.
+        const view = store.notFound ? "notFound" : store.diff ? "diff" :
+            store.loading ? "loading" : store.scan?.status === "running" ? "scanning" :
+            store.scan?.status === "cancelled" ? "cancelled" :
+            store.scan?.status === "stopped" ? "paused" : store.scan ? "results" : "searchTitle";
+        return `${t(view)} — Adler`;
     }
 
     // ─────────── boot ───────────
@@ -68,7 +60,7 @@ export const App: Component = () => {
         // scan-view paint).
         api.sites()
             .then(actions.setCatalog)
-            .catch(() => actions.toast("Failed to load catalogue", "error"));
+            .catch(() => actions.toast(t("catalogError"), "error"));
         api.access()
             .then((a) => actions.setAccessConfig(a))
             .catch(() => {
@@ -134,7 +126,7 @@ export const App: Component = () => {
     return (
         <>
             <IconSprite />
-            <TopBar />
+            <TopBar onHome={lifecycle.goHome} />
             <main>
                 <Show
                     when={!store.notFound}
@@ -164,7 +156,12 @@ export const App: Component = () => {
                             </Show>
                             <Show
                                 when={store.scan || store.diff}
-                                fallback={<ScanSkeleton />}
+                                fallback={
+                                    <Show when={store.batch && !store.batch.running && !store.loading}
+                                        fallback={<ScanSkeleton />}>
+                                        <p role="status">{t("batchError")}</p>
+                                    </Show>
+                                }
                             >
                                 <ScanHeader
                                     onRescan={lifecycle.rescan}
@@ -222,6 +219,7 @@ export const App: Component = () => {
             <Footer onAbout={() => actions.setAbout(true)} />
 
             <HistoryDrawer
+                onRefresh={refreshHistory}
                 onOpenScan={lifecycle.openHistoryScan}
                 onStartDiff={lifecycle.startDiff}
             />
@@ -260,7 +258,7 @@ const DiffView: Component<{
     return (
         <>
         <div class="category-head">
-            <span class="name">Diff</span>
+            <span class="name">{t("diff")}</span>
             <span class="stat">
                 {p.a} → {p.b}
             </span>
@@ -268,13 +266,13 @@ const DiffView: Component<{
             <span class="stat" style={{ color: "var(--red)" }}>
                 −{p.removed.length}
             </span>
-            <span class="stat uncertain">Δ{p.verdictChanges.length} verdict</span>
-            <span class="stat">~{p.evidenceChanges.length} evidence</span>
-            <span class="stat">={p.kept.length} still found</span>
+            <span class="stat uncertain">Δ{p.verdictChanges.length} {t("verdict")}</span>
+            <span class="stat">~{p.evidenceChanges.length} {t("evidence")}</span>
+            <span class="stat">={p.kept.length} {t("still")}</span>
         </div>
         <Show when={p.uncertain + p.omitted > 0}>
             <div class="diff-summary">
-                Previously found · {p.uncertain} uncertain · {p.omitted} not checked
+                {t("previously")} · {p.uncertain} {t("uncertain")} · {p.omitted} {t("omitted")}
             </div>
         </Show>
         <Show when={p.scanDiff}>
@@ -287,7 +285,7 @@ const DiffView: Component<{
         <Show when={p.added.length > 0}>
             <div class="category-head">
                 <span class="name" style={{ color: "var(--green-text)" }}>
-                    + NEW
+                    + {t("new")}
                 </span>
                 <span class="stat">{p.added.length}</span>
             </div>
@@ -314,7 +312,7 @@ const DiffView: Component<{
         <Show when={p.verdictChanges.length > 0}>
             <div class="category-head">
                 <span class="name" style={{ color: "var(--amber-text)" }}>
-                    VERDICT CHANGED
+                    {t("verdictChanged")}
                 </span>
                 <span class="stat">{p.verdictChanges.length}</span>
             </div>
@@ -324,7 +322,7 @@ const DiffView: Component<{
         </Show>
         <Show when={p.evidenceChanges.length > 0}>
             <div class="category-head">
-                <span class="name">EVIDENCE CHANGED</span>
+                <span class="name">{t("evidenceChanged")}</span>
                 <span class="stat">{p.evidenceChanges.length}</span>
             </div>
             <For each={p.evidenceChanges}>
@@ -334,7 +332,7 @@ const DiffView: Component<{
         <Show when={p.removed.length > 0}>
             <div class="category-head">
                 <span class="name" style={{ color: "var(--red)" }}>
-                    − NOT FOUND
+                    − {t("removed")}
                 </span>
                 <span class="stat">{p.removed.length}</span>
             </div>
@@ -362,7 +360,7 @@ const DiffView: Component<{
             </For>
         </Show>
         <Show when={changeCount() === 0}>
-            <div class="empty-results">No scan differences</div>
+            <div class="empty-results">{t("noDiff")}</div>
         </Show>
     </>
     );
@@ -379,7 +377,7 @@ const VerdictChangeRow: Component<{ change: VerdictChange }> = (p) => (
             <span class="diff-arrow">→</span>
             <span class={`verdict-token ${p.change.after}`}>{p.change.after}</span>
         </div>
-        <div class="meta-cell">verdict</div>
+        <div class="meta-cell">{t("verdict")}</div>
     </div>
 );
 
@@ -405,13 +403,13 @@ const EvidenceChangeRow: Component<{ change: EvidenceChange }> = (p) => {
                     {(field) => <span class="evidence-token">{field}</span>}
                 </For>
                 <Show when={fieldNames().length === 0}>
-                    <span class="evidence-token">profile</span>
+                    <span class="evidence-token">{t("profile")}</span>
                 </Show>
                 <Show when={fieldNames().length > 4}>
                     <span class="evidence-token">+{fieldNames().length - 4}</span>
                 </Show>
             </div>
-            <div class="meta-cell">evidence</div>
+            <div class="meta-cell">{t("evidence")}</div>
         </div>
     );
 };

@@ -54,6 +54,15 @@ pub fn router(state: AppState) -> Router {
                 .allow_methods(Any)
                 .allow_headers(Any),
         )
+        .layer(axum::middleware::map_response(
+            |mut response: axum::response::Response| async move {
+                response.headers_mut().insert(
+                    axum::http::header::CACHE_CONTROL,
+                    axum::http::HeaderValue::from_static("no-store"),
+                );
+                response
+            },
+        ))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
@@ -542,6 +551,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
         let body = to_bytes(response.into_body(), 65536).await.unwrap();
         String::from_utf8(body.to_vec()).unwrap()
     }
@@ -583,6 +593,11 @@ mod tests {
         assert_eq!(json["summary"]["disabled_sites"], 0);
         assert!(json.get("disabled_sites").is_none());
         assert!(report_body(&app, "legacy", "html").await.contains("alice"));
+        for format in ["json", "markdown", "html"] {
+            let text = report_body(&app, "legacy", &format!("{format}&redacted=true")).await;
+            assert!(!text.contains("alice") && !text.contains("legacy"));
+            assert!(text.contains("redacted"));
+        }
     }
 
     #[tokio::test]
@@ -874,6 +889,184 @@ mod tests {
         let body = to_bytes(resp.into_body(), 1024).await.unwrap();
         let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(v["error"], "empty_site_filter");
+    }
+
+    async fn scan_json(
+        app: &Router,
+        uri: &str,
+        post: Option<serde_json::Value>,
+        expected: StatusCode,
+    ) -> serde_json::Value {
+        let (request, body) = post.map_or_else(
+            || (Request::builder().uri(uri), Body::empty()),
+            |value| {
+                (
+                    Request::builder()
+                        .uri(uri)
+                        .method("POST")
+                        .header(header::CONTENT_TYPE, "application/json"),
+                    Body::from(value.to_string()),
+                )
+            },
+        );
+        let response = app
+            .clone()
+            .oneshot(request.body(body).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+        serde_json::from_slice(&to_bytes(response.into_body(), 65536).await.unwrap()).unwrap()
+    }
+
+    async fn single_row_replay(app: &Router, id: &str) -> serde_json::Value {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/scan/{id}/stream"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        parse_replay(response.into_body()).await
+    }
+
+    async fn parse_replay(body: Body) -> serde_json::Value {
+        let bytes = to_bytes(body, 65536).await.unwrap();
+        let stream = std::str::from_utf8(&bytes).unwrap();
+        let events = stream.trim().split("\n\n").collect::<Vec<_>>();
+        assert_eq!(events.len(), 3);
+        let row: serde_json::Value =
+            serde_json::from_str(events[1].strip_prefix("event: outcome\ndata: ").unwrap())
+                .unwrap();
+        let done: serde_json::Value =
+            serde_json::from_str(events[2].strip_prefix("event: done\ndata: ").unwrap()).unwrap();
+        assert_eq!(done["outcomes"], serde_json::json!([row]));
+        done
+    }
+
+    #[tokio::test]
+    async fn live_subscriber_drains_original_while_reconnect_gets_new_revision() {
+        let state = AppState::new(Vec::new(), Client::builder().build().unwrap(), 2);
+        let id = ScanId::new();
+        let handle = ScanHandle::new("fixture", 1, 1);
+        assert!(state.insert_scan(id.clone(), handle.clone()).await);
+        let app = router(state);
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/scan/{id}/stream"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let mut original = outcome("A", MatchKind::Found);
+        original.refresh_confidence();
+        handle.extend_outcomes(vec![original.clone()]).await;
+        let finished = crate::FinishedScan::from_outcomes("fixture", vec![original], 1);
+        let base = handle
+            .snapshot_for_storage(id.clone(), finished.clone())
+            .revision();
+        handle.publish(finished).await;
+        handle
+            .replace_outcome(id.clone(), &base, outcome("A", MatchKind::NotFound))
+            .await
+            .unwrap();
+        // The original connection was created before publication but has
+        // not polled its body until after the retry completed.
+        let first = parse_replay(response.into_body()).await;
+        let latest = single_row_replay(&app, id.as_str()).await;
+        assert_eq!(first["storage_status"], "ephemeral");
+        assert_eq!(first["revision"], base);
+        assert_eq!(first["summary"]["found"], 1);
+        assert_ne!(latest["revision"], base);
+        assert_eq!(latest["summary"]["not_found"], 1);
+    }
+
+    #[tokio::test]
+    async fn failed_storage_keeps_snapshot_and_export() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("not-a-directory");
+        std::fs::write(&file, "untouched").unwrap();
+        let mock = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200))
+            .mount(&mock)
+            .await;
+        let state = AppState::new(
+            vec![site("A", &mock.uri(), "a")],
+            Client::builder().build().unwrap(),
+            2,
+        )
+        .with_scans_dir(file.clone());
+        let app = router(state);
+        let id = start_and_wait(&app, "alice").await;
+        let uri = format!("/api/scan/{id}");
+        let current = scan_json(&app, &uri, None, StatusCode::OK).await;
+        let replay = single_row_replay(&app, &id).await;
+        assert_eq!(current["storage_status"], "write_failed");
+        assert_eq!(replay["storage_status"], "write_failed");
+        assert_eq!(replay["revision"], current["revision"]);
+        let report = scan_json(&app, &format!("{uri}/report"), None, StatusCode::OK).await;
+        assert_eq!(report["summary"]["found"], 1);
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "untouched");
+    }
+
+    #[tokio::test]
+    async fn retry_is_visible_in_replay_and_restart_and_rejects_stale_bases() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mock = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(404))
+            .up_to_n_times(1)
+            .mount(&mock)
+            .await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200))
+            .mount(&mock)
+            .await;
+        let state = AppState::new(
+            vec![site("A", &mock.uri(), "a")],
+            Client::builder()
+                .min_request_interval(Duration::ZERO)
+                .build()
+                .unwrap(),
+            2,
+        )
+        .with_scans_dir(tmp.path().to_owned());
+        let app = router(state.clone());
+        let id = start_and_wait(&app, "alice").await;
+        let uri = format!("/api/scan/{id}");
+        let retry_uri = format!("{uri}/retry");
+        let before = single_row_replay(&app, &id).await;
+        assert_eq!(before["storage_status"], "saved");
+        assert_eq!(before["summary"]["not_found"], 1);
+        let request = serde_json::json!({"site": "A", "revision": before["revision"]});
+        let updated = scan_json(&app, &retry_uri, Some(request.clone()), StatusCode::OK).await;
+        assert_ne!(before["revision"], updated["revision"]);
+        assert_eq!(updated["outcome"]["kind"], "found");
+        let conflict = scan_json(&app, &retry_uri, Some(request), StatusCode::CONFLICT).await;
+        assert_eq!(conflict["error"], "revision_conflict");
+        let replay = single_row_replay(&app, &id).await;
+        let after = scan_json(&app, &uri, None, StatusCode::OK).await;
+        assert_eq!(replay["revision"], updated["revision"]);
+        assert_eq!(after["revision"], updated["revision"]);
+        assert_eq!(after["outcomes"], replay["outcomes"]);
+        assert_eq!(after["summary"]["found"], 1);
+        let handle = state.get_scan(&id.clone().into()).await.unwrap();
+        assert_eq!(handle.outcomes_snapshot().await[0].kind, MatchKind::Found);
+        let restarted = router(
+            AppState::new(Vec::new(), Client::builder().build().unwrap(), 2)
+                .with_scans_dir(tmp.path().to_owned()),
+        );
+        assert_eq!(single_row_replay(&restarted, &id).await, replay);
+        std::fs::remove_file(tmp.path().join(format!("{id}.json"))).unwrap();
+        let missing = scan_json(&app, &uri, None, StatusCode::NOT_FOUND).await;
+        assert_eq!(missing["error"], "scan_not_found");
     }
 
     #[tokio::test]
@@ -1738,10 +1931,23 @@ mod tests {
         let snap = new_handle.outcomes_snapshot().await;
         assert_eq!(snap.len(), 1);
         assert_eq!(snap[0].site, "A");
+        assert_eq!(
+            snap[0].confidence.origin,
+            adler_core::ObservationOrigin::Reused
+        );
 
         let live = refilter_events(app, new_id).await;
         let finished = new_handle.finished().await.unwrap();
-        assert_eq!(live, serde_json::to_value(finished).unwrap());
+        let mut expected = serde_json::to_value(finished.clone()).unwrap();
+        expected["revision"] = serde_json::json!(
+            new_handle
+                .snapshot_for_storage(new_id.to_owned().into(), finished)
+                .revision()
+        );
+        expected["storage_status"] = serde_json::json!("saved");
+        expected["undated"] = serde_json::json!(false);
+        expected["summary_mismatch"] = serde_json::json!(false);
+        assert_eq!(live, expected);
         let restarted = AppState::new(Vec::new(), Client::builder().build().unwrap(), 16)
             .with_scans_dir(tmp.path().to_owned());
         assert_eq!(refilter_events(router(restarted), new_id).await, live);

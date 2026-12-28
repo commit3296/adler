@@ -1,0 +1,149 @@
+{
+  "cases": [
+    {
+      "consumers": [
+        "cli",
+        "web",
+        "mcp"
+      ],
+      "id": "presentation-original",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "cli",
+        "web",
+        "mcp"
+      ],
+      "id": "presentation-latest",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "cli"
+      ],
+      "id": "filtered-scope",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "cli",
+        "web",
+        "mcp"
+      ],
+      "id": "partial-deadline",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "cli"
+      ],
+      "id": "explicit-negative",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "web",
+        "mcp"
+      ],
+      "id": "order-by-time",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "cli"
+      ],
+      "id": "copied-history",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "cli"
+      ],
+      "id": "unknown-schema",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "cli",
+        "mcp"
+      ],
+      "id": "partial-decode",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "cli",
+        "web",
+        "mcp"
+      ],
+      "id": "preserve-source",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "adler-core"
+      ],
+      "id": "repeated-origin",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "adler-server"
+      ],
+      "id": "cancel-before-commit",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "metadata"
+      ],
+      "id": "unknown-freshness",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "metadata"
+      ],
+      "id": "mirror-without-source",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "metadata"
+      ],
+      "id": "repeated-source",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "metadata"
+      ],
+      "id": "conflicting-source",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "metadata"
+      ],
+      "id": "invalid-disabled",
+      "passed": true
+    },
+    {
+      "consumers": [
+        "metadata"
+      ],
+      "id": "invalid-label",
+      "passed": true
+    }
+  ],
+  "distinct_scenarios": 18,
+  "failed": 0,
+  "generated_variants": 0,
+  "manifest_sha256": "f31859e6806c53211a0968d6acaa438f4a9ff54945d5d5946e464f54b40fd572",
+  "saved_probe_sha256": "f440c7b54830adbce8f27def4595af2f18b77958fdf691c355e9c53592fb36fa",
+  "suite": "invariants-v1",
+  "total": 18,
+  "unresolved": 0,
+  "version": "adler 0.20.0-rc.1"
+}

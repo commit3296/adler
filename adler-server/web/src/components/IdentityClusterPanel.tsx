@@ -1,3 +1,4 @@
+import { t, locale } from "../lib/i18n";
 import { For, Show, createMemo, type Component } from "solid-js";
 
 import { store } from "../store";
@@ -14,10 +15,10 @@ export const IdentityClusterPanel: Component = () => {
             <section
                 class="identity-clusters"
                 data-testid="identity-cluster-panel"
-                aria-label="Identity clusters"
+                aria-label={locale() === "ru" ? "Группы профилей" : "Identity clusters"}
             >
                 <div class="identity-clusters-head">
-                    <span class="identity-title">Clusters</span>
+                    <span class="identity-title">{locale() === "ru" ? "Группы профилей" : "Clusters"}</span>
                     <span class="identity-count">{clusters().length}</span>
                 </div>
                 <div class="identity-cluster-grid">
@@ -36,9 +37,9 @@ const IdentityClusterCard: Component<{ cluster: IdentityCluster }> = (props) => 
         <article class="identity-cluster-card" data-testid="identity-cluster-card">
             <div class="identity-card-top">
                 <span class="identity-id">{props.cluster.id}</span>
-                <span class="identity-confidence">{props.cluster.confidence}%</span>
+                <span class="identity-confidence">{props.cluster.confidence} {t("points")}</span>
                 <Show when={props.cluster.uncertain}>
-                    <span class="identity-uncertain">uncertain</span>
+                    <span class="identity-uncertain">{t("uncertain")}</span>
                 </Show>
             </div>
             <Show when={reasons().length > 0}>

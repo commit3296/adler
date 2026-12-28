@@ -292,18 +292,11 @@
             padding: 0.1rem 0.55rem;
             cursor: pointer;
             border-radius: var(--r);
-            /* Always partly visible — fade in on hover instead of
-               appearing/disappearing. This stops Copy from popping
-               in and out when sorting reorders rows mid-scan and
-               the row briefly loses `:hover`. */
-            opacity: 0.55;
-            transition: opacity 140ms, color 80ms, border-color 80ms,
+            transition: color 80ms, border-color 80ms,
                         transform var(--motion-normal) var(--ease-out-expo);
             flex-shrink: 0;
             align-self: center;
         }
-        .result-row:hover .copy-btn,
-        .copy-btn:hover { opacity: 1; }
         .copy-btn:hover { color: var(--red-text); border-color: var(--red); }
         .copy-btn:active { transform: scale(0.94); }
         .copy-btn.copied { color: var(--green-text); border-color: var(--green); opacity: 1; }
@@ -357,11 +350,12 @@
             font-size: 0.88rem;
             color: var(--fg-dim);
         }
-        .nf-footer a {
+        .nf-footer button {
+            background: none; border: none; font: inherit; padding: 0.45rem;
             color: var(--fg-dim);
             cursor: pointer;
         }
-        .nf-footer a:hover { color: var(--red); text-decoration: underline; }
+        .nf-footer button:hover { color: var(--red); text-decoration: underline; }
 
         .empty-results {
             padding: 4rem 1.5rem;

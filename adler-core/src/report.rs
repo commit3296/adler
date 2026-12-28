@@ -24,6 +24,15 @@ pub const INVESTIGATION_REPORT_SCHEMA_VERSION: u16 = 5;
 pub struct InvestigationReport {
     /// Version of this report model.
     pub schema_version: u16,
+    /// Source has no recorded observation time and was excluded from chronology.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub undated: bool,
+    /// Stored summary disagreed with the normalized outcomes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub summary_mismatch: bool,
+    /// Source scan revision before history overlays, absent on standalone reports.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
     /// Username or handle being investigated.
     pub username: String,
     /// Unix epoch milliseconds when the report was generated, if the caller
@@ -153,6 +162,9 @@ impl InvestigationReportBuilder {
 
         InvestigationReport {
             schema_version: INVESTIGATION_REPORT_SCHEMA_VERSION,
+            undated: false,
+            summary_mismatch: false,
+            revision: None,
             username: self.username,
             generated_at_ms: self.generated_at_ms,
             summary,
@@ -673,7 +685,7 @@ mod tests {
             confidence: ConfidenceScore {
                 score,
                 label,
-                reasons: Vec::new(),
+                ..ConfidenceScore::default()
             },
             transport: Some(TransportTier::Http),
             escalations: 0,

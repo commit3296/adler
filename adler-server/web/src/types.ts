@@ -80,6 +80,11 @@ export interface EvidenceAccessPath {
 export type ConfidenceLabel = "low" | "medium" | "high" | "verified";
 
 export interface ConfidenceScore {
+    model_version?: number;
+    origin?: "fresh" | "reused" | "unknown";
+    verification?: "unknown";
+    observation_id?: string;
+    legacy_score?: number;
     score: number;
     label: ConfidenceLabel;
     reasons?: Array<
@@ -276,7 +281,14 @@ export interface InvestigationReport {
     limitations?: ReportLimitation[];
 }
 
-export interface FinishedScan {
+export interface ScanStorage {
+    undated?: boolean;
+    summary_mismatch?: boolean;
+    storage_status?: "saved" | "ephemeral" | "write_failed";
+    revision?: string;
+}
+
+export interface FinishedScan extends ScanStorage {
     summary: Summary;
     outcomes: CheckOutcome[];
     elapsed_ms: number;
@@ -291,17 +303,13 @@ export type ScanSnapshot =
           elapsed_ms: number;
           partial: CheckOutcome[];
       }
-    | {
+    | (FinishedScan & {
           status: "finished";
           username: string;
           site_count: number;
-          summary: Summary;
-          outcomes: CheckOutcome[];
-          elapsed_ms: number;
-          identity_clusters?: IdentityCluster[];
-      };
+      });
 
-export interface ScanListEntry {
+export interface ScanListEntry extends ScanStorage {
     scan_id: string;
     username: string;
     site_count: number;
@@ -357,7 +365,8 @@ export interface StartScanBody {
     egress_names?: string[];
 }
 
-export interface RetryResponse {
+export interface RetryResponse extends ScanStorage {
+    identity_clusters?: IdentityCluster[];
     outcome: CheckOutcome;
 }
 

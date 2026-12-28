@@ -6,12 +6,14 @@ import { actions } from "../store";
 export function useHistoryPolling(intervalMs = 8000): () => Promise<void> {
     let timer: number | null = null;
 
+    let generation = 0;
     async function refreshHistory() {
+        const token = ++generation;
         try {
             const h = await api.scans();
-            actions.setHistory(h);
+            if (token === generation) actions.setHistory(h);
         } catch {
-            /* swallow — UI just shows the last good list */
+            if (token === generation) actions.markHistoryStale();
         }
     }
 
@@ -21,6 +23,7 @@ export function useHistoryPolling(intervalMs = 8000): () => Promise<void> {
     });
 
     onCleanup(() => {
+        ++generation;
         if (timer !== null) window.clearInterval(timer);
     });
 

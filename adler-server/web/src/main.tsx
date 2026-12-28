@@ -16,6 +16,7 @@ render(() => <App />, root);
 // rather than a hard cut.
 const boot = document.getElementById("boot-loader");
 if (boot) {
+    boot.style.pointerEvents = "none";
     boot.style.opacity = "0";
     setTimeout(() => boot.remove(), 200);
 }

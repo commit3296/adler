@@ -4,6 +4,8 @@
 //! [`include_str!`]. Callers can override it with a file at runtime through
 //! [`Registry::load_from_path`].
 
+pub mod provenance;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 

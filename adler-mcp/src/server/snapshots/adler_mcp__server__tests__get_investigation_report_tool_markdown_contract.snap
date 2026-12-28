@@ -1,6 +1,5 @@
 ---
 source: adler-mcp/src/server/mod.rs
-assertion_line: 1346
 expression: markdown
 ---
 # Adler investigation report: alice
@@ -19,22 +18,22 @@ expression: markdown
 
 | Site | URL | Confidence | Transport | Cluster | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| GitHub | <https://github.example/alice> | verified 100% (found by signal; 2 signal evidence line(s); 2 profile metadata field(s); authenticated access; browser transport; escalated transport) | browser (+1 escalation) | identity-0001 | 2 |
-| GitLab | <https://gitlab.example/alice> | verified 100% (found by signal; 2 signal evidence line(s); 1 profile metadata field(s); authenticated access; browser transport; escalated transport) | browser (+1 escalation) | identity-0001 | 1 |
+| GitHub | <https://github.example/alice> | high 85 points (verification unknown) (found by signal; 2 signal evidence line(s); 2 profile metadata field(s); authenticated access; browser transport; escalated transport) | browser (+1 escalation) | identity-0001 | 2 |
+| GitLab | <https://gitlab.example/alice> | high 85 points (verification unknown) (found by signal; 2 signal evidence line(s); 1 profile metadata field(s); authenticated access; browser transport; escalated transport) | browser (+1 escalation) | identity-0001 | 1 |
 
 ## Found Accounts
 
 | Site | URL | Confidence | Transport | Cluster | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| GitHub | <https://github.example/alice> | verified 100% (found by signal; 2 signal evidence line(s); 2 profile metadata field(s); authenticated access; browser transport; escalated transport) | browser (+1 escalation) | identity-0001 | 2 |
-| GitLab | <https://gitlab.example/alice> | verified 100% (found by signal; 2 signal evidence line(s); 1 profile metadata field(s); authenticated access; browser transport; escalated transport) | browser (+1 escalation) | identity-0001 | 1 |
+| GitHub | <https://github.example/alice> | high 85 points (verification unknown) (found by signal; 2 signal evidence line(s); 2 profile metadata field(s); authenticated access; browser transport; escalated transport) | browser (+1 escalation) | identity-0001 | 2 |
+| GitLab | <https://gitlab.example/alice> | high 85 points (verification unknown) (found by signal; 2 signal evidence line(s); 1 profile metadata field(s); authenticated access; browser transport; escalated transport) | browser (+1 escalation) | identity-0001 | 1 |
 
 ## Identity Clusters
 
-- `identity-0001`: 90%
+- `identity-0001`: 90 points
   - Reasons: shared external link: https://alice.dev/
-  - GitHub: https://github.example/alice (verified 100% (found by signal; 2 signal evidence line(s); 2 profile metadata field(s); authenticated access; browser transport; escalated transport))
-  - GitLab: https://gitlab.example/alice (verified 100% (found by signal; 2 signal evidence line(s); 1 profile metadata field(s); authenticated access; browser transport; escalated transport))
+  - GitHub: https://github.example/alice (high 85 points (verification unknown) (found by signal; 2 signal evidence line(s); 2 profile metadata field(s); authenticated access; browser transport; escalated transport))
+  - GitLab: https://gitlab.example/alice (high 85 points (verification unknown) (found by signal; 2 signal evidence line(s); 1 profile metadata field(s); authenticated access; browser transport; escalated transport))
 
 ## Uncertain Accounts
 

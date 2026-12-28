@@ -86,3 +86,31 @@ impl IntoResponse for ApiError {
         (status, Json(self)).into_response()
     }
 }
+
+impl From<crate::commit::EditError> for ApiError {
+    fn from(error: crate::commit::EditError) -> Self {
+        use crate::commit::EditError;
+        match error {
+            EditError::Conflict => Self {
+                status: StatusCode::CONFLICT,
+                ..Self::bad_request(
+                    "revision_conflict",
+                    "the scan changed, reload before retrying",
+                )
+            },
+            EditError::Missing => Self::not_found("scan_not_found", "no scan with that ID"),
+            EditError::InvalidRow => Self::bad_request(
+                "invalid_retry_row",
+                "retry requires one matching row in a dated scan",
+            ),
+            EditError::Read(err) => Self::history(&err),
+            EditError::Write(err) => {
+                tracing::warn!(error = %err, "cannot commit retry");
+                Self {
+                    status: StatusCode::INTERNAL_SERVER_ERROR,
+                    ..Self::bad_request("history_write_failed", "could not save the changed result")
+                }
+            }
+        }
+    }
+}

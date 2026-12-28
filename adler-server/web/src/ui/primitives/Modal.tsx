@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { Show, createUniqueId, onCleanup, onMount, type Component, type JSX } from "solid-js";
 import { Icon } from "./Icon";
 
@@ -65,8 +66,8 @@ export const Modal: Component<ModalProps> = (p) => {
                         </h2>
                         <button
                             class="ui-modal__close"
-                            title={p.closeLabel ?? "Close (Esc)"}
-                            aria-label={p.closeLabel ?? "Close"}
+                            title={p.closeLabel ?? `${t("close")} (Esc)`}
+                            aria-label={p.closeLabel ?? t("close")}
                             onClick={() => p.onClose()}
                         >
                             <Icon
