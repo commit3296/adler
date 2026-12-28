@@ -175,6 +175,11 @@ jobs:
           python3 bench/registry-quality/lab06.py > "$RUNNER_TEMP/stage06.json"
           cmp docs/evidence/v0.21.0/stage06.json "$RUNNER_TEMP/stage06.json"
 
+      - name: Reproduce aggregate quality preview
+        run: |
+          python3 bench/registry-quality/quality09.py --check --invariants "$RUNNER_TEMP/invariants.json"
+          PYTHONHASHSEED=123 python3 bench/registry-quality/quality09.py --check
+
       - name: MCP stdio and HTTP probes
         env:
           ADLER_BIN: target/debug/adler
