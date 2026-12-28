@@ -1,5 +1,6 @@
 """Offline comparisons use synthetic outcomes and local source fingerprints."""
 
+import copy
 import hashlib
 import json
 from pathlib import Path
@@ -11,25 +12,23 @@ import unittest
 from unittest.mock import patch
 
 from compare import ROOT, compare, load, validate_provenance
-from metadata import FIELDS, FILES
+from metadata import FILES, audit
 
 
 VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
 INPUTS = {name: hashlib.sha256((ROOT / "adler-core/data" / name).read_bytes()).hexdigest()
           for name in FILES}
+METADATA = audit()
 
 
 def report(**counts):
-    row = dict.fromkeys(FIELDS, 0)
-    row.update(entries=1, source_tag_missing=1, freshness_unknown=1, known_present_missing=1)
     return {
         "version": f"v{VERSION} (working tree)",
         "release_commit": None,
         "input_sha256": INPUTS.copy(),
         "suite_sha256": "a" * 64,
         "metadata_script_sha256": "c" * 64,
-        "metadata": {"schema_version": 1, "files": {f: row.copy() for f in FILES},
-                     "totals": {key: value * len(FILES) for key, value in row.items()}},
+        "metadata": copy.deepcopy(METADATA),
         "synthetic": dict({"tp": 3, "tn": 3, "fp": 1, "fn": 1,
                            "uncertain_positive": 2, "uncertain_negative": 2}, **counts),
         "cases": [
@@ -118,7 +117,7 @@ class ComparisonTests(unittest.TestCase):
                    partial, inconsistent, dict(report(), metadata={}),
                    dict(report(), metadata_script_sha256=None),
                    dict(report(), suite_sha256="g" * 64), dict(report(), metadata=[]),
-                   dict(report(), synthetic=None), report(fp=-1), report(fn=True),
+                   dict(report(), synthetic=None), report(fp=-1), report(fn=True), report(accuracy=100),
                    report(tp=1.0), report(uncertain_negative=None),
                    report(fn=0, tp=0, uncertain_positive=0)]
         with tempfile.TemporaryDirectory() as directory:
@@ -161,7 +160,8 @@ class ComparisonTests(unittest.TestCase):
                 load(path)
             for key in ("source_other", "disabled_other", "known_present_other", "source_extra"):
                 bad = report()
-                bad["metadata"]["files"][FILES[0]][key] = 1
+                counts = bad["metadata"]["files"][FILES[0]]
+                counts[key] = counts.get(key, 0) + 1
                 bad["metadata"]["totals"][key] = 1
                 with self.subTest(key=key), self.assertRaisesRegex(ValueError, "categories"):
                     path.write_text(json.dumps(bad))
@@ -171,7 +171,8 @@ class ComparisonTests(unittest.TestCase):
         history = Path(__file__).with_name("history")
         before, after = (load(history / f"v{tag}.json") for tag in ("0.16.0", "0.17.0"))
         delta = compare(before, after)
-        self.assertEqual(delta["status"], "ok")
+        self.assertEqual(delta["status"], "review_required")
+        self.assertEqual(compare(before, after, after["input_sha256"])["status"], "ok")
         self.assertEqual(set(delta["changed_inputs"]), set(FILES))
         self.assertEqual(compare(after, report())["status"], "incomparable")
         with tempfile.TemporaryDirectory() as directory:
@@ -185,6 +186,24 @@ class ComparisonTests(unittest.TestCase):
                         for name in FILES]:
                 with self.subTest(version=bad["version"]), self.assertRaises(ValueError):
                     path.write_text(json.dumps(bad))
+                    load(path)
+
+    def test_changed_inputs_need_review_even_when_counts_match(self):
+        old, new = report(), report()
+        old["input_sha256"][FILES[0]] = "1" * 64
+        self.assertEqual(compare(old, new)["status"], "review_required")
+        self.assertEqual(compare(old, new, INPUTS)["status"], "ok")
+        with self.assertRaisesRegex(ValueError, "reviewed input"):
+            compare(old, new, old["input_sha256"])
+
+    def test_paired_counter_edits_fail_for_tagged_and_local_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.json"
+            for obj in [report(), load(Path(__file__).with_name("history") / "v0.19.0.json")]:
+                obj["metadata"]["files"][FILES[0]]["freshness_unknown"] -= 1
+                obj["metadata"]["totals"]["freshness_unknown"] -= 1
+                path.write_text(json.dumps(obj))
+                with self.assertRaisesRegex(ValueError, "metadata disagrees"):
                     load(path)
 
     def test_cli_exit_codes_and_json(self):

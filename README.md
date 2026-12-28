@@ -52,6 +52,12 @@ names or external links, confidence scores with machine-readable
 reasons, and deterministic identity-cluster candidates when multiple
 found profiles share strong structured evidence.
 
+In the [v0.20 development build](docs/v0.20.0-alpha.md), scores are
+heuristic points for a site verdict. Verification remains unknown even
+at the highest score. Reused results, repeated observations and transport
+changes grant no additional points. A finished scan can be unsaved.
+Check the [storage status](docs/v0.20.0-storage.md) before closing the server.
+
 `adler --avatar-hash` is an opt-in enrichment step for cases where
 external avatar fetching is appropriate. It hashes extracted avatar
 images with bounded size/type/timeout checks and stores only the

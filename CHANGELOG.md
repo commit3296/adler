@@ -9,6 +9,24 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+### Changed
+- Saved CLI, Web and MCP reports share a source revision and one interpretation
+  of totals and timestamps. Unknown dates are excluded from timelines.
+- Verdict scores use points. Verification stays unknown. Access mode and
+  prior observations no longer increase scores. See the
+  [upgrade notes](docs/v0.20.0-alpha.md) for JSON and Rust API changes.
+
+### Fixed
+- Concurrent edits detect stale revisions. Web shows failed writes and
+  preserves a result for export. Watch reports damaged baselines and
+  publishes replacements atomically.
+- Web drops stale callbacks after navigation and settles resumed queues
+  and cancelled subscriptions.
+
+### Added
+- Pin v0.19.0 quality artifacts, verify metadata against source files
+  and check offline invariants independently of synthetic vote labels.
+
 ## [0.19.0](https://github.com/commit3296/adler/compare/v0.18.0...v0.19.0) - 2026-12-28
 
 ### Breaking changes and upgrade notes

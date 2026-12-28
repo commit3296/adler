@@ -1,0 +1,23 @@
+{
+  "suite": "invariants-v1",
+  "cases": [
+    {"id": "presentation-original", "checks": ["old_report"], "consumers": ["cli", "web", "mcp"]},
+    {"id": "presentation-latest", "checks": ["latest_report"], "consumers": ["cli", "web", "mcp"]},
+    {"id": "filtered-scope", "checks": ["scope"], "consumers": ["cli"]},
+    {"id": "partial-deadline", "checks": ["deadline", "diff", "resumed"], "consumers": ["cli", "web", "mcp"]},
+    {"id": "explicit-negative", "checks": ["negative"], "consumers": ["cli"]},
+    {"id": "order-by-time", "checks": ["order", "web_history"], "consumers": ["web", "mcp"]},
+    {"id": "copied-history", "checks": ["copy"], "consumers": ["cli"]},
+    {"id": "unknown-schema", "checks": ["reject"], "consumers": ["cli"]},
+    {"id": "partial-decode", "checks": ["neighbors"], "consumers": ["cli", "mcp"]},
+    {"id": "preserve-source", "checks": ["read_only"], "consumers": ["cli", "web", "mcp"]},
+    {"id": "repeated-origin", "rust": "history::tests::repeated_ids_are_not_independent_observations", "consumers": ["adler-core"]},
+    {"id": "cancel-before-commit", "rust": "scan::tests::cancellation_and_commit_are_mutually_exclusive_before_disk_io", "consumers": ["adler-server"]},
+    {"id": "unknown-freshness", "sites": [{"known_present": "fixture"}, {"tags": ["source:wmn"]}], "expected": {"freshness_unknown": 2, "source_wmn": 1}, "consumers": ["metadata"]},
+    {"id": "mirror-without-source", "sites": [{"source": "example", "tags": ["source:"]}], "expected": {"source_tag_missing": 1}, "consumers": ["metadata"]},
+    {"id": "repeated-source", "sites": [{"tags": ["source:wmn", "source:wmn"]}], "expected": {"source_wmn": 1, "source_tag_multiple": 0}, "consumers": ["metadata"]},
+    {"id": "conflicting-source", "sites": [{"tags": ["source:wmn", "source:maigret"]}], "expected": {"source_tag_multiple": 1}, "consumers": ["metadata"]},
+    {"id": "invalid-disabled", "sites": [{"disabled": "false"}], "expected": "reject", "consumers": ["metadata"]},
+    {"id": "invalid-label", "sites": [{"tags": ["source:wmn", null]}], "expected": "reject", "consumers": ["metadata"]}
+  ]
+}

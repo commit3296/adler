@@ -124,6 +124,7 @@ jobs:
 
       - name: Check registry restrictions and reviewed membership
         run: |
+          cargo build --locked --offline -p adler-cli
           target/debug/adler --list-sites > "$RUNNER_TEMP/default.txt"
           target/debug/adler --list-sites --nsfw > "$RUNNER_TEMP/enabled.txt"
           target/debug/adler --list-sites --no-wmn > "$RUNNER_TEMP/base.txt"
@@ -131,22 +132,30 @@ jobs:
             --listing "$RUNNER_TEMP/default.txt" --enabled-listing "$RUNNER_TEMP/enabled.txt" \
             --base-listing "$RUNNER_TEMP/base.txt"
 
-      - name: Compare offline results with reviewed v0.18.0 cases
+      - name: Verify reviewed v0.18.0 and v0.19.0 baselines and compare offline results
         run: |
           echo '6ab7e61c4183fb71cac0821b36a4d1859866947e8caa77d2f213d6fc3ec77404  bench/registry-quality/history/v0.18.0.json' | sha256sum --check -
+          echo '3739aaaa71b36630e31eb58a0dfa34b1b3270550f6a82278b09b1e82c692fd1a  bench/registry-quality/history/v0.19.0.json' | sha256sum --check -
+          echo 'f31859e6806c53211a0968d6acaa438f4a9ff54945d5d5946e464f54b40fd572  bench/registry-quality/invariants-v1.json' | sha256sum --check -
           python3 -m unittest discover -s bench -p 'test_analyze.py'
           python3 -m unittest discover -s bench/registry-quality
-          python3 bench/registry-quality/snapshot.py > "$RUNNER_TEMP/registry-current.json"
-          python3 bench/registry-quality/compare.py \
-            bench/registry-quality/history/v0.18.0.json "$RUNNER_TEMP/registry-current.json"
+          q=bench/registry-quality
+          python3 "$q/snapshot.py" --receipt "$RUNNER_TEMP/registry-receipt.json" > "$RUNNER_TEMP/registry-current.json"
+          python3 "$q/snapshot.py" > "$RUNNER_TEMP/registry-repeat.json"
+          cmp "$RUNNER_TEMP/registry-current.json" "$RUNNER_TEMP/registry-repeat.json"
+          cat "$RUNNER_TEMP/registry-receipt.json"
+          python3 "$q/compare.py" "$q/history/v0.19.0.json" "$RUNNER_TEMP/registry-current.json" \
+            --reviewed-inputs "$q/input_review.json"
 
       # `--all-targets` skips doctests, so run them explicitly — otherwise a
       # broken `///` example slips through CI.
       - name: cargo test --doc
         run: cargo test --locked --workspace --doc
 
-      - name: Compare saved reports across CLI, Web and MCP
-        run: python3 scripts/audit_saved_reports.py target/debug/adler --check
+      - name: Verify offline invariants and compare saved reports across CLI, Web and MCP
+        run: |
+          python3 bench/registry-quality/invariants.py target/debug/adler
+          python3 scripts/audit_history_compat.py target/debug/adler --check
 
       - name: MCP stdio and HTTP probes
         env:
