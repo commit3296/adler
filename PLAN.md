@@ -53,11 +53,15 @@ in the [changelog](CHANGELOG.md) before publishing.
 
 ## Next
 
-1. Investigate the slowest history reads and startup outliers in the
-   [runtime measurements](docs/v0.19.0-dependencies.md#runtime-comparison).
-2. Review missing registry attribution and freshness data before
-   expanding the catalog. Keep synthetic verdicts separate from estimates
-   of live accuracy.
+The [v0.20.0 roadmap](docs/v0.20.0-roadmap.md) starts with reproducible
+failures, consistent saved revisions, explicit save status, Web session
+isolation and clear evidence labels. It includes release gates for the
+quality harness and a measured decision on optional history indexing.
+
+See the [runtime](docs/v0.20.0-runtime.md),
+[compatibility and privacy](docs/v0.20.0-compatibility.md),
+[quality](docs/v0.20.0-quality.md) and [Web UX](docs/v0.20.0-ux.md)
+audits for the v0.19.0 baseline and acceptance tests.
 
 Keep the [registry reliability](docs/registry-reliability-roadmap.md)
 and [identity graph](docs/identity-graph-roadmap.md) plans for follow-up.
