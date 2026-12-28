@@ -8,6 +8,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: "Full reviewed commit SHA. Reject a branch that moved before dispatch."
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -48,6 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Install Rust toolchain
@@ -59,7 +65,23 @@ jobs:
         shell: bash
         env:
           TAG: ${{ github.event.release.tag_name }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          TARGET: ${{ matrix.target }}
         run: |
+          checkout=$(git rev-parse HEAD)
+          if [[ "$checkout" != "$GITHUB_SHA" ]]; then
+            echo "::error::The checkout must match the trigger commit."
+            exit 1
+          fi
+          if [[ -n "$EXPECTED_SHA" && "$checkout" != "$EXPECTED_SHA" ]]; then
+            echo "::error::The dispatched ref has moved since review."
+            exit 1
+          fi
+          host=$(rustc -vV | tr -d '\r' | sed -n 's/^host: //p')
+          if [[ "$host" != "$TARGET" ]]; then
+            echo "::error::Expected native $TARGET, got $host."
+            exit 1
+          fi
           version=$(cargo metadata --format-version 1 --locked --no-deps |
             "$PYTHON" -c 'import json,sys; sys.stdout.write(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]=="adler-cli"))')
           if [[ "$GITHUB_EVENT_NAME" == release ]] &&
@@ -125,25 +147,20 @@ jobs:
           binary="target/$TARGET/release/adler"
           if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi
 
-          # Each runner is native to its target. Catch missing runtime libraries
-          # and mismatched binaries before the archive can be uploaded.
-          revision=$(git rev-parse --short=12 HEAD)
-          expected=$(printf 'adler %s\ncommit:   %s\ntarget:   %s\nfeatures: %s' \
-            "$CLI_VERSION" "$revision" "$TARGET" "${FEATURES:-<default>}")
-          actual=$("$binary" --version | tr -d '\r')
-          printf '%s\n' "$actual"
-          if [[ "$actual" != "$expected" ]]; then
-            echo "::error::Unexpected CLI build metadata. Expected:"
-            printf '%s\n' "$expected"
-            exit 1
-          fi
-          "$PYTHON" scripts/release_archive.py "$TARGET" "$binary" --smoke
+          # Run metadata and report checks on the unpacked bytes.
+          receipt="release-dist/check-$TARGET.json"
+          "$PYTHON" scripts/release_archive.py "$TARGET" "$binary" --smoke \
+            --expect-version "$CLI_VERSION" --expect-commit "$GITHUB_SHA" \
+            --features "$FEATURES" --receipt "$receipt"
+          cat "$receipt"
 
       - name: Save verified archive for this run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ matrix.target }}
-          path: release-dist/adler-*
+          path: |
+            release-dist/adler-*
+            release-dist/check-${{ matrix.target }}.json
           if-no-files-found: error
           compression-level: 0
           overwrite: true

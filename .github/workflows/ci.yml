@@ -80,6 +80,7 @@ jobs:
       - name: Check release packages
         run: |
           python3 -m unittest discover -s scripts -p 'test_release*.py'
+          python3 -m unittest discover -s scripts -p 'test_audit_rollback.py'
           cargo package --workspace --locked --allow-dirty --no-verify
           python3 scripts/verify_crate_archives.py target/package
 

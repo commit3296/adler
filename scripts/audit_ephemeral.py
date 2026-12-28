@@ -1,4 +1,4 @@
-"""Exercise Web ephemeral storage on isolated loopback with one artificial site."""
+"""Exercise CLI and Web ephemeral storage in one isolated home with a synthetic site."""
 import argparse
 import json
 import os
@@ -8,6 +8,31 @@ import subprocess
 import tempfile
 import time
 import urllib.request
+
+
+def isolated_env(root):
+    locations = ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CACHE_HOME",
+                 "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "TMP", "TEMP", "TMPDIR")
+    env = dict.fromkeys(locations, str(root))
+    env.update(PATH=os.defpath, NO_PROXY="127.0.0.1")
+    if "SystemRoot" in os.environ:
+        env["SystemRoot"] = os.environ["SystemRoot"]
+    return env
+
+
+def check_cli(binary, root, sites, history, env):
+    # No profile request can pass this input constraint. An explicit cache
+    # location tests that ephemeral mode still disables persistence.
+    result = subprocess.run(
+        [binary, "fixture", "--ephemeral", "--format", "json", "--sites", sites,
+         "--cache-path", root / "cache.json", "--scans-dir", history],
+        cwd=root, env=env, capture_output=True, text=True, timeout=20,
+    )
+    if result.returncode != 1:
+        raise RuntimeError("expected an inconclusive CLI scan")
+    row, = json.loads(result.stdout)
+    if row["kind"] != "uncertain" or row["reason"] != "username_not_allowed":
+        raise RuntimeError("CLI fixture returned unexpected evidence")
 
 
 def run_fixture(binary, root, *, ephemeral, constraint="^nevermatches$"):
@@ -44,10 +69,11 @@ def run_fixture(binary, root, *, ephemeral, constraint="^nevermatches$"):
                 raise RuntimeError("case response may be cached")
             return json.load(response)
 
-    env = dict(HOME=str(root), XDG_CACHE_HOME=str(root), XDG_CONFIG_HOME=str(root),
-               PATH=os.defpath, NO_PROXY="127.0.0.1")
-    if "SystemRoot" in os.environ:
-        env["SystemRoot"] = os.environ["SystemRoot"]
+    env = isolated_env(root)
+    if ephemeral:
+        check_cli(binary, root, sites, history, env)
+        if before != snapshot():
+            raise RuntimeError("ephemeral CLI changed the temporary home")
     with subprocess.Popen(
         [binary, "--web", "--web-bind", address, *(["--ephemeral"] if ephemeral else []), "--scans-dir", history,
          "--sites", sites], env=env, cwd=root, stdout=subprocess.DEVNULL,
@@ -79,12 +105,19 @@ def run_fixture(binary, root, *, ephemeral, constraint="^nevermatches$"):
             if summary != dict(total=1, found=0, not_found=0, uncertain=1,
                                redacted=True, replayable=False):
                 raise RuntimeError("redacted response disagrees with fixture")
+            if ephemeral:
+                rows = request("scans")
+                if [row["scan_id"] for row in rows] != [scan["scan_id"]]:
+                    raise RuntimeError("expected only the in-memory result")
+                if before != snapshot():
+                    raise RuntimeError("ephemeral Web session changed files before shutdown")
         finally:
             server.terminate()
             try:
                 server.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 server.kill()
+                server.wait(timeout=5)
     if ephemeral and before != snapshot():
         raise RuntimeError("ephemeral session changed the temporary home")
     return scan["scan_id"]
@@ -92,7 +125,8 @@ def run_fixture(binary, root, *, ephemeral, constraint="^nevermatches$"):
 
 def audit(binary, root):
     run_fixture(binary, root, ephemeral=True)
-    print("Web ephemeral session preserved existing history and wrote no files")
+    return dict(cli_unchanged=True, web_unchanged=True, prior_history_hidden=True,
+                prior_history_preserved=True, redacted_counts_verified=True)
 
 
 if __name__ == "__main__":
@@ -100,4 +134,4 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
-        audit(args.binary.resolve(), Path(directory))
+        print(json.dumps(audit(args.binary.resolve(), Path(directory)), indent=2))

@@ -2,12 +2,11 @@
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import subprocess
 import tempfile
 
-from audit_ephemeral import run_fixture
+from audit_ephemeral import isolated_env, run_fixture
 from audit_saved_reports import record, write
 
 
@@ -16,25 +15,100 @@ def inventory(directory):
             for p in sorted(directory.iterdir())}
 
 
+def check_pair(versions):
+    supported = {
+        "adler 0.19.0": {"adler 0.20.0-rc.1", "adler 0.20.0"},
+        "adler 0.20.0": {"adler 0.21.0-rc.1", "adler 0.21.0"},
+    }
+    previous, candidate = versions
+    if candidate not in supported.get(previous, set()):
+        raise ValueError(f"unsupported rollback pair: {versions}")
+    return previous == "adler 0.20.0"
+
+
+def check_rejection(proc, reason):
+    if proc.returncode <= 0 or proc.stdout or f"incomplete replay: {reason}" not in proc.stderr:
+        raise RuntimeError(f"expected explicit replay rejection: {reason}")
+
+
+def manifests(previous, candidate, history, root, execute):
+    """Pin all eligible inputs. Only each originating reader may replay its manifest."""
+    folder = root / "manifests"
+    folder.mkdir()
+    paths = [folder / f"model{m}.json" for m in (2, 3)]
+    args = ("--scans-dir", history, "--report-format", "json")
+    target = "example5"
+    expected = inventory(history)
+    pinned = {}
+    reports = []
+    for binary, model, path in zip((previous, candidate), (2, 3), paths, strict=True):
+        report = execute(binary, *args, "--report-scan", target, "--report-manifest", path).stdout
+        manifest = json.loads(path.read_bytes())
+        if (manifest["version"] != 1
+                or manifest["interpretation"] != f"saved_report_v5_points_v{model}_timeline_v{model-1}"
+                or manifest["target"]["id"] != target
+                or manifest["target"]["revision"] != json.loads(report)["revision"]
+                or manifest["excluded"]["undated"] != 1
+                or [v["id"] for v in manifest["prior"]] != [f"example{i}" for i in range(1, 5)]):
+            raise RuntimeError("unexpected manifest policy or source selection")
+        for item in [manifest["target"], *manifest["prior"]]:
+            if item["sha256"] != expected[item["id"] + ".json"]:
+                raise RuntimeError("manifest input digest differs")
+        normalized = json.dumps(json.loads(report), ensure_ascii=False, separators=(",", ":")).encode()
+        if hashlib.sha256(normalized).hexdigest() != manifest["report_sha256"]:
+            raise RuntimeError("manifest did not bind the emitted report")
+        reports.append(report)
+        pinned[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    if reports[0] == reports[1]:
+        raise RuntimeError("two interpretation models unexpectedly produced identical reports")
+
+    def replay(binary, index, reason=None, directory=history):
+        result = execute(binary, "--scans-dir", directory, "--report-format", "json",
+                         "--replay-manifest", paths[index], check=reason is None)
+        if reason:
+            check_rejection(result, reason)
+        elif result.stdout != reports[index]:
+            raise RuntimeError("exact replay disagrees with original report")
+
+    incompatible = "unsupported manifest or interpretation"
+    replay(candidate, 0, incompatible)
+    replay(candidate, 1)
+    replay(previous, 1, incompatible)
+    replay(previous, 0)
+    # Alter a disposable copy, leaving all originals untouched even on failure.
+    changed = root / "changed"
+    changed.mkdir()
+    for p in history.iterdir():
+        (changed / p.name).write_bytes(p.read_bytes())
+    prior = changed / "example1.json"
+    prior.write_bytes(prior.read_bytes() + b" ")
+    for index, binary in enumerate((previous, candidate)):
+        replay(binary, index, "changed input", changed)
+    prior.unlink()
+    for index, binary in enumerate((previous, candidate)):
+        replay(binary, index, "missing or unreadable input", changed)
+    if expected != inventory(history) or pinned != inventory(folder):
+        raise RuntimeError("replay modified originals or private manifests")
+    return dict(manifest_sha256=pinned, eligible_inputs=5, undated_excluded=1,
+                exact_replays=2, incompatible_rejected=2, changed_rejected=2, missing_rejected=2)
+
+
 def audit(previous, candidate, root):
-    env = dict(HOME=str(root), XDG_CACHE_HOME=str(root), XDG_CONFIG_HOME=str(root),
-               PATH=os.defpath)
-    if "SystemRoot" in os.environ:
-        env["SystemRoot"] = os.environ["SystemRoot"]
+    env = isolated_env(root)
+
+    def execute(binary, *args, check=True):
+        return subprocess.run([binary, *args], cwd=root, env=env, check=check,
+                              text=True, capture_output=True, timeout=30)
 
     def run(binary, *args):
-        return subprocess.run([binary, *args], cwd=root, env=env, check=True,
-                              text=True, capture_output=True, timeout=30).stdout
+        return execute(binary, *args).stdout
 
     def report(binary, directory, key):
         return json.loads(run(binary, "--scans-dir", directory, "--report-scan", key,
                               "--report-format", "json"))
 
     versions = [run(b, "--version").splitlines()[0] for b in (previous, candidate)]
-    modern = versions[0] == "adler 0.20.0"
-    if not ((modern and versions[1].startswith(("adler 0.20.0", "adler 0.21.0")))
-            or (versions[0] == "adler 0.19.0" and versions[1].startswith("adler 0.20.0"))):
-        raise ValueError(versions)
+    modern = check_pair(versions)
     history = root / "originals"
     history.mkdir()
     for version in range(6):
@@ -74,6 +148,22 @@ def audit(previous, candidate, root):
     result = dict(versions=versions, original_sha256=before, unchanged=True,
                   new_schema=5, new_record_reopened=True)
     if modern:
+        result["replay"] = manifests(previous, candidate, history, root, execute)
+        # Also test a native record written by the previous reader, rather
+        # than relying solely on modeled schema versions.
+        prior = root / "previous"
+        prior.mkdir()
+        prior_id = run_fixture(previous, prior, ephemeral=False)
+        for directory, saved_id in [(prior / "history", prior_id), (saved, key)]:
+            digests = inventory(directory)
+            views = [report(binary, directory, saved_id) for binary in
+                     (previous, candidate, previous)]
+            if (views[0] != views[2] or inventory(directory) != digests
+                    or any(v["summary"]["uncertain"] != 1 or v["summary"]["total"] != 1
+                           or v["uncertain_accounts"][0]["reason"] != "username_not_allowed"
+                           for v in views)):
+                raise RuntimeError("fresh native write changed on upgrade or rollback")
+        result["native_writes_preserved"] = 2
         isolated = root / "unsupported"
         isolated.mkdir()
         test_id = run_fixture(candidate, isolated, ephemeral=False, constraint="[")
