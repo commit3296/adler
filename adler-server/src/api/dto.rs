@@ -89,7 +89,7 @@ pub(super) struct ScanListEntry {
     /// Unix epoch milliseconds when the scan was started.
     pub(super) started_at_ms: u64,
     pub(super) elapsed_ms: u64,
-    /// `"running"` or `"finished"`.
+    /// `"running"`, `"cancelled"` or `"finished"`.
     pub(super) status: &'static str,
     /// Counts present only when `status == "finished"`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -206,6 +206,13 @@ pub(super) struct RefilterResponse {
 pub(super) enum ScanSnapshot {
     /// Scan is still running.
     Running {
+        username: String,
+        site_count: usize,
+        elapsed_ms: u64,
+        partial: Vec<adler_core::CheckOutcome>,
+    },
+    /// Terminal partial snapshot, never a completed report.
+    Cancelled {
         username: String,
         site_count: usize,
         elapsed_ms: u64,

@@ -1,11 +1,11 @@
 //! Per-scan state: the live broadcast channel + the final aggregate.
 //!
-//! A scan is started in the background via [`spawn`]. Outcomes flow
-//! into [`ScanHandle::outcomes`] in append-only order; each push fans
-//! out an index notification on [`ScanHandle::tx`] so SSE subscribers
+//! A scan is started in the background via [`worker`]. Outcomes flow
+//! into [`ScanHandle::outcomes_snapshot`] in append-only order; each push fans
+//! out an index notification on [`ScanHandle::subscribe`] so SSE subscribers
 //! can stream them as they arrive. When the executor finishes, the
 //! aggregate is published in [`ScanHandle::finished`] and waiters
-//! parked on [`ScanHandle::done`] are released.
+//! parked on [`ScanHandle::wait_done`] are released.
 
 use std::fmt;
 use std::path::PathBuf;
@@ -17,7 +17,7 @@ use adler_core::{
     build_identity_clusters, executor,
 };
 use serde::{Deserialize, Serialize};
-use tokio::sync::{Notify, RwLock, broadcast, mpsc};
+use tokio::sync::{RwLock, broadcast, mpsc, watch};
 
 use crate::persist::{self, PersistedScan, ScanRequestContext};
 
@@ -149,6 +149,21 @@ pub struct ScanHandle {
     inner: Arc<Inner>,
 }
 
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+enum Phase {
+    Running,
+    // Completion owns the result from here, including any disk write.
+    Committing,
+    Finished,
+    Cancelled(Duration),
+}
+
+impl Phase {
+    const fn terminal(self) -> bool {
+        matches!(self, Self::Finished | Self::Cancelled(_))
+    }
+}
+
 #[derive(Debug)]
 struct Inner {
     username: String,
@@ -163,7 +178,7 @@ struct Inner {
     // a slow subscriber that misses a notification can still resync by
     // re-snapshotting on the next event.
     tx: broadcast::Sender<usize>,
-    done: Notify,
+    phase: watch::Sender<Phase>,
 }
 
 impl ScanHandle {
@@ -200,7 +215,7 @@ impl ScanHandle {
                 outcomes: RwLock::new(Vec::new()),
                 finished: RwLock::new(None),
                 tx,
-                done: Notify::new(),
+                phase: watch::channel(Phase::Running).0,
             }),
         }
     }
@@ -239,7 +254,11 @@ impl ScanHandle {
     /// Wall-clock time since the handle was created.
     #[must_use]
     pub fn elapsed(&self) -> Duration {
-        self.inner.started_at.elapsed()
+        let phase = *self.inner.phase.borrow();
+        match phase {
+            Phase::Cancelled(elapsed) => elapsed,
+            _ => self.inner.started_at.elapsed(),
+        }
     }
 
     /// Unix epoch milliseconds when this handle was constructed. Used
@@ -260,12 +279,46 @@ impl ScanHandle {
         self.inner.finished.read().await.clone()
     }
 
-    /// Best-effort sync peek used by the eviction policy. Returns
-    /// `false` if the lock is currently held — a momentarily-locked
-    /// `finished` slot is, by construction, still being mutated.
+    /// Whether a complete aggregate is available.
     #[must_use]
     pub fn is_finished_now(&self) -> bool {
-        self.inner.finished.try_read().is_ok_and(|g| g.is_some())
+        *self.inner.phase.borrow() == Phase::Finished
+    }
+
+    /// Cancelled scans have no final aggregate.
+    #[must_use]
+    pub fn is_cancelled(&self) -> bool {
+        matches!(*self.inner.phase.borrow(), Phase::Cancelled(_))
+    }
+
+    pub(crate) fn is_terminal(&self) -> bool {
+        self.inner.phase.borrow().terminal()
+    }
+
+    fn claim(&self, next: Phase) -> bool {
+        self.inner.phase.send_if_modified(|phase| {
+            if *phase != Phase::Running {
+                return false;
+            }
+            *phase = next;
+            true
+        })
+    }
+
+    pub(crate) fn cancel(&self) -> bool {
+        self.claim(Phase::Cancelled(self.inner.started_at.elapsed()))
+    }
+
+    /// The worker has exited. A panic or an early return must not
+    /// strand waiters, even if it happened during finalization.
+    pub(crate) fn retire(&self) {
+        self.inner.phase.send_if_modified(|phase| {
+            if phase.terminal() {
+                return false;
+            }
+            *phase = Phase::Cancelled(self.inner.started_at.elapsed());
+            true
+        });
     }
 
     /// Subscribe to "new outcome appended at index N" notifications.
@@ -275,24 +328,22 @@ impl ScanHandle {
         self.inner.tx.subscribe()
     }
 
-    /// Wait until the scan finishes. Idempotent — fires for every
-    /// caller registered before *or* after the scan completes (the
-    /// `finished` field is the source of truth; this is just a wake-up).
+    /// Wait for success or cancellation. A watch subscription observes
+    /// terminal states even if the transition preceded the first poll.
     pub async fn wait_done(&self) {
-        if self.inner.finished.read().await.is_some() {
-            return;
-        }
-        self.inner.done.notified().await;
-    }
-
-    fn tx(&self) -> broadcast::Sender<usize> {
-        self.inner.tx.clone()
+        let mut phases = self.inner.phase.subscribe();
+        let _ = phases.wait_for(|phase| phase.terminal()).await;
     }
 
     async fn append(&self, outcome: CheckOutcome) {
         let mut buf = self.inner.outcomes.write().await;
+        let phase = self.inner.phase.borrow();
+        if *phase != Phase::Running {
+            return;
+        }
         let idx = buf.len();
         buf.push(outcome);
+        drop(phase);
         drop(buf);
         // Broadcast send is non-blocking; an `Err` means no live
         // subscribers, which is fine — `outcomes_snapshot` still works.
@@ -301,7 +352,7 @@ impl ScanHandle {
 
     /// Bulk-append outcomes carried over from a previous scan run
     /// (the overlap subset on a refilter). Used to pre-populate a
-    /// handle before [`spawn`] starts probing the rest, so the SSE
+    /// handle before [`worker`] starts probing the rest, so the SSE
     /// stream a subscriber attaches to surfaces the carried-over
     /// outcomes immediately. Acquires one write-lock and emits one
     /// broadcast per outcome so subscribers see them as ordinary
@@ -322,9 +373,18 @@ impl ScanHandle {
         }
     }
 
+    #[cfg(test)]
     pub(crate) async fn publish(&self, finished: FinishedScan) {
-        *self.inner.finished.write().await = Some(finished);
-        self.inner.done.notify_waiters();
+        if self.claim(Phase::Committing) {
+            self.complete(finished).await;
+        }
+    }
+
+    async fn complete(&self, finished: FinishedScan) {
+        let mut aggregate = self.inner.finished.write().await;
+        *aggregate = Some(finished);
+        self.inner.phase.send_replace(Phase::Finished);
+        drop(aggregate);
     }
 
     /// Replace the outcome for `new.site` in the (finished) scan,
@@ -351,7 +411,7 @@ impl ScanHandle {
     }
 }
 
-/// Optional persistence context handed to [`spawn`]: when present, the
+/// Optional persistence context handed to [`worker`]: when present, the
 /// finished scan is written to `<dir>/<scan_id>.json` before the `done`
 /// event fires — so a UI refresh right after completion can reload the
 /// scan from disk.
@@ -361,22 +421,16 @@ pub(crate) struct PersistContext {
     pub dir: Arc<PathBuf>,
 }
 
-/// Spawn the background task that runs the scan and feeds the handle.
-///
-/// Returns immediately; the caller drives progress via SSE
-/// ([`ScanHandle::subscribe`]) or polls completion via
-/// [`ScanHandle::finished`].
-pub(crate) fn spawn(
+/// Construct the future before admission. Only `AppState` may spawn it.
+pub(crate) async fn worker(
     handle: ScanHandle,
     client: Arc<Client>,
     sites: Arc<[Site]>,
     username: Username,
     options: ExecutorOptions,
     persist_ctx: Option<PersistContext>,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        run(handle, &client, &sites, &username, options, persist_ctx).await;
-    })
+) {
+    run(handle, &client, &sites, &username, options, persist_ctx).await;
 }
 
 async fn run(
@@ -416,6 +470,11 @@ async fn run(
     let elapsed_ms = u64::try_from(handle.elapsed().as_millis()).unwrap_or(u64::MAX);
     let finished = FinishedScan::from_outcomes(username.as_str(), all_outcomes, elapsed_ms);
 
+    // A cancellation that won the race must prevent even the first write.
+    if !handle.claim(Phase::Committing) {
+        return;
+    }
+
     // Persist before publishing the `done` event so a UI that refreshes
     // immediately after seeing `done` still finds the scan on disk.
     if let Some(ctx) = &persist_ctx {
@@ -430,8 +489,7 @@ async fn run(
         }
     }
 
-    handle.publish(finished).await;
-    drop(handle.tx()); // help the broadcast channel close cleanly
+    handle.complete(finished).await;
 }
 
 #[cfg(test)]
@@ -659,5 +717,76 @@ mod tests {
         assert_eq!(finished.summary.found, 2);
         assert_eq!(finished.identity_clusters.len(), 1);
         assert_eq!(finished.identity_clusters[0].members.len(), 2);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn competing_cancel_and_completion_agree_with_waiters_and_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let client = Client::builder().build().unwrap();
+        let username = Username::new("fixture").unwrap();
+        let handle = ScanHandle::new("fixture", 0, 1);
+        let id = ScanId::new();
+        let barrier = Arc::new(tokio::sync::Barrier::new(2));
+        let other = handle.clone();
+        let ready = barrier.clone();
+        let cancel = tokio::spawn(async move {
+            ready.wait().await;
+            other.cancel()
+        });
+        let mut first = Box::pin(handle.wait_done());
+        let mut second = Box::pin(handle.wait_done());
+        assert!(futures::poll!(&mut first).is_pending());
+        assert!(futures::poll!(&mut second).is_pending());
+        barrier.wait().await;
+        run(
+            handle.clone(),
+            &client,
+            &[],
+            &username,
+            ExecutorOptions::default(),
+            Some(PersistContext {
+                scan_id: id.clone(),
+                dir: Arc::new(dir.path().to_owned()),
+            }),
+        )
+        .await;
+        let cancelled = cancel.await.unwrap();
+        assert!(futures::poll!(&mut first).is_ready());
+        assert!(futures::poll!(&mut second).is_ready());
+        assert_eq!(handle.is_cancelled(), cancelled);
+        assert_eq!(handle.finished().await.is_some(), !cancelled);
+        assert_eq!(persist::load(dir.path(), &id).await.is_some(), !cancelled);
+    }
+
+    #[tokio::test]
+    async fn cancellation_and_commit_are_mutually_exclusive_before_disk_io() {
+        let dir = tempfile::tempdir().unwrap();
+        let id = ScanId::new();
+        let handle = ScanHandle::new("fixture", 0, 1);
+        assert!(handle.cancel());
+        run(
+            handle.clone(),
+            &Client::builder().build().unwrap(),
+            &[],
+            &Username::new("fixture").unwrap(),
+            ExecutorOptions::default(),
+            Some(PersistContext {
+                scan_id: id.clone(),
+                dir: Arc::new(dir.path().to_owned()),
+            }),
+        )
+        .await;
+        assert!(handle.is_cancelled());
+        assert!(handle.finished().await.is_none());
+        assert!(!dir.path().join(format!("{id}.json")).exists());
+
+        let winner = ScanHandle::new("fixture", 0, 1);
+        assert!(winner.claim(Phase::Committing));
+        assert!(!winner.cancel());
+        winner
+            .complete(FinishedScan::from_outcomes("fixture", vec![], 0))
+            .await;
+        assert!(!winner.cancel());
+        assert!(winner.is_finished_now());
     }
 }

@@ -165,11 +165,16 @@ fn report_timeline_from_scans(
     related_scans: &[PersistedScan],
     current: &PersistedScan,
 ) -> Vec<ReportTimelineEvent> {
-    let mut scans = related_scans.to_vec();
-    if !scans.iter().any(|scan| scan.scan_id == current.scan_id) {
-        scans.push(current.clone());
-    }
-    build_scan_timeline(&scans)
+    let cutoff = timeline_key(current);
+    let scans = related_scans
+        .iter()
+        .filter(|scan| {
+            scan.username == current.username
+                && scan.scan_id != current.scan_id
+                && timeline_key(scan) < cutoff
+        })
+        .chain(std::iter::once(current));
+    timeline_from_refs(scans.collect())
         .events
         .into_iter()
         .map(report_timeline_event)
@@ -331,7 +336,7 @@ pub struct ScanDiff {
     /// Found accounts that were not Found in the previous scan.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub added_found: Vec<CheckOutcome>,
-    /// Accounts that were Found previously but are no longer Found.
+    /// Previously Found accounts explicitly reported `NotFound` in the current scan.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub removed_found: Vec<CheckOutcome>,
     /// Sites present in both scans whose verdict changed.
@@ -404,7 +409,7 @@ pub struct TimelineProfile {
     pub first_seen_ms: u64,
     /// Most recent scan timestamp where the profile was Found.
     pub last_seen_ms: u64,
-    /// Whether the profile is Found in the newest scan that mentioned it.
+    /// Whether the profile is Found in the newest scan.
     pub present_in_latest: bool,
     /// Last verdict observed for this site, if the newest scan mentioned it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -417,7 +422,7 @@ pub struct TimelineProfile {
 pub enum TimelineEventKind {
     /// Site was Found for the first time in the supplied scan sequence.
     FirstSeen,
-    /// Site was Found before, then no longer Found.
+    /// Site was `Found` before, then explicitly `NotFound`.
     Disappeared,
     /// Site was absent/not found after a previous hit, then Found again.
     Reappeared,
@@ -451,9 +456,9 @@ pub struct TimelineEvent {
 
 /// Compare two persisted scans.
 ///
-/// The diff is intentionally conservative: `added_found` and
-/// `removed_found` are based only on the `Found` verdict, while
-/// `evidence_changes` are reported only for sites that are Found in both
+/// A removal requires an explicit `Found` to `NotFound` transition.
+/// Missing and uncertain rows cannot establish a removal. Profile
+/// evidence changes are reported only for sites that are Found in both
 /// scans.
 #[must_use]
 pub fn diff_scans(previous: &PersistedScan, current: &PersistedScan) -> ScanDiff {
@@ -499,7 +504,7 @@ pub fn diff_scans(previous: &PersistedScan, current: &PersistedScan) -> ScanDiff
         if previous_outcome.kind == MatchKind::Found
             && current_by_site
                 .get(site)
-                .is_none_or(|o| o.kind != MatchKind::Found)
+                .is_some_and(|o| o.kind == MatchKind::NotFound)
         {
             removed_found.push((*previous_outcome).clone());
         }
@@ -518,16 +523,19 @@ pub fn diff_scans(previous: &PersistedScan, current: &PersistedScan) -> ScanDiff
 /// Build a chronological timeline from persisted scans.
 ///
 /// Scans may be supplied in any order; the builder sorts them oldest-first.
-/// Only `Found` outcomes create profiles. A later non-Found or missing site
-/// creates a disappearance event if the profile was previously present.
+/// Only `Found` creates a profile. Only a subsequent `NotFound`
+/// can produce a disappearance event.
 #[must_use]
 pub fn build_scan_timeline(scans: &[PersistedScan]) -> ScanTimeline {
-    let mut ordered: Vec<&PersistedScan> = scans.iter().collect();
-    ordered.sort_by(|left, right| {
-        left.created_at_ms
-            .cmp(&right.created_at_ms)
-            .then_with(|| left.scan_id.as_str().cmp(right.scan_id.as_str()))
-    });
+    timeline_from_refs(scans.iter().collect())
+}
+
+fn timeline_key(scan: &PersistedScan) -> (u64, &str) {
+    (scan.created_at_ms, scan.scan_id.as_str())
+}
+
+fn timeline_from_refs(mut ordered: Vec<&PersistedScan>) -> ScanTimeline {
+    ordered.sort_by_key(|scan| timeline_key(scan));
 
     let username = ordered
         .first()
@@ -560,7 +568,7 @@ pub fn build_scan_timeline(scans: &[PersistedScan]) -> ScanTimeline {
             url: state.url,
             first_seen_ms: state.first_seen_ms,
             last_seen_ms: state.last_seen_ms,
-            present_in_latest: state.present_in_latest,
+            present_in_latest: state.last_verdict == Some(MatchKind::Found),
             last_verdict: state.last_verdict,
         })
         .collect();
@@ -600,15 +608,18 @@ fn apply_timeline_site(
     let current_kind = current.map(|outcome| outcome.kind);
     let was_present = states
         .get(site)
-        .is_some_and(|state| state.present_in_latest);
+        .is_some_and(|state| state.last_confirmed_found);
 
     if current_kind == Some(MatchKind::Found) {
         apply_found_timeline_site(scan, site, current.expect("found outcome"), states, events);
-    } else if was_present {
+    } else if was_present && current_kind == Some(MatchKind::NotFound) {
         apply_disappeared_timeline_site(scan, site, current, current_kind, states, events);
-    } else if let (Some(state), Some(outcome)) = (states.get_mut(site), current) {
-        state.last_verdict = Some(outcome.kind);
-        state.url.clone_from(&outcome.url);
+    } else if let Some(state) = states.get_mut(site) {
+        // Gaps change the latest observation but preserve the last conclusive verdict.
+        state.last_verdict = current_kind;
+        if let Some(outcome) = current {
+            state.url.clone_from(&outcome.url);
+        }
     }
 }
 
@@ -623,7 +634,7 @@ fn apply_found_timeline_site(
     let had_state = states.contains_key(site);
     let was_present = states
         .get(site)
-        .is_some_and(|state| state.present_in_latest);
+        .is_some_and(|state| state.last_confirmed_found);
     let state = states
         .entry(site.to_owned())
         .or_insert_with(|| TimelineProfileState::new(outcome, scan.created_at_ms));
@@ -644,7 +655,7 @@ fn apply_found_timeline_site(
             site,
             &outcome.url,
             TimelineEventKind::Reappeared,
-            state.last_verdict,
+            Some(MatchKind::NotFound),
             current_kind,
             None,
         ));
@@ -689,11 +700,11 @@ fn apply_disappeared_timeline_site(
         site,
         &url,
         TimelineEventKind::Disappeared,
-        state.last_verdict,
+        Some(MatchKind::Found),
         current_kind,
         None,
     ));
-    state.present_in_latest = false;
+    state.last_confirmed_found = false;
     state.last_verdict = current_kind;
     if let Some(outcome) = current {
         state.url.clone_from(&outcome.url);
@@ -726,7 +737,7 @@ struct TimelineProfileState {
     url: String,
     first_seen_ms: u64,
     last_seen_ms: u64,
-    present_in_latest: bool,
+    last_confirmed_found: bool,
     last_verdict: Option<MatchKind>,
     last_found_enrichment: BTreeMap<String, String>,
     last_found_profile_evidence: Vec<ProfileEvidence>,
@@ -738,7 +749,7 @@ impl TimelineProfileState {
             url: outcome.url.clone(),
             first_seen_ms: at_ms,
             last_seen_ms: at_ms,
-            present_in_latest: true,
+            last_confirmed_found: true,
             last_verdict: Some(outcome.kind),
             last_found_enrichment: outcome.enrichment.clone(),
             last_found_profile_evidence: outcome.profile_evidence.clone(),
@@ -748,7 +759,7 @@ impl TimelineProfileState {
     fn update_found(&mut self, outcome: &CheckOutcome, at_ms: u64) {
         self.url.clone_from(&outcome.url);
         self.last_seen_ms = at_ms;
-        self.present_in_latest = true;
+        self.last_confirmed_found = true;
         self.last_verdict = Some(outcome.kind);
         self.last_found_enrichment = outcome.enrichment.clone();
         self.last_found_profile_evidence
@@ -805,51 +816,49 @@ pub(crate) async fn save(dir: &Path, scan: &PersistedScan) -> Result<()> {
     Ok(())
 }
 
-/// Read one scan from disk by id. Returns `None` on any I/O or parse
-/// error — callers should treat a missing scan as not-found rather
-/// than propagate the underlying cause.
-pub(crate) async fn load(dir: &Path, scan_id: &ScanId) -> Option<PersistedScan> {
-    let path = dir.join(format!("{scan_id}.json"));
-    let bytes = fs::read(&path).await.ok()?;
-    serde_json::from_slice(&bytes)
-        .ok()
-        .map(refresh_derived_fields)
-}
-
-/// Enumerate every persisted scan, newest first. Files that fail to
-/// parse are silently skipped — a corrupted file shouldn't break the
-/// whole listing.
-pub(crate) async fn load_all(dir: &Path) -> Vec<PersistedScan> {
-    let Ok(mut entries) = fs::read_dir(dir).await else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        let path = entry.path();
-        if path.extension().and_then(|s| s.to_str()) != Some("json") {
-            continue;
-        }
-        let Ok(bytes) = fs::read(&path).await else {
-            continue;
-        };
-        let Ok(scan) = serde_json::from_slice::<PersistedScan>(&bytes) else {
-            continue;
-        };
-        out.push(refresh_derived_fields(scan));
+/// Missing IDs are distinct from invalid or inaccessible saved scans.
+pub(crate) async fn try_load(
+    dir: &Path,
+    scan_id: &ScanId,
+) -> std::io::Result<Option<PersistedScan>> {
+    let dir = dir.to_owned();
+    let id = scan_id.as_str().to_owned();
+    match tokio::task::spawn_blocking(move || crate::history_store::read_scan(&dir, &id))
+        .await
+        .map_err(std::io::Error::other)?
+    {
+        Ok(scan) => Ok(Some(scan)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
     }
-    out.sort_unstable_by(|a, b| {
-        history_key(a.created_at_ms, &a.scan_id).cmp(&history_key(b.created_at_ms, &b.scan_id))
-    });
-    out
 }
 
-fn refresh_derived_fields(mut scan: PersistedScan) -> PersistedScan {
-    scan.refresh_derived_fields();
-    scan
+pub(crate) async fn try_load_all(dir: &Path) -> std::io::Result<Vec<PersistedScan>> {
+    let dir = dir.to_owned();
+    let history = tokio::task::spawn_blocking(move || crate::history_store::read_history(&dir))
+        .await
+        .map_err(std::io::Error::other)??;
+    if history.skipped > 0 {
+        tracing::warn!(
+            skipped = history.skipped,
+            "invalid or unreadable history entries"
+        );
+    }
+    Ok(history.records.into_iter().map(|r| r.scan).collect())
+}
+
+#[cfg(test)]
+pub(crate) async fn load(dir: &Path, scan_id: &ScanId) -> Option<PersistedScan> {
+    try_load(dir, scan_id).await.unwrap()
+}
+
+#[cfg(test)]
+pub(crate) async fn load_all(dir: &Path) -> Vec<PersistedScan> {
+    try_load_all(dir).await.unwrap()
 }
 
 /// Keep the same deterministic order for listings and retention, including ties.
-fn history_key(created_at_ms: u64, id: &ScanId) -> (std::cmp::Reverse<u64>, &str) {
+pub(crate) fn history_key(created_at_ms: u64, id: &ScanId) -> (std::cmp::Reverse<u64>, &str) {
     (std::cmp::Reverse(created_at_ms), id.as_str())
 }
 
@@ -872,18 +881,9 @@ fn expired_paths(dir: &Path, keep_newest: usize) -> std::io::Result<Vec<PathBuf>
 
     let mut scans = Vec::new();
     for path in paths {
-        let Ok(bytes) = std::fs::read(&path) else {
-            continue;
-        };
-        let Ok(scan) = serde_json::from_slice::<PersistedScan>(&bytes) else {
-            continue;
-        };
-        if scan.schema_version > PERSISTED_SCAN_SCHEMA_VERSION
-            || path.file_stem().and_then(|s| s.to_str()) != Some(scan.scan_id.as_str())
-        {
-            continue;
+        if let Some((timestamp, id)) = crate::history_store::retention_key(&path) {
+            scans.push((timestamp, id, path));
         }
-        scans.push((scan.created_at_ms, scan.scan_id, path));
     }
     scans.sort_unstable_by(|a, b| history_key(a.0, &a.1).cmp(&history_key(b.0, &b.1)));
     Ok(scans
@@ -1595,20 +1595,48 @@ mod tests {
     }
 
     #[test]
-    fn timeline_treats_missing_site_as_disappeared() {
+    fn gaps_preserve_the_last_conclusive_observation() {
         let mut first = sample("first", 1_000);
-        first.outcomes = vec![outcome("GitHub", MatchKind::Found)];
-        let mut second = sample("second", 2_000);
-        second.outcomes = vec![outcome("GitLab", MatchKind::NotFound)];
+        first.outcomes = vec![outcome("Example", MatchKind::Found)];
+        for gap in [None, Some(MatchKind::Uncertain)] {
+            let mut second = sample("second", 2_000);
+            second.outcomes = gap
+                .map(|kind| outcome("Example", kind))
+                .into_iter()
+                .collect();
+            assert!(diff_scans(&first, &second).removed_found.is_empty());
+            let mut scans = vec![first.clone(), second];
+            let timeline = build_scan_timeline(&scans);
+            assert!(!timeline.profiles[0].present_in_latest);
+            assert_eq!(timeline.profiles[0].last_verdict, gap);
+            assert_eq!(timeline.events.len(), 1);
+            let mut third = sample("third", 3_000);
+            third.outcomes.clone_from(&first.outcomes);
+            scans.push(third);
+            assert_eq!(build_scan_timeline(&scans).events.len(), 1);
+            scans[2].outcomes[0].kind = MatchKind::NotFound;
+            let timeline = build_scan_timeline(&scans);
+            assert_eq!(timeline.events[1].kind, TimelineEventKind::Disappeared);
+            assert_eq!(timeline.events[1].before, Some(MatchKind::Found));
+        }
+    }
 
-        let timeline = build_scan_timeline(&[first, second]);
-
-        assert_eq!(timeline.profiles.len(), 1);
-        assert!(!timeline.profiles[0].present_in_latest);
-        assert_eq!(timeline.events.len(), 2);
-        assert_eq!(timeline.events[1].kind, TimelineEventKind::Disappeared);
-        assert_eq!(timeline.events[1].site, "GitHub");
-        assert_eq!(timeline.events[1].after, None);
+    #[test]
+    fn report_cutoff_orders_timestamp_ties_by_id_and_excludes_other_users() {
+        let mut current = sample("middle", 1000);
+        current.outcomes = vec![outcome("Current", MatchKind::Found)];
+        let mut older = sample("a", 1000);
+        older.outcomes = vec![outcome("Earlier", MatchKind::Found)];
+        let mut newer = sample("z", 1000);
+        newer.outcomes = vec![outcome("Later", MatchKind::Found)];
+        let mut other = sample("other", 500);
+        other.username = "another".into();
+        other.outcomes = vec![outcome("Other", MatchKind::Found)];
+        let events = report_timeline_from_scans(&[older, newer, other, current.clone()], &current);
+        assert_eq!(
+            events.iter().map(|e| e.site.as_deref()).collect::<Vec<_>>(),
+            [Some("Earlier"), Some("Current")]
+        );
     }
 
     #[test]
@@ -1925,7 +1953,17 @@ mod tests {
         damaged["outcomes"][0]["elapsed_ms"] = serde_json::json!([]);
         let mut future = sample("future", 6);
         future.schema_version += 1;
+        let mut zero = sample("zero", 7);
+        zero.schema_version = 0;
+        let mut conflicting = serde_json::to_value(sample("conflict", 8)).unwrap();
+        conflicting["id"] = serde_json::json!("other");
         let files = [
+            ("zero.json", serde_json::to_vec(&zero).unwrap()),
+            ("conflict.json", serde_json::to_vec(&conflicting).unwrap()),
+            (
+                "legacy.json",
+                br#"{"id":"legacy","username":"alice","outcomes":[]}"#.to_vec(),
+            ),
             ("backup.json", copy),
             ("damaged.json", serde_json::to_vec(&damaged).unwrap()),
             ("future.json", serde_json::to_vec(&future).unwrap()),

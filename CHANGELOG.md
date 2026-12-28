@@ -9,6 +9,21 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+### Fixed
+- CLI, Web and MCP validate saved history consistently. Duplicate scan IDs
+  cannot increase confidence. Invalid neighbors no longer hide valid results.
+- Saved reports stop at the selected scan. Diffs, timelines and watch mode
+  require an explicit negative before reporting a removal.
+- Concurrent cache writers preserve disjoint updates. Clearing the cache
+  prevents older handles from restoring cleared results.
+- The Web server rejects excess active work with HTTP 429. Cancelled scans
+  wake waiters, end event streams and keep partial results out of saved history.
+
+### Changed
+- Clients should handle the terminal `cancelled` status and SSE event.
+  MCP history exposes creation times and a skipped-file count. See the
+  [compatibility notes](docs/v0.19.0-roadmap.md#implementation-status-unreleased).
+
 ## [0.18.0](https://github.com/commit3296/adler/compare/v0.17.0...v0.18.0) - 2026-12-27
 
 ### Changed

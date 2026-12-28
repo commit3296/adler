@@ -33,6 +33,13 @@ export function useScanLifecycle(
         elapsedTimer = window.setInterval(() => actions.tickElapsed(), 100);
     }
 
+    function onCancelled(id: string) {
+        if (store.scan?.id !== id) return;
+        stopElapsedTimer();
+        actions.markCancelled(id);
+        refreshHistory();
+    }
+
     function currentFilterSnapshot() {
         return filterSnapshot(store.filter);
     }
@@ -52,6 +59,10 @@ export function useScanLifecycle(
             startElapsedTimer();
             return await new Promise<string | null>((resolve) => {
                 sseClose = streamScan(r.scan_id, {
+                    onCancelled: () => {
+                        onCancelled(r.scan_id);
+                        resolve(null);
+                    },
                     onOutcome,
                     onDone: (f) => {
                         stopElapsedTimer();
@@ -123,6 +134,7 @@ export function useScanLifecycle(
             history.replaceState(null, "", `#/scan/${r.scan_id}`);
             startElapsedTimer();
             sseClose = streamScan(r.scan_id, {
+                onCancelled: () => onCancelled(r.scan_id),
                 onOutcome,
                 onDone: (f) => {
                     stopElapsedTimer();
@@ -165,6 +177,7 @@ export function useScanLifecycle(
         actions.resumeScan();
         startElapsedTimer();
         sseClose = streamScan(id, {
+            onCancelled: () => onCancelled(id),
             onOutcome: (o) => actions.appendOutcome(o),
             onDone: (f) => {
                 stopElapsedTimer();
@@ -214,8 +227,14 @@ export function useScanLifecycle(
                     currentFilterSnapshot(),
                 );
                 setLastUsername(data.username);
+                if (data.status === "cancelled") {
+                    actions.appendOutcomes(data.partial);
+                    actions.markCancelled(id, data.elapsed_ms);
+                    return;
+                }
                 startElapsedTimer();
                 sseClose = streamScan(id, {
+                    onCancelled: () => onCancelled(id),
                     onOutcome,
                     onDone: (f) => {
                         stopElapsedTimer();

@@ -238,8 +238,9 @@ a single/batch tab pair so you can paste a list of usernames into the
 hero and watch them queue through one at a time. The server persistence
 layer also builds timeline events for first-seen, disappeared,
 reappeared, and evidence-changed profiles through
-`/api/scans/timeline/{username}`; UI/MCP presentation can land in later
-slices.
+`/api/scans/timeline/{username}` and MCP `adler://timelines/{username}`.
+A disappearance requires an explicit negative. A gap in coverage does
+not imply account deletion. Saved reports stop at the selected scan.
 
 ```bash
 adler --web                          # http://127.0.0.1:8080
@@ -298,8 +299,8 @@ minimal MCP client.
 ## Privacy and retention
 
 Adler stores local artifacts only for surfaces that need reuse:
-one-shot scans may use the result cache, `--watch` keeps a previous
-found-account snapshot, and `adler --web` writes finished scan JSON
+one-shot scans may use the result cache, `--watch` retains confirmed
+matches across gaps, and `adler --web` writes finished scan JSON
 under `$XDG_CACHE_HOME/adler/scans/` (falling back to
 `$HOME/.cache/adler/scans/`). MCP history, diff, timeline, and report
 surfaces read that same web history directory but do not create scan

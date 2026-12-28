@@ -17,7 +17,7 @@ use adler_core::{
     IdentityCluster, InvestigationReport, MatchKind, ObservedProfile, ProfileEvidence, Username,
     build_identity_clusters, historical_consistency_counts,
 };
-use adler_server::{PersistedScan, build_investigation_report};
+use adler_server::{PersistedScan, build_investigation_report, history_store};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -618,6 +618,8 @@ pub struct ScanHistoryRow {
 /// Envelope for `get_scan_history`.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ScanHistoryOutput {
+    /// Unreadable or invalid JSON entries across the directory, before filtering.
+    pub skipped: usize,
     /// Number of rows returned.
     pub total: usize,
     /// Recent scans, newest first.
@@ -657,7 +659,7 @@ pub struct ScanDiffOutput {
     pub to_scan_id: String,
     /// Found accounts that were not Found in the previous scan.
     pub added_found: Vec<OutcomeRow>,
-    /// Accounts that were Found previously but are no longer Found.
+    /// Previously Found accounts explicitly reported `NotFound` in the current scan.
     pub removed_found: Vec<OutcomeRow>,
     /// Sites present in both scans whose verdict changed.
     pub verdict_changes: Vec<VerdictChangeRow>,
@@ -676,7 +678,7 @@ pub(super) struct TimelineProfileRow {
     pub first_seen_ms: u64,
     /// Most recent scan timestamp where the profile was Found.
     pub last_seen_ms: u64,
-    /// Whether the profile is Found in the newest scan that mentioned it.
+    /// Whether the profile is Found in the newest scan.
     pub present_in_latest: bool,
     /// Last verdict observed for this site.
     pub last_verdict: Option<String>,
@@ -688,7 +690,7 @@ pub(super) struct TimelineProfileRow {
 pub(super) enum TimelineEventKind {
     /// Site was Found for the first time in the supplied scan sequence.
     FirstSeen,
-    /// Site was Found before, then no longer Found.
+    /// Site was `Found` before, then explicitly `NotFound`.
     Disappeared,
     /// Site was absent/not found after a previous hit, then Found again.
     Reappeared,
@@ -746,12 +748,6 @@ pub(super) enum ScanDiffError {
         #[source]
         source: std::io::Error,
     },
-    #[error("parsing scan {id:?}: {source}")]
-    Json {
-        id: String,
-        #[source]
-        source: serde_json::Error,
-    },
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -760,12 +756,6 @@ pub(super) enum ScanTimelineError {
     InvalidUsername { username: String, reason: String },
     #[error("reading scan history: {0}")]
     Io(#[from] std::io::Error),
-    #[error("parsing scan {id:?}: {source}")]
-    Json {
-        id: String,
-        #[source]
-        source: serde_json::Error,
-    },
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -779,12 +769,6 @@ pub(super) enum ScanReportError {
         id: String,
         #[source]
         source: std::io::Error,
-    },
-    #[error("parsing scan {id:?}: {source}")]
-    Json {
-        id: String,
-        #[source]
-        source: serde_json::Error,
     },
 }
 
@@ -809,89 +793,43 @@ struct PersistedScanForTimeline {
     #[serde(default)]
     id: Option<String>,
     #[serde(default)]
-    username: String,
-    #[serde(default)]
     created_at_ms: u64,
     #[serde(default)]
     outcomes: Vec<CheckOutcome>,
 }
 
-/// Read the persisted-scans directory and return up to `limit` rows,
-/// newest first. Filters by exact username if `username_filter` is
-/// set. Each file is `<scans_dir>/<id>.json` with an `outcomes`
-/// array; we deserialise only the fields we need.
-///
-/// Synchronous — the directory is small (per-user history bounded to
-/// a few hundred entries) and each read is one `read_to_string`.
-/// Wrapping in `tokio::fs` adds complexity without measurable gain.
+/// Read newest-first history, filtering before applying the user limit.
 pub(super) fn read_scan_history(
-    scans_dir: &std::path::Path,
+    scans_dir: &Path,
     limit: usize,
     username_filter: Option<&str>,
-) -> std::io::Result<Vec<ScanHistoryRow>> {
-    #[derive(Deserialize)]
-    struct PersistedScanLite {
-        id: Option<String>,
-        schema_version: Option<u16>,
-        username: Option<String>,
-        started_at: Option<String>,
-        #[serde(default)]
-        outcomes: Vec<CheckOutcome>,
-    }
-
-    let mut files: Vec<std::fs::DirEntry> = match std::fs::read_dir(scans_dir) {
-        Ok(it) => it.filter_map(std::io::Result::ok).collect(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(e),
-    };
-    // Sort by mtime descending so the newest scans surface first.
-    files.sort_by_key(|e| {
-        e.metadata()
-            .and_then(|m| m.modified())
-            .ok()
-            .map(std::cmp::Reverse)
-    });
-
-    let mut rows: Vec<ScanHistoryRow> = Vec::new();
-    for entry in files {
-        if rows.len() >= limit {
-            break;
-        }
-        let path = entry.path();
-        if path.extension().and_then(|s| s.to_str()) != Some("json") {
-            continue;
-        }
-        let Ok(raw) = std::fs::read_to_string(&path) else {
-            continue;
-        };
-        let Ok(lite) = serde_json::from_str::<PersistedScanLite>(&raw) else {
-            continue;
-        };
-        let username = lite.username.unwrap_or_default();
-        if let Some(filter) = username_filter
-            && username != filter
-        {
-            continue;
-        }
-        let id = lite.id.unwrap_or_else(|| {
-            path.file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("")
-                .to_owned()
-        });
-        let summary = ScanSummary::from_outcomes(&lite.outcomes);
-        rows.push(ScanHistoryRow {
-            id,
-            schema_version: lite.schema_version,
-            username,
-            started_at: lite.started_at,
-            total: lite.outcomes.len(),
-            found: summary.found,
-            not_found: summary.not_found,
-            uncertain: summary.uncertain,
-        });
-    }
-    Ok(rows)
+) -> std::io::Result<ScanHistoryOutput> {
+    let history = history_store::read_history(scans_dir)?;
+    let scans: Vec<_> = history
+        .records
+        .into_iter()
+        .filter(|record| username_filter.is_none_or(|name| record.scan.username == name))
+        .take(limit)
+        .map(|record| {
+            let scan = record.scan;
+            let summary = ScanSummary::from_outcomes(&scan.outcomes);
+            ScanHistoryRow {
+                id: scan.scan_id.to_string(),
+                schema_version: record.schema_version,
+                username: scan.username,
+                started_at: record.started_at,
+                total: scan.outcomes.len(),
+                found: summary.found,
+                not_found: summary.not_found,
+                uncertain: summary.uncertain,
+            }
+        })
+        .collect();
+    Ok(ScanHistoryOutput {
+        total: scans.len(),
+        scans,
+        skipped: history.skipped,
+    })
 }
 
 /// Read two persisted scans and return a deterministic diff.
@@ -902,7 +840,15 @@ pub(super) fn read_scan_diff(
 ) -> Result<ScanDiffOutput, ScanDiffError> {
     let mut previous = read_scan_for_diff(scans_dir, from_scan_id)?;
     let mut current = read_scan_for_diff(scans_dir, to_scan_id)?;
-    let related_scans = read_diff_history_scans(scans_dir);
+    let related_scans = history_store::read_history(scans_dir)
+        .map_err(|source| ScanDiffError::Io {
+            id: from_scan_id.to_owned(),
+            source,
+        })?
+        .records
+        .into_iter()
+        .map(|r| diff_record(r.scan))
+        .collect::<Vec<_>>();
     apply_diff_historical_overlay(&mut previous, &related_scans);
     apply_diff_historical_overlay(&mut current, &related_scans);
     Ok(diff_persisted_scans(&previous, &current))
@@ -932,108 +878,44 @@ pub(super) fn read_investigation_report(
     scans_dir: &Path,
     scan_id: &str,
 ) -> Result<InvestigationReport, ScanReportError> {
-    let mut scan = read_scan_for_report(scans_dir, scan_id)?;
-    refresh_report_scan(&mut scan);
-    let related_scans = read_report_related_scans(scans_dir, &scan.username);
-    Ok(build_investigation_report(scan, &related_scans))
-}
-
-fn read_scan_for_report(scans_dir: &Path, scan_id: &str) -> Result<PersistedScan, ScanReportError> {
-    validate_report_scan_id(scan_id)?;
-    let path = scans_dir.join(format!("{scan_id}.json"));
-    let bytes = std::fs::read(&path).map_err(|source| {
-        if source.kind() == std::io::ErrorKind::NotFound {
-            ScanReportError::NotFound(scan_id.to_owned())
-        } else {
-            ScanReportError::Io {
+    let scan =
+        history_store::read_scan(scans_dir, scan_id).map_err(|source| match source.kind() {
+            std::io::ErrorKind::InvalidInput => ScanReportError::InvalidId(scan_id.to_owned()),
+            std::io::ErrorKind::NotFound => ScanReportError::NotFound(scan_id.to_owned()),
+            _ => ScanReportError::Io {
                 id: scan_id.to_owned(),
                 source,
-            }
-        }
-    })?;
-    serde_json::from_slice::<PersistedScan>(&bytes).map_err(|source| ScanReportError::Json {
+            },
+        })?;
+    let history = history_store::read_history(scans_dir).map_err(|source| ScanReportError::Io {
         id: scan_id.to_owned(),
         source,
-    })
-}
-
-fn read_report_related_scans(scans_dir: &Path, username: &str) -> Vec<PersistedScan> {
-    let Ok(entries) = std::fs::read_dir(scans_dir) else {
-        return Vec::new();
-    };
-    entries
-        .filter_map(std::io::Result::ok)
-        .filter_map(|entry| {
-            let path = entry.path();
-            if path.extension().and_then(|s| s.to_str()) != Some("json") {
-                return None;
-            }
-            let bytes = std::fs::read(path).ok()?;
-            let mut scan = serde_json::from_slice::<PersistedScan>(&bytes).ok()?;
-            if scan.username != username {
-                return None;
-            }
-            refresh_report_scan(&mut scan);
-            Some(scan)
-        })
-        .collect()
-}
-
-fn refresh_report_scan(scan: &mut PersistedScan) {
-    for outcome in &mut scan.outcomes {
-        outcome.refresh_confidence();
-    }
-    scan.identity_clusters = build_identity_clusters(&scan.username, &scan.outcomes);
-}
-
-fn validate_report_scan_id(scan_id: &str) -> Result<(), ScanReportError> {
-    if scan_id.is_empty()
-        || scan_id.contains('/')
-        || scan_id.contains('\\')
-        || scan_id == "."
-        || scan_id == ".."
-    {
-        return Err(ScanReportError::InvalidId(scan_id.to_owned()));
-    }
-    Ok(())
+    })?;
+    let related = history
+        .records
+        .into_iter()
+        .map(|r| r.scan)
+        .filter(|other| other.username == scan.username)
+        .collect::<Vec<_>>();
+    Ok(build_investigation_report(scan, &related))
 }
 
 fn read_timeline_scans(
     scans_dir: &Path,
     username: &str,
 ) -> Result<Vec<PersistedScanForTimeline>, ScanTimelineError> {
-    let mut scans = Vec::new();
-    let entries = match std::fs::read_dir(scans_dir) {
-        Ok(entries) => entries,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(scans),
-        Err(err) => return Err(ScanTimelineError::Io(err)),
-    };
-    for entry in entries {
-        let entry = entry?;
-        let path = entry.path();
-        if path.extension().and_then(|s| s.to_str()) != Some("json") {
-            continue;
-        }
-        let id = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("")
-            .to_owned();
-        let raw = std::fs::read_to_string(&path)?;
-        let mut scan: PersistedScanForTimeline =
-            serde_json::from_str(&raw).map_err(|source| ScanTimelineError::Json {
-                id: id.clone(),
-                source,
-            })?;
-        if scan.username != username {
-            continue;
-        }
-        if scan.scan_id.is_none() && scan.id.is_none() {
-            scan.scan_id = Some(id);
-        }
-        scans.push(scan);
-    }
-    Ok(scans)
+    Ok(history_store::read_history(scans_dir)?
+        .records
+        .into_iter()
+        .map(|r| r.scan)
+        .filter(|scan| scan.username == username)
+        .map(|scan| PersistedScanForTimeline {
+            scan_id: Some(scan.scan_id.to_string()),
+            id: None,
+            created_at_ms: scan.created_at_ms,
+            outcomes: scan.outcomes,
+        })
+        .collect())
 }
 
 fn build_timeline(username: &str, scans: &[PersistedScanForTimeline]) -> ScanTimelineOutput {
@@ -1064,7 +946,7 @@ fn build_timeline(username: &str, scans: &[PersistedScanForTimeline]) -> ScanTim
             url: state.url,
             first_seen_ms: state.first_seen_ms,
             last_seen_ms: state.last_seen_ms,
-            present_in_latest: state.present_in_latest,
+            present_in_latest: state.last_verdict == Some(MatchKind::Found),
             last_verdict: state.last_verdict.map(match_kind_name),
         })
         .collect();
@@ -1090,7 +972,7 @@ fn apply_timeline_site(
     let had_state = states.contains_key(site);
     let was_present = states
         .get(site)
-        .is_some_and(|state| state.present_in_latest);
+        .is_some_and(|state| state.last_confirmed_found);
 
     if current_kind == Some(MatchKind::Found) {
         let outcome = current.expect("found outcome exists");
@@ -1113,7 +995,7 @@ fn apply_timeline_site(
                 site,
                 &outcome.url,
                 TimelineEventKind::Reappeared,
-                state.last_verdict,
+                Some(MatchKind::NotFound),
                 current_kind,
                 Vec::new(),
             ));
@@ -1132,7 +1014,7 @@ fn apply_timeline_site(
             .get_mut(site)
             .expect("state inserted before found update")
             .update_found(outcome, scan.created_at_ms);
-    } else if was_present {
+    } else if was_present && current_kind == Some(MatchKind::NotFound) {
         let state = states
             .get_mut(site)
             .expect("present state exists before disappearance");
@@ -1142,18 +1024,21 @@ fn apply_timeline_site(
             site,
             &url,
             TimelineEventKind::Disappeared,
-            state.last_verdict,
+            Some(MatchKind::Found),
             current_kind,
             Vec::new(),
         ));
-        state.present_in_latest = false;
+        state.last_confirmed_found = false;
         state.last_verdict = current_kind;
         if let Some(outcome) = current {
             state.url.clone_from(&outcome.url);
         }
-    } else if let (Some(state), Some(outcome)) = (states.get_mut(site), current) {
-        state.last_verdict = Some(outcome.kind);
-        state.url.clone_from(&outcome.url);
+    } else if let Some(state) = states.get_mut(site) {
+        // Gaps change the latest observation but preserve the last conclusive verdict.
+        state.last_verdict = current_kind;
+        if let Some(outcome) = current {
+            state.url.clone_from(&outcome.url);
+        }
     }
 }
 
@@ -1195,7 +1080,7 @@ struct TimelineProfileState {
     url: String,
     first_seen_ms: u64,
     last_seen_ms: u64,
-    present_in_latest: bool,
+    last_confirmed_found: bool,
     last_verdict: Option<MatchKind>,
     last_found_enrichment: BTreeMap<String, String>,
     last_found_profile_evidence: Vec<adler_core::ProfileEvidence>,
@@ -1207,7 +1092,7 @@ impl TimelineProfileState {
             url: outcome.url.clone(),
             first_seen_ms: at_ms,
             last_seen_ms: at_ms,
-            present_in_latest: true,
+            last_confirmed_found: true,
             last_verdict: Some(outcome.kind),
             last_found_enrichment: outcome.enrichment.clone(),
             last_found_profile_evidence: outcome.profile_evidence.clone(),
@@ -1217,7 +1102,7 @@ impl TimelineProfileState {
     fn update_found(&mut self, outcome: &CheckOutcome, at_ms: u64) {
         self.url.clone_from(&outcome.url);
         self.last_seen_ms = at_ms;
-        self.present_in_latest = true;
+        self.last_confirmed_found = true;
         self.last_verdict = Some(outcome.kind);
         self.last_found_enrichment = outcome.enrichment.clone();
         self.last_found_profile_evidence
@@ -1259,46 +1144,26 @@ fn read_scan_for_diff(
     scans_dir: &Path,
     scan_id: &str,
 ) -> Result<PersistedScanForDiff, ScanDiffError> {
-    if scan_id.is_empty() || scan_id.contains('/') || scan_id.contains('\\') {
-        return Err(ScanDiffError::InvalidId(scan_id.to_owned()));
-    }
-    let path = scans_dir.join(format!("{scan_id}.json"));
-    let raw = std::fs::read_to_string(&path).map_err(|source| {
-        if source.kind() == std::io::ErrorKind::NotFound {
-            ScanDiffError::NotFound(scan_id.to_owned())
-        } else {
-            ScanDiffError::Io {
+    history_store::read_scan(scans_dir, scan_id)
+        .map(diff_record)
+        .map_err(|source| match source.kind() {
+            std::io::ErrorKind::InvalidInput => ScanDiffError::InvalidId(scan_id.to_owned()),
+            std::io::ErrorKind::NotFound => ScanDiffError::NotFound(scan_id.to_owned()),
+            _ => ScanDiffError::Io {
                 id: scan_id.to_owned(),
                 source,
-            }
-        }
-    })?;
-    let mut scan: PersistedScanForDiff =
-        serde_json::from_str(&raw).map_err(|source| ScanDiffError::Json {
-            id: scan_id.to_owned(),
-            source,
-        })?;
-    if scan.scan_id.is_none() && scan.id.is_none() {
-        scan.scan_id = Some(scan_id.to_owned());
-    }
-    Ok(scan)
+            },
+        })
 }
 
-fn read_diff_history_scans(scans_dir: &Path) -> Vec<PersistedScanForDiff> {
-    let Ok(entries) = std::fs::read_dir(scans_dir) else {
-        return Vec::new();
-    };
-    entries
-        .filter_map(std::io::Result::ok)
-        .filter_map(|entry| {
-            let path = entry.path();
-            if path.extension().and_then(|s| s.to_str()) != Some("json") {
-                return None;
-            }
-            let fallback_id = path.file_stem().and_then(|s| s.to_str())?;
-            read_scan_for_diff(scans_dir, fallback_id).ok()
-        })
-        .collect()
+fn diff_record(scan: PersistedScan) -> PersistedScanForDiff {
+    PersistedScanForDiff {
+        scan_id: Some(scan.scan_id.to_string()),
+        id: None,
+        username: scan.username,
+        created_at_ms: scan.created_at_ms,
+        outcomes: scan.outcomes,
+    }
 }
 
 fn apply_diff_historical_overlay(
@@ -1379,7 +1244,7 @@ fn diff_persisted_scans(
         if previous_outcome.kind == MatchKind::Found
             && current_by_site
                 .get(site)
-                .is_none_or(|o| o.kind != MatchKind::Found)
+                .is_some_and(|o| o.kind == MatchKind::NotFound)
         {
             removed_found.push(OutcomeRow::from(*previous_outcome));
         }

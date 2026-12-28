@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::check::{CheckOutcome, MatchKind};
 use crate::confidence::ConfidenceScore;
-use crate::history::{HistoricalScanRef, profile_evidence_signature, scan_is_before};
+use crate::history::{HistoricalScanRef, distinct_prior_scans, profile_evidence_signature};
 use crate::profile::{ProfileEvidence, ProfileEvidenceKind};
 
 const LINK_THRESHOLD: u8 = 60;
@@ -428,19 +428,7 @@ fn historical_co_occurrence_pairs<'a>(
     current: HistoricalScanRef<'a>,
     related_scans: impl IntoIterator<Item = HistoricalScanRef<'a>>,
 ) -> BTreeMap<SitePair, usize> {
-    let mut prior_scans: Vec<_> = related_scans
-        .into_iter()
-        .filter(|scan| scan.username == current.username)
-        .filter(|scan| scan.scan_id != current.scan_id)
-        .filter(|scan| scan_is_before(*scan, current))
-        .collect();
-    prior_scans.sort_by(|left, right| {
-        right
-            .created_at_ms
-            .cmp(&left.created_at_ms)
-            .then_with(|| right.scan_id.cmp(left.scan_id))
-    });
-
+    let prior_scans = distinct_prior_scans(current, related_scans);
     let current_found: Vec<&CheckOutcome> = current
         .outcomes
         .iter()
@@ -1017,6 +1005,23 @@ mod tests {
 
         assert_eq!(json["kind"], "shared_avatar_url");
         assert_eq!(json["value"], "https://cdn.example/avatar.png");
+    }
+
+    #[test]
+    fn history_duplicate_id_does_not_reinforce_a_cluster() {
+        let rows = [
+            found("ExampleA", &[("website", "https://alice.invalid")]),
+            found("ExampleB", &[("website", "https://alice.invalid")]),
+        ];
+        let old = historical_scan("old", 10, &rows);
+        let clusters =
+            build_identity_clusters_with_history(historical_scan("current", 20, &rows), [old, old]);
+        assert_eq!(clusters.len(), 1);
+        assert!(
+            !clusters[0]
+                .reasons
+                .contains(&ClusterReason::HistoricalCoOccurrence)
+        );
     }
 
     #[test]

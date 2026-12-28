@@ -65,7 +65,7 @@ export type GroupBy = "category" | "none";
 ///                probing (we'll catch up when the user resumes or
 ///                refreshes via `/api/scan/:id`).
 /// `finished`  — backend emitted `done`; the aggregate is final.
-export type ScanStatus = "running" | "stopped" | "finished";
+export type ScanStatus = "running" | "stopped" | "finished" | "cancelled";
 
 /// Effective server-side filter the scan was started with. Compared
 /// against the live `store.filter` to surface divergence — when the

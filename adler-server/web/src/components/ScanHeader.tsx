@@ -32,7 +32,7 @@ export const ScanHeader: Component<Props> = (p) => {
         if (store.diff) return "state-pill done";
         if (!store.scan) return "state-pill idle";
         if (store.scan.status === "running") return "state-pill scanning";
-        if (store.scan.status === "stopped") return "state-pill stopped";
+        if (store.scan.status === "stopped" || store.scan.status === "cancelled") return "state-pill stopped";
         return "state-pill done";
     }
 
@@ -40,6 +40,7 @@ export const ScanHeader: Component<Props> = (p) => {
         if (store.diff) return "Diff";
         if (!store.scan) return "Idle";
         if (store.scan.status === "running") return "Scanning";
+        if (store.scan.status === "cancelled") return "Cancelled";
         if (store.scan.status === "stopped") return "Stopped";
         return "Done";
     }

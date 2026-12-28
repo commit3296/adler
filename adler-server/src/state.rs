@@ -10,6 +10,12 @@ use tokio::task::JoinHandle;
 
 use crate::scan::{ScanHandle, ScanId};
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum AdmissionError {
+    Full,
+    PredecessorInactive,
+}
+
 /// State shared across all axum handlers.
 ///
 /// Cheap to clone — every field is an [`Arc`] or a small primitive.
@@ -100,63 +106,110 @@ impl AppState {
         self
     }
 
-    /// Insert a fresh scan handle, evicting the oldest finished entry
-    /// (or the oldest entry overall, if none has finished) when we are
-    /// at capacity.
-    pub async fn insert_scan(&self, id: ScanId, handle: ScanHandle) {
-        let mut evicted: Option<ScanId> = None;
+    /// Insert a record without a worker (e.g. restored state). Returns
+    /// false if the ID exists or all slots are occupied by active scans.
+    pub async fn insert_scan(&self, id: ScanId, handle: ScanHandle) -> bool {
+        self.admit(id, handle, None, None::<std::future::Pending<()>>)
+            .await
+            .is_ok()
+    }
+
+    /// Admit and spawn in one critical section. Lock order is scans,
+    /// then tasks. There is no suspension between spawn and registration.
+    #[allow(clippy::significant_drop_tightening)]
+    pub(crate) async fn admit(
+        &self,
+        id: ScanId,
+        handle: ScanHandle,
+        predecessor: Option<&ScanId>,
+        worker: Option<impl Future<Output = ()> + Send + 'static>,
+    ) -> Result<(), AdmissionError> {
         let mut scans = self.scans.write().await;
+        let mut tasks = self.scan_tasks.write().await;
+        if scans.contains_key(&id) {
+            return Err(AdmissionError::Full);
+        }
+        if let Some(prev) = predecessor {
+            if !scans.get(prev).is_some_and(ScanHandle::cancel) {
+                return Err(AdmissionError::PredecessorInactive);
+            }
+            Self::stop_task(&mut tasks, prev).await;
+        }
         if scans.len() >= self.scan_capacity {
-            let mut finished_candidate: Option<(ScanId, std::time::Duration)> = None;
-            let mut any_candidate: Option<(ScanId, std::time::Duration)> = None;
-            for (k, v) in scans.iter() {
-                let age = v.elapsed();
-                if v.is_finished_now()
-                    && finished_candidate
-                        .as_ref()
-                        .is_none_or(|(_, prev)| age > *prev)
+            let victim = scans
+                .iter()
+                .filter(|(_, scan)| scan.is_terminal())
+                .min_by_key(|(_, scan)| scan.created_at_ms())
+                .map(|(id, _)| id.clone())
+                .ok_or(AdmissionError::Full)?;
+            Self::stop_task(&mut tasks, &victim).await;
+            scans.remove(&victim);
+        }
+        if let Some(work) = worker {
+            let registry = Arc::downgrade(&self.scan_tasks);
+            let task_id = id.clone();
+            let owner = handle.clone();
+            let task = tokio::spawn(async move {
+                use futures::FutureExt;
+                if std::panic::AssertUnwindSafe(work)
+                    .catch_unwind()
+                    .await
+                    .is_err()
                 {
-                    finished_candidate = Some((k.clone(), age));
+                    tracing::error!(scan_id = %task_id, "scan worker panicked");
                 }
-                if any_candidate.as_ref().is_none_or(|(_, prev)| age > *prev) {
-                    any_candidate = Some((k.clone(), age));
+                owner.retire();
+                if let Some(registry) = registry.upgrade() {
+                    registry.write().await.remove(&task_id);
                 }
-            }
-            if let Some((victim, _)) = finished_candidate.or(any_candidate) {
-                scans.remove(&victim);
-                evicted = Some(victim);
-            }
+            });
+            tasks.insert(id.clone(), task);
         }
         scans.insert(id, handle);
+        Ok(())
+    }
+
+    /// Register an externally spawned task. Never detach a rejected task.
+    pub async fn register_scan_task(&self, id: ScanId, task: JoinHandle<()>) {
+        let scans = self.scans.read().await;
+        let mut tasks = self.scan_tasks.write().await;
+        if scans.get(&id).is_some_and(|scan| !scan.is_terminal()) && !tasks.contains_key(&id) {
+            tasks.insert(id, task);
+            return;
+        }
+        drop(tasks);
         drop(scans);
-        if let Some(v) = evicted {
-            self.scan_tasks.write().await.remove(&v);
+        task.abort();
+        let _ = task.await;
+    }
+
+    /// Only release ownership of an already terminated task.
+    pub async fn forget_scan_task(&self, id: &ScanId) {
+        let mut tasks = self.scan_tasks.write().await;
+        if tasks.get(id).is_some_and(JoinHandle::is_finished) {
+            tasks.remove(id);
         }
     }
 
-    /// Register an in-flight scan task. The handle is stored so the
-    /// refilter endpoint can abort it before starting a successor.
-    pub async fn register_scan_task(&self, id: ScanId, task: JoinHandle<()>) {
-        self.scan_tasks.write().await.insert(id, task);
+    async fn stop_task(tasks: &mut HashMap<ScanId, JoinHandle<()>>, id: &ScanId) {
+        if let Some(task) = tasks.get_mut(id) {
+            task.abort();
+            let _ = task.await;
+            tasks.remove(id);
+        }
     }
 
-    /// Remove an in-flight scan task entry. Used at the end of
-    /// `crate::scan::run` so the map doesn't accumulate completed tasks.
-    pub async fn forget_scan_task(&self, id: &ScanId) {
-        self.scan_tasks.write().await.remove(id);
-    }
-
-    /// Abort the running task for `id` (if any). Returns true when an
-    /// abort signal was actually sent; false when no live task was
-    /// recorded (already finished, or never started). Doesn't wait for
-    /// the task to observe the abort — `JoinHandle::abort` is
-    /// non-blocking and the caller continues immediately.
+    /// Cancellation loses once completion owns the commit. A successful
+    /// return guarantees that the worker has already stopped.
+    #[allow(clippy::significant_drop_tightening)]
     pub async fn abort_scan(&self, id: &ScanId) -> bool {
-        let task = self.scan_tasks.write().await.remove(id);
-        task.is_some_and(|t| {
-            t.abort();
-            true
-        })
+        let scans = self.scans.read().await;
+        let mut tasks = self.scan_tasks.write().await;
+        if !scans.get(id).is_some_and(ScanHandle::cancel) {
+            return false;
+        }
+        Self::stop_task(&mut tasks, id).await;
+        true
     }
 
     /// Look up a scan by ID, cloning the handle (cheap — `Arc` inside).
@@ -207,5 +260,82 @@ mod tests {
         );
         assert!(state.get_scan(&id_b).await.is_some());
         assert!(state.get_scan(&id_c).await.is_some());
+    }
+
+    #[tokio::test]
+    async fn active_capacity_keeps_ownership_and_cancellation_joins_worker() {
+        let state = AppState::new(Vec::new(), client(), 1);
+        let id = ScanId::new();
+        let handle = ScanHandle::new("fixture", 1, 1);
+        let (released, dropped) = tokio::sync::oneshot::channel::<()>();
+        state
+            .admit(
+                id.clone(),
+                handle.clone(),
+                None,
+                Some(async move {
+                    std::future::pending::<()>().await;
+                    let _ = released.send(());
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(
+            !state
+                .insert_scan(ScanId::new(), ScanHandle::new("next", 1, 1))
+                .await
+        );
+        assert!(state.get_scan(&id).await.is_some());
+        assert_eq!(state.scan_tasks.read().await.len(), 1);
+        let mut before = Box::pin(handle.wait_done());
+        assert!(futures::poll!(&mut before).is_pending());
+        assert!(state.abort_scan(&id).await);
+        assert!(!state.abort_scan(&id).await);
+        assert!(dropped.await.is_err());
+        assert!(state.scan_tasks.read().await.is_empty());
+        assert!(futures::poll!(&mut before).is_ready());
+        assert!(futures::poll!(Box::pin(handle.wait_done())).is_ready());
+        assert!(handle.is_cancelled());
+        assert!(
+            state
+                .insert_scan(ScanId::new(), ScanHandle::new("next", 1, 1))
+                .await
+        );
+    }
+
+    #[tokio::test]
+    async fn competing_refilters_have_one_successor_at_capacity_one() {
+        let state = AppState::new(Vec::new(), client(), 1);
+        let id = ScanId::new();
+        let handle = ScanHandle::new("fixture", 1, 1);
+        state
+            .admit(
+                id.clone(),
+                handle.clone(),
+                None,
+                Some(std::future::pending()),
+            )
+            .await
+            .unwrap();
+        let replace = || {
+            state.admit(
+                ScanId::new(),
+                ScanHandle::new("fixture", 1, 1),
+                Some(&id),
+                Some(std::future::pending()),
+            )
+        };
+        let (first, second) = tokio::join!(replace(), replace());
+        assert!(matches!(
+            (first, second),
+            (Ok(()), Err(AdmissionError::PredecessorInactive))
+                | (Err(AdmissionError::PredecessorInactive), Ok(()))
+        ));
+        assert!(handle.is_cancelled());
+        assert_eq!(state.scans.read().await.len(), 1);
+        let successor = state.scan_tasks.read().await.keys().next().unwrap().clone();
+        assert_ne!(successor, id);
+        assert!(state.abort_scan(&successor).await);
+        assert!(state.scan_tasks.read().await.is_empty());
     }
 }

@@ -16,7 +16,46 @@ pub(super) struct ApiError {
     disabled_matches: Vec<DisabledSiteSummary>,
 }
 
+impl From<crate::state::AdmissionError> for ApiError {
+    fn from(error: crate::state::AdmissionError) -> Self {
+        use crate::state::AdmissionError;
+        match error {
+            AdmissionError::Full => Self {
+                status: StatusCode::TOO_MANY_REQUESTS,
+                ..Self::bad_request("scan_capacity", "all scan slots are busy; try again later")
+            },
+            AdmissionError::PredecessorInactive => Self {
+                status: StatusCode::CONFLICT,
+                ..Self::bad_request("scan_inactive", "scan is no longer running")
+            },
+        }
+    }
+}
+
 impl ApiError {
+    pub(super) fn cancelled() -> Self {
+        Self {
+            status: StatusCode::CONFLICT,
+            ..Self::bad_request("scan_cancelled", "scan was cancelled")
+        }
+    }
+
+    pub(super) fn history(error: &std::io::Error) -> Self {
+        if matches!(
+            error.kind(),
+            std::io::ErrorKind::InvalidData | std::io::ErrorKind::InvalidInput
+        ) {
+            return Self::bad_request("invalid_saved_scan", error.to_string());
+        }
+        tracing::warn!(%error, "cannot read saved history");
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            error: "history_unavailable",
+            message: "could not read saved scan history".to_owned(),
+            disabled_matches: Vec::new(),
+        }
+    }
+
     pub(super) fn bad_request(code: &'static str, msg: impl Into<String>) -> Self {
         Self {
             status: StatusCode::BAD_REQUEST,

@@ -489,6 +489,17 @@ describe("adler-server SSE scan contract", () => {
         vi.unstubAllGlobals();
     });
 
+    it("closes cancelled streams without fabricating completion", () => {
+        const onCancelled = vi.fn();
+        const onDone = vi.fn();
+        streamScan("scan_1", { onCancelled, onDone, onOutcome: vi.fn() });
+        const source = instances[0]!;
+        source.emit("cancelled", {});
+        expect(onCancelled).toHaveBeenCalledOnce();
+        expect(onDone).not.toHaveBeenCalled();
+        expect(source.closed).toBe(true);
+    });
+
     it("subscribes to /stream and maps start/outcome/done events", () => {
         const onStart = vi.fn();
         const onOutcome = vi.fn();

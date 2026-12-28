@@ -110,6 +110,9 @@ jobs:
       - name: cargo test --doc
         run: cargo test --locked --workspace --doc
 
+      - name: Compare saved reports across CLI, Web and MCP
+        run: python3 scripts/audit_saved_reports.py target/debug/adler --check
+
       - name: MCP stdio and HTTP probes
         env:
           ADLER_BIN: target/debug/adler

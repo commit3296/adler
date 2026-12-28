@@ -57,6 +57,7 @@ anyhow = "1"
 # so we drop both and save the tables.
 indicatif = { version = "0.18", default-features = false }
 fastrand = "2"
+fs4 = "1.1"
 scraper = "0.27"
 regex = "1"
 # Browser backend (bot-protected sites). chromiumoxide drives Chrome via the

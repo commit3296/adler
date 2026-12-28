@@ -169,6 +169,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn history_lists_valid_entries_and_reports_direct_validation_errors() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let client = Client::builder().build().unwrap();
+        let app = router(AppState::new(Vec::new(), client, 16).with_scans_dir(dir.to_owned()));
+        for id in ["b", "a"] {
+            crate::persist::save(dir, &persisted_scan(id, 42, vec![]))
+                .await
+                .unwrap();
+        }
+        std::fs::copy(dir.join("a.json"), dir.join("copy.json")).unwrap();
+        std::fs::write(dir.join("broken.json"), "{").unwrap();
+        let request = |uri: &str| Request::builder().uri(uri).body(Body::empty()).unwrap();
+        let response = app.clone().oneshot(request("/api/scans")).await.unwrap();
+        let entries: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+        assert_eq!(entries.as_array().unwrap().len(), 2);
+        assert_eq!(entries[0]["scan_id"], "a");
+        let response = app.oneshot(request("/api/scan/copy/report")).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let error: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+        assert_eq!(error["error"], "invalid_saved_scan");
+    }
+
+    #[tokio::test]
     async fn health_returns_ok() {
         let (app, _mock) = test_app().await;
         let resp = app
@@ -1805,5 +1831,72 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         panic!("scan {id} did not finish within ~1s");
+    }
+
+    #[tokio::test]
+    async fn cancelled_scan_closes_live_and_late_streams_and_agrees_with_history() {
+        use futures::StreamExt;
+        let state = AppState::new(
+            vec![site("A", "http://localhost", "a")],
+            Client::builder().build().unwrap(),
+            1,
+        );
+        let id = ScanId::new();
+        let handle = ScanHandle::new("fixture", 2, 1);
+        handle
+            .extend_outcomes(vec![outcome("A", MatchKind::NotFound)])
+            .await;
+        state
+            .admit(id.clone(), handle, None, Some(std::future::pending()))
+            .await
+            .unwrap();
+        let app = router(state.clone());
+        let busy = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/scan")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"username":"fixture"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(busy.status(), StatusCode::TOO_MANY_REQUESTS);
+        let get = |path: String| {
+            app.clone()
+                .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
+        };
+        let subscribe = || get(format!("/api/scan/{id}/stream"));
+        let mut live = subscribe().await.unwrap().into_body().into_data_stream();
+        for name in ["start", "outcome"] {
+            let bytes = live.next().await.unwrap().unwrap();
+            assert!(std::str::from_utf8(&bytes).unwrap().contains(name));
+        }
+        assert!(futures::poll!(live.next()).is_pending());
+        assert!(state.abort_scan(&id).await);
+        let late = subscribe().await.unwrap().into_body().into_data_stream();
+        for mut stream in [live, late] {
+            let body = tokio::time::timeout(Duration::from_secs(2), async {
+                let mut text = String::new();
+                while let Some(chunk) = stream.next().await {
+                    text.push_str(std::str::from_utf8(&chunk.unwrap()).unwrap());
+                }
+                text
+            })
+            .await
+            .unwrap();
+            assert_eq!(body.matches("event: cancelled").count(), 1);
+            assert!(!body.contains("event: done"));
+        }
+        for path in [format!("/api/scan/{id}"), "/api/scans".into()] {
+            let response = get(path).await.unwrap();
+            let body = to_bytes(response.into_body(), 8192).await.unwrap();
+            let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            let row = value.get(0).unwrap_or(&value);
+            assert_eq!(row["status"], "cancelled");
+            assert!(row["summary"].is_null());
+        }
     }
 }

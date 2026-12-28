@@ -28,6 +28,24 @@ pub fn historical_consistency_counts<'a>(
     current: HistoricalScanRef<'a>,
     related_scans: impl IntoIterator<Item = HistoricalScanRef<'a>>,
 ) -> BTreeMap<String, usize> {
+    let prior_scans = distinct_prior_scans(current, related_scans);
+
+    current
+        .outcomes
+        .iter()
+        .filter(|outcome| outcome.kind == MatchKind::Found)
+        .filter_map(|outcome| {
+            let count = stable_found_history_count(outcome, &prior_scans);
+            (count >= 2).then(|| (outcome.site.clone(), count))
+        })
+        .collect()
+}
+
+/// Newest eligible observation per ID for both outcome and cluster confidence.
+pub(crate) fn distinct_prior_scans<'a>(
+    current: HistoricalScanRef<'a>,
+    related_scans: impl IntoIterator<Item = HistoricalScanRef<'a>>,
+) -> Vec<HistoricalScanRef<'a>> {
     let mut prior_scans: Vec<_> = related_scans
         .into_iter()
         .filter(|scan| scan.username == current.username)
@@ -41,18 +59,12 @@ pub fn historical_consistency_counts<'a>(
             .then_with(|| right.scan_id.cmp(left.scan_id))
     });
 
-    current
-        .outcomes
-        .iter()
-        .filter(|outcome| outcome.kind == MatchKind::Found)
-        .filter_map(|outcome| {
-            let count = stable_found_history_count(outcome, &prior_scans);
-            (count >= 2).then(|| (outcome.site.clone(), count))
-        })
-        .collect()
+    let mut seen = std::collections::BTreeSet::new();
+    prior_scans.retain(|scan| seen.insert(scan.scan_id));
+    prior_scans
 }
 
-pub(crate) fn scan_is_before(left: HistoricalScanRef<'_>, right: HistoricalScanRef<'_>) -> bool {
+fn scan_is_before(left: HistoricalScanRef<'_>, right: HistoricalScanRef<'_>) -> bool {
     (left.created_at_ms, left.scan_id) < (right.created_at_ms, right.scan_id)
 }
 
@@ -154,6 +166,20 @@ mod tests {
             transport: None,
             escalations: 0,
         }
+    }
+
+    #[test]
+    fn repeated_ids_are_not_independent_observations() {
+        let outcomes = [outcome("Example", MatchKind::Found)];
+        let current = scan("current", 4, &outcomes);
+        let previous = scan("previous", 3, &outcomes);
+        let copy = scan("previous", 1, &outcomes);
+        assert!(historical_consistency_counts(current, [previous, copy]).is_empty());
+        let other = scan("other", 2, &outcomes);
+        assert_eq!(
+            historical_consistency_counts(current, [previous, other, copy])["Example"],
+            2
+        );
     }
 
     fn found_with_website(site: &str, value: &str, observed_at_ms: Option<u64>) -> CheckOutcome {

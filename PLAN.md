@@ -19,7 +19,9 @@ modern terminal UX, AI-agent-ready surface.
 
 The [v0.19.0 roadmap](docs/v0.19.0-roadmap.md) prioritizes trustworthy
 reports, cancellation, cache integrity, catalog restrictions and test
-quality. The [v0.18.0 release](https://github.com/commit3296/adler/releases/tag/v0.18.0)
+quality. Stages 1–4 are implemented and awaiting release. The next
+priorities are registry restrictions and measurement integrity.
+The [v0.18.0 release](https://github.com/commit3296/adler/releases/tag/v0.18.0)
 is the baseline. Its history fixes covered retained rows and request
 context. The new audit found separate issues with duplicate files and
 incomplete observations.

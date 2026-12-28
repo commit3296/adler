@@ -53,6 +53,7 @@ export const App: Component = () => {
         if (store.scan) {
             const s = store.scan;
             if (s.status === "running") return `Scanning ${s.username}… — ${base}`;
+            if (s.status === "cancelled") return `${s.username} · Cancelled — ${base}`;
             return `${s.username} · ${s.summary?.found ?? 0} found — ${base}`;
         }
         if (store.loading) return `Loading… — ${base}`;
@@ -92,16 +93,24 @@ export const App: Component = () => {
             store.diff.b.outcomes.filter((o) => o.kind === "found").map((o) => [o.site, o]),
         );
         const added: CheckOutcome[] = serverDiff?.added_found ?? [];
-        const removed: CheckOutcome[] = serverDiff?.removed_found ?? [];
+        const latest = new Map(store.diff.b.outcomes.map((o) => [o.site, o.kind]));
+        const removed: CheckOutcome[] = [];
+        let uncertain = 0;
+        let omitted = 0;
+        for (const [site, row] of aFound) {
+            const verdict = latest.get(site);
+            if (verdict === "not_found") removed.push(row);
+            else if (verdict === "uncertain") uncertain++;
+            else if (verdict === undefined) omitted++;
+        }
         const kept: CheckOutcome[] = [];
         for (const [site, o] of bFound) if (aFound.has(site)) kept.push(o);
         if (!serverDiff) {
             for (const [site, o] of bFound) if (!aFound.has(site)) added.push(o);
-            for (const [site, o] of aFound) if (!bFound.has(site)) removed.push(o);
         }
         return {
             added,
-            removed,
+            removed, uncertain, omitted,
             kept,
             verdictChanges: serverDiff?.verdict_changes ?? [],
             evidenceChanges: serverDiff?.evidence_changes ?? [],
@@ -195,6 +204,8 @@ export const App: Component = () => {
                                     <DiffView
                                         added={diffBreakdown()!.added}
                                         removed={diffBreakdown()!.removed}
+                                        uncertain={diffBreakdown()!.uncertain}
+                                        omitted={diffBreakdown()!.omitted}
                                         kept={diffBreakdown()!.kept}
                                         verdictChanges={diffBreakdown()!.verdictChanges}
                                         evidenceChanges={diffBreakdown()!.evidenceChanges}
@@ -232,6 +243,8 @@ export const App: Component = () => {
 const DiffView: Component<{
     added: CheckOutcome[];
     removed: CheckOutcome[];
+    uncertain: number;
+    omitted: number;
     kept: CheckOutcome[];
     verdictChanges: VerdictChange[];
     evidenceChanges: EvidenceChange[];
@@ -241,7 +254,7 @@ const DiffView: Component<{
 }> = (p) => {
     const changeCount = () =>
         p.added.length +
-        p.removed.length +
+        p.removed.length + p.uncertain + p.omitted +
         p.verdictChanges.length +
         p.evidenceChanges.length;
     return (
@@ -257,8 +270,13 @@ const DiffView: Component<{
             </span>
             <span class="stat uncertain">Δ{p.verdictChanges.length} verdict</span>
             <span class="stat">~{p.evidenceChanges.length} evidence</span>
-            <span class="stat">={p.kept.length} unchanged</span>
+            <span class="stat">={p.kept.length} still found</span>
         </div>
+        <Show when={p.uncertain + p.omitted > 0}>
+            <div class="diff-summary">
+                Previously found · {p.uncertain} uncertain · {p.omitted} not checked
+            </div>
+        </Show>
         <Show when={p.scanDiff}>
             <div class="diff-summary">
                 <span>{p.scanDiff!.from_scan_id}</span>
@@ -316,7 +334,7 @@ const DiffView: Component<{
         <Show when={p.removed.length > 0}>
             <div class="category-head">
                 <span class="name" style={{ color: "var(--red)" }}>
-                    − GONE
+                    − NOT FOUND
                 </span>
                 <span class="stat">{p.removed.length}</span>
             </div>

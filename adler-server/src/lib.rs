@@ -70,6 +70,7 @@ mod assets;
 mod error;
 #[cfg(test)]
 mod history_bench;
+pub mod history_store;
 mod persist;
 mod scan;
 mod state;

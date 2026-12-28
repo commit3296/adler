@@ -53,6 +53,7 @@ export const ResultsList: Component = () => {
                 return `No accounts found for ${store.scan.username}. ${nfCount().toLocaleString()} sites checked.`;
             return "No sites scanned.";
         }
+        if (store.scan.status === "cancelled") return "Scan cancelled. Results are incomplete.";
         return "Waiting for first result…";
     });
 
