@@ -18,7 +18,7 @@ export const ResultRow: Component<Props> = (props) => {
     const isRetrying = (): boolean => !!store.ui.retrying[props.outcome.site];
     const canRetry = (): boolean =>
         !!store.scan &&
-        store.scan.status !== "running" &&
+        store.scan.status === "finished" &&
         (props.outcome.kind === "uncertain" || props.outcome.kind === "not_found");
 
     function metaText(): string {

@@ -285,7 +285,7 @@ export interface FinishedScan {
 
 export type ScanSnapshot =
     | {
-          status: "running";
+          status: "running" | "cancelled";
           username: string;
           site_count: number;
           elapsed_ms: number;
@@ -307,7 +307,7 @@ export interface ScanListEntry {
     site_count: number;
     started_at_ms: number;
     elapsed_ms: number;
-    status: "running" | "finished";
+    status: "running" | "finished" | "cancelled";
     summary?: Summary;
 }
 

@@ -16,11 +16,16 @@
 //!
 //! Access pattern is bulk: [`Cache::load`] once at scan start, in-memory
 //! [`Cache::get`] / [`Cache::put`] during the scan, [`Cache::save`] once at
-//! the end. There are no concurrent disk writes, so a plain JSON file with
-//! an atomic temp-then-rename save is enough — no embedded database needed.
+//! the end. Saves and clears serialize on a stable sibling lock file.
+//! A save commits only new puts against the latest snapshot. For a shared
+//! key the last commit wins. Clear invalidates pending writes from older
+//! handles. Readers see a complete snapshot until they reload.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::fs::{self, File};
+use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
@@ -34,13 +39,22 @@ const CACHE_VERSION: u32 = 1;
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
+type Key = (String, String);
+
+#[derive(Debug, Default)]
+struct Pending {
+    keys: HashSet<Key>,
+    prune: bool,
+}
+
 /// In-memory cache backed by a JSON file.
 #[derive(Debug)]
 pub struct Cache {
     path: PathBuf,
     ttl: Duration,
-    entries: HashMap<(String, String), Entry>,
-    dirty: bool,
+    entries: HashMap<Key, Entry>,
+    pending: Mutex<Pending>,
+    generation: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -60,9 +74,102 @@ struct StoredEntry {
 }
 
 #[derive(Serialize, Deserialize)]
-struct CacheFile {
+struct CacheFile<T = StoredEntry> {
     version: u32,
-    entries: Vec<StoredEntry>,
+    entries: Vec<T>,
+}
+
+fn fresh(stored_at: u64, now: u64, ttl: Duration) -> bool {
+    // Zero future tolerance, including when the clock rolls back during a scan.
+    now.checked_sub(stored_at)
+        .is_some_and(|age| age <= ttl.as_secs())
+}
+
+fn cacheable(site: &str, outcome: &CheckOutcome) -> bool {
+    !site.trim().is_empty() && site == outcome.site && outcome.kind != MatchKind::Uncertain
+}
+
+fn read_snapshot(path: &Path, ttl: Duration) -> Result<(HashMap<Key, Entry>, bool)> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Default::default()),
+        Err(err) => return Err(err.into()),
+    };
+    // Decode each row separately so a single type error cannot hide its neighbors.
+    let file: CacheFile<serde_json::Value> = serde_json::from_slice(&bytes)?;
+    if file.version != CACHE_VERSION {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "unsupported cache version").into());
+    }
+    let now = now_unix();
+    let count = file.entries.len();
+    let mut entries = HashMap::new();
+    for row in file.entries {
+        let Ok(stored) = serde_json::from_value::<StoredEntry>(row) else {
+            continue;
+        };
+        if !fresh(stored.stored_at, now, ttl)
+            || !cacheable(&stored.site, &stored.outcome)
+            || Username::new(&stored.username).is_err()
+        {
+            continue;
+        }
+        entries.insert(
+            (stored.site, stored.username),
+            Entry {
+                signature: stored.signature,
+                stored_at: stored.stored_at,
+                outcome: stored.outcome,
+            },
+        );
+    }
+    let prune = entries.len() != count;
+    Ok((entries, prune))
+}
+
+fn parent_dir(path: &Path) -> &Path {
+    path.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+}
+
+fn generation_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".generation");
+    PathBuf::from(name)
+}
+
+fn generation(path: &Path) -> io::Result<u64> {
+    match File::open(generation_path(path)) {
+        Ok(mut file) => {
+            let mut bytes = [0; 8];
+            io::Read::read_exact(&mut file, &mut bytes)?;
+            Ok(u64::from_le_bytes(bytes))
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(0),
+        Err(err) => Err(err),
+    }
+}
+
+fn lock_cache(path: &Path) -> io::Result<File> {
+    // Never unlink the lock. Replacing it would let concurrent writers lock different files.
+    let mut name = path.as_os_str().to_owned();
+    name.push(".lock");
+    let file = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(name)?;
+    fs4::FileExt::lock(&file)?;
+    Ok(file)
+}
+
+fn replace_cache(path: &Path, write: impl FnOnce(&mut File) -> Result<()>) -> Result<()> {
+    let mut tmp = tempfile::NamedTempFile::new_in(parent_dir(path))?;
+    write(tmp.as_file_mut())?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(path).map_err(|err| err.error)?;
+    Ok(())
 }
 
 impl Cache {
@@ -72,52 +179,26 @@ impl Cache {
     /// cache (a warning is logged). The cache should never be the reason a
     /// scan fails.
     pub fn load(path: PathBuf, ttl: Duration) -> Self {
-        let mut cache = Self {
+        // Read the generation first. A racing clear removes the JSON before
+        // publishing a new generation, so a pre-clear snapshot cannot acquire it.
+        let generation = generation(&path).unwrap_or_else(|err| {
+            tracing::warn!(error = %err, "cache generation unavailable");
+            0
+        });
+        let (entries, prune) = read_snapshot(&path, ttl).unwrap_or_else(|err| {
+            tracing::warn!(error = %err, path = %path.display(), "cache read failed; starting empty");
+            Default::default()
+        });
+        Self {
             path,
             ttl,
-            entries: HashMap::new(),
-            dirty: false,
-        };
-        let bytes = match std::fs::read(&cache.path) {
-            Ok(b) => b,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return cache,
-            Err(err) => {
-                tracing::warn!(error = %err, path = %cache.path.display(), "cache read failed");
-                return cache;
-            }
-        };
-        let parsed: CacheFile = match serde_json::from_slice(&bytes) {
-            Ok(f) => f,
-            Err(err) => {
-                tracing::warn!(error = %err, "cache file corrupt; starting empty");
-                return cache;
-            }
-        };
-        if parsed.version != CACHE_VERSION {
-            tracing::info!(
-                found = parsed.version,
-                expected = CACHE_VERSION,
-                "cache version mismatch; starting empty"
-            );
-            return cache;
+            entries,
+            generation,
+            pending: Mutex::new(Pending {
+                prune,
+                ..Pending::default()
+            }),
         }
-        let now = now_unix();
-        let ttl_secs = ttl.as_secs();
-        for stored in parsed.entries {
-            if now.saturating_sub(stored.stored_at) > ttl_secs {
-                cache.dirty = true; // expired entry pruned; persist the smaller file
-                continue;
-            }
-            cache.entries.insert(
-                (stored.site, stored.username),
-                Entry {
-                    signature: stored.signature,
-                    stored_at: stored.stored_at,
-                    outcome: stored.outcome,
-                },
-            );
-        }
-        cache
     }
 
     /// Look up a cached outcome for `site` + `username`.
@@ -130,7 +211,7 @@ impl Cache {
         if entry.signature != signature(site) {
             return None;
         }
-        if now_unix().saturating_sub(entry.stored_at) > self.ttl.as_secs() {
+        if !fresh(entry.stored_at, now_unix(), self.ttl) {
             return None;
         }
         let mut outcome = entry.outcome.clone();
@@ -138,12 +219,17 @@ impl Cache {
         Some(outcome)
     }
 
-    /// Store an outcome. `Uncertain` outcomes are ignored (not cached).
+    /// Ignore uncertain outcomes and outcomes belonging to another site.
     pub fn put(&mut self, site: &Site, username: &Username, outcome: CheckOutcome) {
-        if matches!(outcome.kind, MatchKind::Uncertain) {
+        if !cacheable(&site.name, &outcome) {
             return;
         }
         let key = (site.name.clone(), username.as_str().to_owned());
+        self.pending
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner)
+            .keys
+            .insert(key.clone());
         self.entries.insert(
             key,
             Entry {
@@ -152,42 +238,61 @@ impl Cache {
                 outcome,
             },
         );
-        self.dirty = true;
     }
 
     /// Persist the cache to disk if anything changed since load. Writes
     /// atomically (temp file + rename) and creates parent directories.
+    /// If the latest snapshot cannot be read or has an unsupported version,
+    /// preserve it and return an error. Pending puts remain available to retry.
+    /// A clear since load invalidates the entire handle. Reload before writing.
     pub fn save(&self) -> Result<()> {
-        if !self.dirty {
+        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
+        if pending.keys.is_empty() && !pending.prune {
             return Ok(());
         }
-        if let Some(parent) = self.path.parent() {
-            std::fs::create_dir_all(parent)?;
+        fs::create_dir_all(parent_dir(&self.path))?;
+        let _lock = lock_cache(&self.path)?;
+        if generation(&self.path)? != self.generation {
+            return Err(io::Error::other("cache cleared since load; reload before saving").into());
         }
-        let mut entries: Vec<StoredEntry> = self
-            .entries
-            .iter()
-            .map(|((site, username), entry)| StoredEntry {
-                site: site.clone(),
-                username: username.clone(),
-                signature: entry.signature,
-                stored_at: entry.stored_at,
-                outcome: entry.outcome.clone(),
-            })
-            .collect();
-        entries.sort_by(|a, b| {
-            a.site
-                .cmp(&b.site)
-                .then_with(|| a.username.cmp(&b.username))
-        });
-        let file = CacheFile {
-            version: CACHE_VERSION,
-            entries,
-        };
-        let json = serde_json::to_string_pretty(&file)?;
-        let tmp = self.path.with_extension("json.tmp");
-        std::fs::write(&tmp, json)?;
-        std::fs::rename(&tmp, &self.path)?;
+        let (mut latest, mut changed) = read_snapshot(&self.path, self.ttl)?;
+        let now = now_unix();
+        for key in &pending.keys {
+            let entry = &self.entries[key];
+            if fresh(entry.stored_at, now, self.ttl) {
+                latest.insert(key.clone(), entry.clone());
+                changed = true;
+            }
+        }
+        if changed {
+            let mut entries: Vec<StoredEntry> = latest
+                .into_iter()
+                .map(|((site, username), entry)| StoredEntry {
+                    site,
+                    username,
+                    signature: entry.signature,
+                    stored_at: entry.stored_at,
+                    outcome: entry.outcome,
+                })
+                .collect();
+            entries.sort_by(|a, b| {
+                a.site
+                    .cmp(&b.site)
+                    .then_with(|| a.username.cmp(&b.username))
+            });
+            let file = CacheFile {
+                version: CACHE_VERSION,
+                entries,
+            };
+            replace_cache(&self.path, |tmp| {
+                let mut writer = io::BufWriter::new(tmp);
+                serde_json::to_writer_pretty(&mut writer, &file)?;
+                io::Write::flush(&mut writer)?;
+                Ok(())
+            })?;
+        }
+        *pending = Pending::default();
+        drop(pending);
         Ok(())
     }
 
@@ -203,11 +308,18 @@ impl Cache {
 
     /// Delete the cache file at `path`. A missing file is not an error.
     pub fn clear(path: &Path) -> Result<()> {
-        match std::fs::remove_file(path) {
-            Ok(()) => Ok(()),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(err) => Err(err.into()),
+        fs::create_dir_all(parent_dir(path))?;
+        let _lock = lock_cache(path)?;
+        let next = generation(path)?.wrapping_add(1);
+        match fs::remove_file(path) {
+            Ok(()) => (),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => (),
+            Err(err) => return Err(err.into()),
         }
+        replace_cache(&generation_path(path), |tmp| {
+            io::Write::write_all(tmp, &next.to_le_bytes())?;
+            Ok(())
+        })
     }
 
     /// Default cache file location: `$XDG_CACHE_HOME/adler/cache.json`,
@@ -293,21 +405,13 @@ mod tests {
         }
     }
 
-    fn tmp_path(tag: &str) -> PathBuf {
-        let mut p = std::env::temp_dir();
-        p.push(format!(
-            "adler-cache-test-{tag}-{}.json",
-            std::process::id()
-        ));
-        p
-    }
-
     fn empty_cache(ttl: Duration) -> Cache {
         Cache {
-            path: tmp_path("mem"),
+            path: PathBuf::new(),
             ttl,
             entries: HashMap::new(),
-            dirty: false,
+            pending: Mutex::default(),
+            generation: 0,
         }
     }
 
@@ -376,8 +480,8 @@ mod tests {
 
     #[test]
     fn save_and_load_round_trip() {
-        let path = tmp_path("roundtrip");
-        let _ = std::fs::remove_file(&path);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.json");
         let s = site("Example");
         let user = Username::new("alice").unwrap();
         {
@@ -385,15 +489,15 @@ mod tests {
             cache.put(&s, &user, outcome(MatchKind::Found));
             cache.save().unwrap();
         }
-        let reloaded = Cache::load(path.clone(), Duration::from_secs(3600));
+        let reloaded = Cache::load(path, Duration::from_secs(3600));
         let got = reloaded.get(&s, &user).unwrap();
         assert_eq!(got.kind, MatchKind::Found);
-        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
     fn load_drops_expired_entries() {
-        let path = tmp_path("expiry");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.json");
         // Write a cache file by hand with a stored_at two hours in the past.
         let file = CacheFile {
             version: CACHE_VERSION,
@@ -407,28 +511,162 @@ mod tests {
         };
         std::fs::write(&path, serde_json::to_string(&file).unwrap()).unwrap();
         // TTL of 1 hour → the 2-hour-old entry is pruned.
-        let reloaded = Cache::load(path.clone(), Duration::from_secs(3600));
+        let reloaded = Cache::load(path, Duration::from_secs(3600));
         assert!(reloaded.is_empty());
-        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
     fn corrupt_file_yields_empty_cache() {
-        let path = tmp_path("corrupt");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.json");
         std::fs::write(&path, b"this is not json {{{").unwrap();
-        let cache = Cache::load(path.clone(), Duration::from_secs(3600));
+        let cache = Cache::load(path, Duration::from_secs(3600));
         assert!(cache.is_empty());
-        let _ = std::fs::remove_file(&path);
     }
 
     #[test]
     fn clear_removes_file_and_tolerates_missing() {
-        let path = tmp_path("clear");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.json");
         std::fs::write(&path, b"{}").unwrap();
         Cache::clear(&path).unwrap();
         assert!(!path.exists());
         // Second clear on a missing file is fine.
         Cache::clear(&path).unwrap();
+    }
+
+    #[test]
+    fn merges_independent_writers_and_never_replays_saved_entries_after_clear() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.json");
+        let load = || Cache::load(path.clone(), Duration::from_secs(300));
+        let (mut a, mut b) = (load(), load());
+        let (alice, bob) = (
+            Username::new("alice").unwrap(),
+            Username::new("bob").unwrap(),
+        );
+        let s = site("Example");
+        a.put(&s, &alice, outcome(MatchKind::Found));
+        b.put(&s, &bob, outcome(MatchKind::NotFound));
+        a.save().unwrap();
+        b.save().unwrap();
+        let mut stale = load();
+        assert_eq!(stale.len(), 2);
+        stale.put(&s, &bob, outcome(MatchKind::NotFound));
+
+        Cache::clear(&path).unwrap();
+        a.save().unwrap();
+        b.save().unwrap();
+        assert!(!path.exists());
+        assert!(stale.save().is_err());
+        assert!(!path.exists());
+        let mut new = load();
+        new.put(&s, &bob, outcome(MatchKind::Found));
+        new.save().unwrap();
+        stale.put(&s, &alice, outcome(MatchKind::Found));
+        assert!(stale.save().is_err());
+        let current = load();
+        assert_eq!(current.len(), 1);
+        assert!(current.get(&s, &alice).is_none());
+        assert_eq!(current.get(&s, &bob).unwrap().kind, MatchKind::Found);
+    }
+
+    #[test]
+    fn invalid_rows_are_pruned_individually_and_clock_rollback_is_a_miss() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.json");
+        let ttl = Duration::from_secs(300);
+        let mut cache = Cache::load(path.clone(), ttl);
+        let s = site("Example");
+        let alice = Username::new("alice").unwrap();
+        cache.put(&site("Other"), &alice, outcome(MatchKind::Found));
+        assert!(cache.is_empty());
+        cache.put(&s, &alice, outcome(MatchKind::Found));
+        cache.save().unwrap();
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        let rows = json["entries"].as_array_mut().unwrap();
+        for name in ["future", "wrong", "uncertain", "malformed", "bad name"] {
+            let mut row = rows[0].clone();
+            row["username"] = name.into();
+            match name {
+                "future" => row["stored_at"] = u64::MAX.into(),
+                "wrong" => row["outcome"]["site"] = "Other".into(),
+                "uncertain" => {
+                    row["outcome"] = serde_json::to_value(outcome(MatchKind::Uncertain)).unwrap();
+                }
+                "malformed" => row["stored_at"] = "broken".into(),
+                _ => {}
+            }
+            rows.push(row);
+        }
+        std::fs::write(&path, json.to_string()).unwrap();
+        let mut loaded = Cache::load(path.clone(), ttl);
+        assert_eq!(loaded.len(), 1);
+        assert!(loaded.get(&s, &alice).is_some());
+        loaded.save().unwrap();
+        let file: CacheFile = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(file.entries.len(), 1);
+        loaded.entries.values_mut().next().unwrap().stored_at = u64::MAX;
+        assert!(loaded.get(&s, &alice).is_none());
+    }
+
+    #[test]
+    fn simultaneous_writers_preserve_disjoint_updates() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.json");
+        let ttl = Duration::from_secs(300);
+        let barrier = std::sync::Barrier::new(4);
+        std::thread::scope(|scope| {
+            for name in ["a", "b", "c", "d"] {
+                let mut cache = Cache::load(path.clone(), ttl);
+                let barrier = &barrier;
+                scope.spawn(move || {
+                    cache.put(
+                        &site("Example"),
+                        &Username::new(name).unwrap(),
+                        outcome(MatchKind::Found),
+                    );
+                    barrier.wait();
+                    cache.save().unwrap();
+                });
+            }
+        });
+        assert_eq!(Cache::load(path, ttl).len(), 4);
+    }
+
+    #[test]
+    fn interrupted_write_keeps_snapshot_and_removes_partial_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.json");
+        fs::write(&path, b"original").unwrap();
+        let interrupted = replace_cache(&path, |tmp| {
+            io::Write::write_all(tmp, b"partial")?;
+            Err(io::Error::from(io::ErrorKind::Interrupted).into())
+        });
+        assert!(interrupted.is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"original");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn failed_merge_preserves_unknown_version_and_can_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.json");
+        let ttl = Duration::from_secs(300);
+        let mut cache = Cache::load(path.clone(), ttl);
+        cache.put(
+            &site("Example"),
+            &Username::new("alice").unwrap(),
+            outcome(MatchKind::Found),
+        );
+        let newer = br#"{"version":999,"entries":[]}"#;
+        fs::write(&path, newer).unwrap();
+        assert!(cache.save().is_err());
+        assert_eq!(fs::read(&path).unwrap(), newer);
+        fs::remove_file(&path).unwrap();
+        cache.save().unwrap();
+        assert_eq!(Cache::load(path, ttl).len(), 1);
     }
 
     #[test]

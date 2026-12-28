@@ -850,6 +850,7 @@
         }
       ],
       "tags": [
+        "nsfw",
         "source:maigret"
       ],
       "known_present": "DemiDevil"
@@ -11192,6 +11193,7 @@
       ],
       "regex_check": "^[^\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uac00-\\ud7af\\uf900-\\ufaff]+$",
       "tags": [
+        "nsfw",
         "porn",
         "source:maigret"
       ],
@@ -12261,6 +12263,7 @@
         }
       ],
       "tags": [
+        "nsfw",
         "source:maigret"
       ],
       "known_present": "uehkon89"
@@ -23733,6 +23736,7 @@
         }
       ],
       "tags": [
+        "nsfw",
         "bot-protected",
         "source:maigret"
       ],
@@ -31190,6 +31194,7 @@
         }
       ],
       "tags": [
+        "nsfw",
         "source:maigret"
       ],
       "known_present": "medroxy"
@@ -32577,6 +32582,7 @@
         }
       ],
       "tags": [
+        "nsfw",
         "source:maigret"
       ],
       "known_present": "adam"
@@ -32876,6 +32882,7 @@
         }
       ],
       "tags": [
+        "nsfw",
         "porn",
         "source:maigret"
       ],
@@ -33728,6 +33735,7 @@
         }
       ],
       "tags": [
+        "nsfw",
         "source:maigret"
       ],
       "known_present": "test"

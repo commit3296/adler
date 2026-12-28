@@ -89,6 +89,21 @@ describe("scanActions", () => {
         vi.restoreAllMocks();
     });
 
+    it("keeps cancelled rows partial and ignores stale predecessor events", () => {
+        const { actions, store } = createActions();
+        actions.beginScan("scan-1", "alice", 2, filterAtStart);
+        actions.appendOutcome(github);
+        actions.markCancelled("scan-1", 35);
+        actions.resumeScan();
+        expect(store.scan?.elapsedMs).toBe(35);
+        expect(store.scan?.status).toBe("cancelled");
+        expect(store.scan?.summary).toBeNull();
+        expect(store.scan?.outcomes).toEqual([github]);
+        actions.rebindScanAfterRefilter("scan-2", 1, filterAtStart);
+        actions.markCancelled("scan-1");
+        expect(store.scan?.status).toBe("running");
+    });
+
     it("starts a scan and deduplicates streamed outcomes into buckets", () => {
         const { actions, store } = createActions();
 

@@ -1,0 +1,18 @@
+{
+  "base_default": {
+    "entries": 1821,
+    "names_sha256": "23e748fb2d804bded10812ade1fd8722a0208df043ad64f764da7deb2a7f1a50"
+  },
+  "default": {
+    "entries": 2205,
+    "names_sha256": "f566c1fd732222667a9db67c1b2f2ea3500518a25b9d228d7851b0d255820117"
+  },
+  "disabled_sha256": "9d210f5a3d3b525a227e4c01d9ad68000d353911d8e5df4d081a945154207063",
+  "disabled_winners_sha256": "e069454e78949dad5d9f600f6c97604295015e9f999caab970b66b0c7253d32e",
+  "duplicate_targets_sha256": "0b3321732d0574d2308dd85453b1d237e35b7474dac02a452cda0abfe5eeb7b9",
+  "enabled": {
+    "entries": 2246,
+    "names_sha256": "8eeb0d8113f4803caf24a26915710a05bce1f681264770e63d01c9d3b32a785b"
+  },
+  "overlaps_sha256": "7e4c2bbf4211cfeea9a063b7225daf96b0778319d042c8b39843c931fe417848"
+}

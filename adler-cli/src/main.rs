@@ -452,9 +452,9 @@ pub(crate) struct Cli {
     #[arg(long, value_name = "PATH", help_heading = "Batch & enrichment")]
     pub(crate) input: Option<PathBuf>,
 
-    /// Monitor mode: scan fresh, diff the found accounts against the last
-    /// run's snapshot, report new/removed ones, and save a fresh snapshot
-    /// (under the cache dir). Pair with `--interval` to keep watching.
+    /// Monitor changes against the last confirmed matches in the cache
+    /// directory. Uncertain and unchecked profiles stay in the snapshot
+    /// until explicitly reported not found. Repeat with `--interval`.
     #[arg(long, help_heading = "Batch & enrichment")]
     pub(crate) watch: bool,
 

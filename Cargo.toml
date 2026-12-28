@@ -57,7 +57,8 @@ anyhow = "1"
 # so we drop both and save the tables.
 indicatif = { version = "0.18", default-features = false }
 fastrand = "2"
-scraper = "0.27"
+fs4 = "1.1"
+scraper = "0.29"
 regex = "1"
 # Browser backend (bot-protected sites). chromiumoxide drives Chrome via the
 # CDP, used by both the local launcher and the Browserbase cloud adapter
@@ -68,8 +69,10 @@ chromiumoxide = { version = "0.9", default-features = false }
 # chromiumoxide pulls async-tungstenite without any TLS feature, so
 # `Browser::connect(wss://...)` fails with "TLS support not compiled in"
 # on cloud-CDP endpoints. Declare async-tungstenite ourselves with rustls
-# + webpki-roots so cargo's feature unification gives chromiumoxide TLS.
-async-tungstenite = { version = "0.34", default-features = false, features = ["tokio-runtime", "tokio-rustls-webpki-roots"] }
+# + webpki-roots so Cargo unifies features. Match the 0.32 series used
+# by chromiumoxide 0.9.1. A newer minor creates a second copy without
+# enabling TLS on the one chromiumoxide actually uses.
+async-tungstenite = { version = "0.32", default-features = false, features = ["tokio-runtime", "tokio-rustls-webpki-roots"] }
 secrecy = "0.10"
 async-trait = "0.1"
 url = "2"
@@ -127,7 +130,7 @@ insta = { version = "1", features = ["yaml", "filters"] }
 assert_cmd = "2"
 predicates = "3"
 tempfile = "3"
-criterion = { version = "0.7", features = ["async_tokio"] }
+criterion = { version = "0.8", features = ["async_tokio"] }
 proptest = "1"
 
 [workspace.lints.rust]

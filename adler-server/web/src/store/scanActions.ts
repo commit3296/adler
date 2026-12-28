@@ -250,6 +250,11 @@ export function createScanActions({
             if (!store.scan || store.scan.status !== "running") return;
             set("scan", "elapsedMs", Date.now() - store.scan.startedAtMs);
         },
+        markCancelled(id: string, elapsedMs?: number) {
+            if (store.scan?.id !== id || store.scan.status === "finished") return;
+            if (elapsedMs !== undefined) set("scan", "elapsedMs", elapsedMs);
+            set("scan", "status", "cancelled");
+        },
         pauseScan() {
             if (!store.scan || store.scan.status !== "running") return;
             set("scan", "status", "stopped");

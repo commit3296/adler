@@ -1,0 +1,148 @@
+{
+  "cases": [
+    {
+      "expected": "found",
+      "id": "present-01",
+      "observed": "found"
+    },
+    {
+      "expected": "found",
+      "id": "present-02",
+      "observed": "found"
+    },
+    {
+      "expected": "found",
+      "id": "present-03",
+      "observed": "found"
+    },
+    {
+      "expected": "found",
+      "id": "present-04",
+      "observed": "not_found"
+    },
+    {
+      "expected": "found",
+      "id": "present-05",
+      "observed": "uncertain"
+    },
+    {
+      "expected": "found",
+      "id": "present-06",
+      "observed": "uncertain"
+    },
+    {
+      "expected": "not_found",
+      "id": "absent-01",
+      "observed": "not_found"
+    },
+    {
+      "expected": "not_found",
+      "id": "absent-02",
+      "observed": "not_found"
+    },
+    {
+      "expected": "not_found",
+      "id": "absent-03",
+      "observed": "not_found"
+    },
+    {
+      "expected": "not_found",
+      "id": "absent-04",
+      "observed": "found"
+    },
+    {
+      "expected": "not_found",
+      "id": "absent-05",
+      "observed": "uncertain"
+    },
+    {
+      "expected": "not_found",
+      "id": "absent-06",
+      "observed": "uncertain"
+    }
+  ],
+  "input_sha256": {
+    "sites.json": "e7b814468d7d597d5e420ced350fad48bc101035262c3f65a9f2d84ee650dd75",
+    "sites_wmn.json": "cb3078263812bdb3b53aafe5f1fb800f5fdfc5e1ca7e416ba7a57268f4590131"
+  },
+  "metadata": {
+    "files": {
+      "sites.json": {
+        "disabled": 63,
+        "disabled_duplicate": 59,
+        "disabled_honest_limits": 4,
+        "disabled_other": 0,
+        "disabled_reason_missing": 0,
+        "enabled_with_reason": 0,
+        "entries": 1900,
+        "freshness_unknown": 1900,
+        "known_present_blue_only": 184,
+        "known_present_blue_with_others": 0,
+        "known_present_missing": 1,
+        "known_present_other": 1715,
+        "source_maigret": 1540,
+        "source_other": 0,
+        "source_sherlock": 0,
+        "source_tag_missing": 360,
+        "source_tag_multiple": 0,
+        "source_wmn": 0,
+        "tags_missing": 246
+      },
+      "sites_wmn.json": {
+        "disabled": 2,
+        "disabled_duplicate": 2,
+        "disabled_honest_limits": 0,
+        "disabled_other": 0,
+        "disabled_reason_missing": 0,
+        "enabled_with_reason": 0,
+        "entries": 675,
+        "freshness_unknown": 675,
+        "known_present_blue_only": 0,
+        "known_present_blue_with_others": 13,
+        "known_present_missing": 0,
+        "known_present_other": 662,
+        "source_maigret": 0,
+        "source_other": 0,
+        "source_sherlock": 0,
+        "source_tag_missing": 0,
+        "source_tag_multiple": 0,
+        "source_wmn": 675,
+        "tags_missing": 0
+      }
+    },
+    "schema_version": 1,
+    "totals": {
+      "disabled": 65,
+      "disabled_duplicate": 61,
+      "disabled_honest_limits": 4,
+      "disabled_other": 0,
+      "disabled_reason_missing": 0,
+      "enabled_with_reason": 0,
+      "entries": 2575,
+      "freshness_unknown": 2575,
+      "known_present_blue_only": 184,
+      "known_present_blue_with_others": 13,
+      "known_present_missing": 1,
+      "known_present_other": 2377,
+      "source_maigret": 1540,
+      "source_other": 0,
+      "source_sherlock": 0,
+      "source_tag_missing": 360,
+      "source_tag_multiple": 0,
+      "source_wmn": 675,
+      "tags_missing": 246
+    }
+  },
+  "metadata_script_sha256": "1517ad4df7bf2d98cf1af6885ef108007e67309a78ee0b3a2d2a976587735a9d",
+  "release_commit": "95a9f36226d178a789945de83e3fb409fdb38b29",
+  "suite_sha256": "cb807783d038f44cb6a7dce3798fd590f7a98de5ea59144eac40eff877a1fe84",
+  "synthetic": {
+    "fn": 1,
+    "fp": 1,
+    "tn": 3,
+    "tp": 3,
+    "uncertain_negative": 2,
+    "uncertain_positive": 2
+  },
+  "version": "v0.18.0"
+}

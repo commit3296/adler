@@ -1,74 +1,104 @@
-# Registry quality checks
+# Offline registry and vote checks
 
-These checks measure two things independently. The metadata audit counts fields in
-both input files before merging. The synthetic test checks how the Rust vote
-aggregator handles artificial inputs, including conflicting and missing votes.
-Neither check contacts sites or estimates accuracy on public profiles.
+The metadata audit counts fields in the two input files. The merge audit
+checks the catalog that reaches users. The synthetic suite records how
+the vote aggregator handles artificial inputs. These checks make no
+external requests and cannot estimate live accuracy.
 
-## Check the current tree
+## Reproduce CI locally
 
-Use Python 3.11 or later and the repository Rust toolchain. Run these commands
-from the repository root after fetching the locked Cargo dependencies.
+Use Python 3.11 or later, Git with the release tags and objects for
+v0.16.0 through v0.18.0, and the repository Rust toolchain with cached
+locked dependencies. Run from the repository root after building the Web UI.
 
 ```sh
+set -e
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+python3 -m unittest discover -s bench -p 'test_analyze.py'
 python3 -m unittest discover -s bench/registry-quality
-python3 bench/registry-quality/metadata.py
-cargo test --locked --offline -p adler-core --lib synthetic_quality
-python3 bench/registry-quality/snapshot.py > current.json
-python3 bench/registry-quality/compare.py bench/registry-quality/history/v0.17.0.json current.json
+cargo build --locked --offline -p adler-cli
+target/debug/adler --list-sites > "$work/default"
+target/debug/adler --list-sites --nsfw > "$work/enabled"
+target/debug/adler --list-sites --no-wmn > "$work/base"
+python3 bench/registry-quality/merge_audit.py --check \
+  --listing "$work/default" --enabled-listing "$work/enabled" --base-listing "$work/base"
+python3 bench/registry-quality/snapshot.py > "$work/current.json"
+python3 bench/registry-quality/compare.py \
+  bench/registry-quality/history/v0.18.0.json "$work/current.json"
 ```
 
-CI runs the comparison after the workspace tests. An increase in false positives,
-false negatives or either class's uncertain count fails the comparison. A decrease
-in one cannot compensate for an increase in another. Numeric metadata changes are
-reported separately. Review these changes even when the synthetic comparison passes.
+### Review metadata coverage
+
+Run `python3 bench/registry-quality/merge_audit.py --table` to regenerate
+the [current metadata table](../../docs/v0.19.0-registry.md#stage-7-metadata-coverage-unreleased).
+The Python tests compare this table with the bundled data. Update only
+the current section when a denominator changes. The historical release
+audit stays fixed.
+
+### Review catalog changes
+
+`merge_audit.py` without arguments prints aggregate counts and proposed
+fingerprints. With `--check`, compare all three actual name lists against
+the independent model and [reviewed fingerprints](merge_review.json).
+Names are sorted with multiplicity before hashing. The review also covers
+overlap pairs and templates, disabled reasons, disabled winners and
+canonical references. An unchanged total can conceal a substitution.
+
+When a check fails, inspect the source diff, account for the affected
+rows and explain each policy decision in the [registry review](../../docs/v0.19.0-registry.md).
+After reviewing the CLI lists, update the manifest from the report's
+`review` object. Never accept a missing or disabled canonical target.
+Resolve conflicting restrictions in the data so that the base-only
+catalog also protects them. The Rust loader additionally carries the
+stricter label at merge time.
+
+### Interpret synthetic comparisons
+
+The 12 cases in [votes-v1](../../adler-core/src/synthetic_quality.rs)
+have stable IDs and independent labels. Each case records its observed
+verdict. Comparison checks both IDs and counters. Even an improvement
+requires review. Input digest changes are reported separately from
+metadata deltas. A digest can change while aggregate counts stay equal.
 
 | Exit | Meaning |
 | --- | --- |
-| 0 | Comparable, with no increase in a guarded count |
-| 1 | At least one guarded count increased |
-| 2 | Invalid arguments, missing counts, inconsistent totals or another invalid report |
-| 3 | Different audit or synthetic suite digest, or different class sizes |
+| 0 | Comparable reports with no changed cases or increased error counts |
+| 1 | A guarded count increased or a case verdict changed |
+| 2 | Invalid input, missing provenance or inconsistent accounting |
+| 3 | Different measurement code, case support or class sizes |
 
-## Reproduce the release history
+Reports for a working tree require its Cargo version, a null release
+commit and the hashes of both local registry files. A release must match
+the local tag's commit and both tagged blobs. CI also pins the reviewed
+baseline file digest. Use a trusted checkout. A matching input hash alone
+does not establish who produced an imported report.
 
-The [v0.16.0](history/v0.16.0.json) and [v0.17.0](history/v0.17.0.json)
-reports use the same test module and metadata audit. Each records the release
-commit, input file hashes and the hashes of both measurement scripts.
-Use trusted local tags and Git, tar and Cargo. To prime the Cargo cache for
-an older release, run `cargo fetch --locked` in a checkout of that release.
+## Reproduce a release snapshot
 
 ```sh
-python3 bench/registry-quality/snapshot.py --tag v0.16.0 > before.json
-python3 bench/registry-quality/snapshot.py --tag v0.17.0 > after.json
-python3 bench/registry-quality/compare.py before.json after.json
+python3 bench/registry-quality/snapshot.py --tag v0.18.0 > before.json
+cmp before.json bench/registry-quality/history/v0.18.0.json
 ```
 
-The command extracts the tag into a temporary directory, installs the current
-test module and compiles that release with its own lockfile and isolated build
-directory. The original working tree stays in place. Recreating an older
-snapshot therefore requires the older dependencies in the local cache.
+The command extracts the tag into a temporary directory, installs the
+current test module and compiles that release with its own lockfile and
+isolated build directory. The original working tree stays in place.
+The release dependencies must already be cached.
 
-The suite digest covers the entire [Rust test module](../../adler-core/src/synthetic_quality.rs).
-If it changes, rerun both releases with the same new suite before comparing.
-When advancing the baseline, review the results first, keep previous releases
-in history and update the CI reference. If the metadata script changes, rebuild
-both reports. The comparison suppresses metadata differences until the audit
-digests match. It checks the v1 schema and reconciles totals with both files.
+The [v0.18.0 baseline](history/v0.18.0.json) was rebuilt with case IDs.
+The published aggregate-only file cannot substitute for it. The existing
+[v0.16.0](history/v0.16.0.json) and [v0.17.0](history/v0.17.0.json)
+reports can still be compared with each other under the original suite.
+After a measurement code change, regenerate both sides with the same
+suite and metadata script. Review the per-case differences before
+updating the baseline and its SHA-256 in CI.
 
 ## Read the counts
 
-- The metadata denominator includes disabled and overlapping entries. A source
-  tag describes attribution. A missing tag leaves attribution unresolved at the
-  entry level. The schema has no per-entry verification date. File timestamps
-  and example values cannot establish freshness.
-- The example value `blue` is tracked because it can be a placeholder. Its
-  presence alone gives no evidence that an example is valid or invalid.
-- The synthetic inputs are votes with manually assigned truth labels. The
-  test skips networking, response parsing and site-specific rules. Six cases
-  assume presence and six assume absence. Some deliberately contain errors.
-- Decided cases equal TP + TN + FP + FN. Coverage divides decided cases by all
-  cases. Accuracy among decisions divides TP + TN by decided cases. The
-  false-positive and false-negative rates among decisions use FP + TN and
-  FN + TP respectively. Undefined ratios are null. Each class has a separate
-  uncertain count. Run the Rust test with `-- --nocapture` to see the ratios.
+The metadata denominator includes disabled and overlapping entries.
+A source tag describes attribution. Neither a tag, a file timestamp nor
+a sample value establishes verification. See the
+[measurement review](../../docs/v0.19.0-measurement.md) for denominators
+and the [legacy scoring contract](../README.md#scoring-saved-results-offline)
+for missing results, abstentions, timing and cohort coverage.

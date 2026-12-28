@@ -135,36 +135,43 @@ pub(crate) async fn run_scan(cli: &Cli, client: &Client, sites: &[Site]) -> Resu
     Ok(code)
 }
 
-/// New / removed found accounts between two scans of the same username.
+/// Last confirmed positives survive gaps, including across process restarts.
+#[derive(Default)]
 struct WatchDiff {
-    /// Accounts found now that weren't in the previous snapshot.
     added: Vec<CheckOutcome>,
-    /// Site names that were found before but aren't now.
     removed: Vec<String>,
+    snapshot: Vec<CheckOutcome>,
+    uncertain: usize,
+    omitted: usize,
 }
 
-/// Diff the found-account set: which sites newly appeared, which disappeared.
-/// Pure over its inputs — the testable core of `--watch`.
 fn diff_found(previous: &[CheckOutcome], current: &[CheckOutcome]) -> WatchDiff {
-    let prev_sites: std::collections::HashSet<&str> =
-        previous.iter().map(|o| o.site.as_str()).collect();
-    let now_sites: std::collections::HashSet<&str> = current
-        .iter()
-        .filter(|o| o.kind.is_found())
-        .map(|o| o.site.as_str())
-        .collect();
-
-    let added = current
-        .iter()
-        .filter(|o| o.kind.is_found() && !prev_sites.contains(o.site.as_str()))
-        .cloned()
-        .collect();
-    let removed = previous
-        .iter()
-        .filter(|o| !now_sites.contains(o.site.as_str()))
-        .map(|o| o.site.clone())
-        .collect();
-    WatchDiff { added, removed }
+    // Permutations may check more than one profile at a site.
+    fn key(o: &CheckOutcome) -> (&str, &str) {
+        (&o.site, &o.url)
+    }
+    let prior: std::collections::HashSet<_> = previous.iter().map(key).collect();
+    let now: std::collections::HashMap<_, _> = current.iter().map(|o| (key(o), o.kind)).collect();
+    let mut diff = WatchDiff::default();
+    for row in current.iter().filter(|o| o.kind.is_found()) {
+        if !prior.contains(&key(row)) {
+            diff.added.push(row.clone());
+        }
+        diff.snapshot.push(row.clone());
+    }
+    for row in previous {
+        match now.get(&key(row)) {
+            Some(MatchKind::Found) => continue,
+            Some(MatchKind::NotFound) => {
+                diff.removed.push(row.site.clone());
+                continue;
+            }
+            Some(MatchKind::Uncertain) => diff.uncertain += 1,
+            None => diff.omitted += 1,
+        }
+        diff.snapshot.push(row.clone());
+    }
+    diff
 }
 
 /// Snapshot file for a username: `<cache dir>/watch/<username>.json`.
@@ -226,42 +233,48 @@ async fn watch_cycle(
     options: ExecutorOptions,
 ) -> Result<()> {
     let outcomes = scan_one(cli, client, sites, username, options, None, None).await;
-    let found_now: Vec<&CheckOutcome> = outcomes.iter().filter(|o| o.kind.is_found()).collect();
+    let found_now = outcomes.iter().filter(|o| o.kind.is_found()).count();
+    let previous = load_watch_snapshot(path);
+    let diff = diff_found(previous.as_deref().unwrap_or_default(), &outcomes);
 
     let stdout = io::stdout();
     let mut out = stdout.lock();
-    match load_watch_snapshot(path) {
+    match previous {
         None => {
             writeln!(
                 out,
-                "watch {username_raw}: baseline recorded — {} found",
-                found_now.len()
+                "watch {username_raw}: baseline recorded — {found_now} found"
             )?;
         }
-        Some(previous) => {
-            let diff = diff_found(&previous, &outcomes);
-            if diff.added.is_empty() && diff.removed.is_empty() {
-                writeln!(
-                    out,
-                    "watch {username_raw}: no change — {} found",
-                    found_now.len()
-                )?;
+        Some(_) => {
+            if diff.added.is_empty()
+                && diff.removed.is_empty()
+                && diff.uncertain + diff.omitted == 0
+            {
+                writeln!(out, "watch {username_raw}: no change — {found_now} found")?;
             } else {
-                writeln!(out, "watch {username_raw}: {} found", found_now.len())?;
+                writeln!(out, "watch {username_raw}: {found_now} found")?;
                 for o in &diff.added {
                     writeln!(out, "  + new:  {:<16} {}", o.site, o.url)?;
                 }
                 for site in &diff.removed {
-                    writeln!(out, "  - gone: {site}")?;
+                    writeln!(out, "  - not found: {site}")?;
+                }
+                if diff.uncertain + diff.omitted > 0 {
+                    writeln!(
+                        out,
+                        "  ? previously found: {} uncertain, {} not checked",
+                        diff.uncertain, diff.omitted
+                    )?;
                 }
             }
         }
     }
 
-    // Persist the current found set as the new baseline.
+    // Keep the existing JSON array format.
     std::fs::create_dir_all(path.parent().unwrap_or(path))
         .with_context(|| format!("creating watch dir for {}", path.display()))?;
-    let json = serde_json::to_string(&found_now).context("serializing snapshot")?;
+    let json = serde_json::to_string(&diff.snapshot).context("serializing snapshot")?;
     std::fs::write(path, json).with_context(|| format!("writing snapshot {}", path.display()))?;
     Ok(())
 }
@@ -788,6 +801,24 @@ mod tests {
         let added: Vec<&str> = diff.added.iter().map(|o| o.site.as_str()).collect();
         assert_eq!(added, ["GitLab"], "only newly-found sites");
         assert_eq!(diff.removed, ["Reddit"], "sites no longer found");
+    }
+
+    #[test]
+    fn watch_preserves_unconfirmed_profiles_across_restarts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("watch.json");
+        let first = [
+            outcome("A", MatchKind::Found),
+            outcome("B", MatchKind::Found),
+        ];
+        let mut other = outcome("B", MatchKind::NotFound);
+        other.url.push_str("-variant");
+        let gap = diff_found(&first, &[outcome("A", MatchKind::Uncertain), other]);
+        assert_eq!((gap.uncertain, gap.omitted), (1, 1));
+        assert_eq!(gap.removed, Vec::<String>::new());
+        std::fs::write(&path, serde_json::to_vec(&gap.snapshot).unwrap()).unwrap();
+        let resumed = diff_found(&load_watch_snapshot(&path).unwrap(), &first);
+        assert!(resumed.added.is_empty() && resumed.removed.is_empty());
     }
 
     #[test]

@@ -74,7 +74,9 @@ pub(super) async fn list_access(State(state): State<AppState>) -> Json<AccessSum
     Json(AccessSummary { egress, sessions })
 }
 
-pub(super) async fn list_scans(State(state): State<AppState>) -> Json<Vec<ScanListEntry>> {
+pub(super) async fn list_scans(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<ScanListEntry>>, ApiError> {
     // Snapshot the in-memory handles out from under the lock so the
     // per-handle `.finished()` awaits don't serialise on the outer
     // map's read guard.
@@ -98,6 +100,8 @@ pub(super) async fn list_scans(State(state): State<AppState>) -> Json<Vec<ScanLi
                 elapsed_ms: u64::try_from(handle.elapsed().as_millis()).unwrap_or(u64::MAX),
                 status: if finished.is_some() {
                     "finished"
+                } else if handle.is_cancelled() {
+                    "cancelled"
                 } else {
                     "running"
                 },
@@ -108,7 +112,10 @@ pub(super) async fn list_scans(State(state): State<AppState>) -> Json<Vec<ScanLi
     // Layer in on-disk archive (older scans evicted from memory).
     // In-memory entries always win — they may still be running.
     if let Some(dir) = &state.scans_dir {
-        for ps in crate::persist::load_all(dir).await {
+        for ps in crate::persist::try_load_all(dir)
+            .await
+            .map_err(|e| ApiError::history(&e))?
+        {
             by_id.entry(ps.scan_id.clone()).or_insert(ScanListEntry {
                 scan_id: ps.scan_id,
                 username: ps.username,
@@ -122,8 +129,11 @@ pub(super) async fn list_scans(State(state): State<AppState>) -> Json<Vec<ScanLi
     }
     let mut entries: Vec<ScanListEntry> = by_id.into_values().collect();
     // Newest first — convenient for a history sidebar.
-    entries.sort_by_key(|e| std::cmp::Reverse(e.started_at_ms));
-    Json(entries)
+    entries.sort_by(|a, b| {
+        crate::persist::history_key(a.started_at_ms, &a.scan_id)
+            .cmp(&crate::persist::history_key(b.started_at_ms, &b.scan_id))
+    });
+    Ok(Json(entries))
 }
 
 pub(super) async fn list_scan_timeline(
@@ -132,7 +142,7 @@ pub(super) async fn list_scan_timeline(
 ) -> Result<Json<crate::persist::ScanTimeline>, ApiError> {
     let username = Username::new(username)
         .map_err(|e| ApiError::bad_request("invalid_username", e.to_string()))?;
-    let scans = load_finished_scans_for_username(&state, username.as_str()).await;
+    let scans = load_finished_scans_for_username(&state, username.as_str()).await?;
     let mut timeline = crate::persist::build_scan_timeline(&scans);
     if timeline.username.is_empty() {
         username.as_str().clone_into(&mut timeline.username);
@@ -187,7 +197,7 @@ pub(super) async fn start_scan(
     }
 
     let site_count = sites.len();
-    let (id, handle, persist_ctx) = register_scan(&state, &req, site_count, None).await;
+    let (id, handle, persist_ctx) = prepare_scan(&state, &req, site_count, None);
 
     // Per-scan client: when egress_names is non-empty, swap the pool
     // for a subset. The new Client shares all other state (throttle,
@@ -199,15 +209,15 @@ pub(super) async fn start_scan(
         Arc::new(state.client.with_egress_subset(&req.egress_names))
     };
 
-    let task = crate::scan::spawn(
-        handle,
+    let work = crate::scan::worker(
+        handle.clone(),
         scan_client,
         Arc::from(sites.into_boxed_slice()),
         username,
         options,
         persist_ctx,
     );
-    state.register_scan_task(id.clone(), task).await;
+    state.admit(id.clone(), handle, None, Some(work)).await?;
 
     Ok(Json(StartScanResponse {
         scan_id: id,
@@ -234,6 +244,9 @@ pub(super) async fn refilter_scan(
         .await
         .ok_or_else(|| ApiError::not_found("scan_not_found", "no scan with that ID"))?;
 
+    if prev_handle.is_cancelled() {
+        return Err(ApiError::cancelled());
+    }
     if prev_handle.is_finished_now() {
         return Err(ApiError::bad_request(
             "scan_finished",
@@ -294,11 +307,6 @@ pub(super) async fn refilter_scan(
         .cloned()
         .collect();
 
-    // Abort the predecessor *after* the snapshot so a probe that
-    // finishes between snapshot and abort can't sneak into the new
-    // scan as a duplicate.
-    state.abort_scan(&prev_id).await;
-
     // Apply per-scan executor knobs.
     let mut options = ExecutorOptions::default();
     if let Some(c) = req.concurrency {
@@ -314,7 +322,7 @@ pub(super) async fn refilter_scan(
 
     let site_count = new_sites.len();
     let (id, handle, persist_ctx) =
-        register_scan(&state, &start_shape, site_count, Some(prev_id.clone())).await;
+        prepare_scan(&state, &start_shape, site_count, Some(prev_id.clone()));
 
     // Pre-populate the new handle with the carried-over outcomes so a
     // subscriber that connects after the refilter sees them
@@ -328,15 +336,17 @@ pub(super) async fn refilter_scan(
         Arc::new(state.client.with_egress_subset(&req.egress_names))
     };
 
-    let task = crate::scan::spawn(
-        handle,
+    let work = crate::scan::worker(
+        handle.clone(),
         scan_client,
         Arc::from(sites_to_probe.into_boxed_slice()),
         username,
         options,
         persist_ctx,
     );
-    state.register_scan_task(id.clone(), task).await;
+    state
+        .admit(id.clone(), handle, Some(&prev_id), Some(work))
+        .await?;
 
     Ok(Json(RefilterResponse {
         scan_id: id,
@@ -353,7 +363,7 @@ fn disabled_matches(catalog: &[Site], req: &StartScanRequest) -> Vec<DisabledSit
         .collect()
 }
 
-async fn register_scan(
+fn prepare_scan(
     state: &AppState,
     req: &StartScanRequest,
     site_count: usize,
@@ -366,7 +376,6 @@ async fn register_scan(
         site_count.max(64),
         Some(request_context(req, &state.catalog, derived_from)),
     );
-    state.insert_scan(id.clone(), handle.clone()).await;
     let persist_ctx = state.scans_dir.as_ref().map(|dir| PersistContext {
         scan_id: id.clone(),
         dir: dir.clone(),
@@ -418,6 +427,12 @@ pub(super) async fn get_scan(
                 site_count: scan.site_count(),
                 finished,
             }),
+            None if scan.is_cancelled() => Json(ScanSnapshot::Cancelled {
+                username: scan.username().to_owned(),
+                site_count: scan.site_count(),
+                elapsed_ms: u64::try_from(scan.elapsed().as_millis()).unwrap_or(u64::MAX),
+                partial: scan.outcomes_snapshot().await,
+            }),
             None => Json(ScanSnapshot::Running {
                 username: scan.username().to_owned(),
                 site_count: scan.site_count(),
@@ -428,9 +443,13 @@ pub(super) async fn get_scan(
     }
     // Fall back to on-disk archive.
     if let Some(dir) = &state.scans_dir
-        && let Some(mut ps) = crate::persist::load(dir, &scan_id).await
+        && let Some(mut ps) = crate::persist::try_load(dir, &scan_id)
+            .await
+            .map_err(|e| ApiError::history(&e))?
     {
-        let related_scans = crate::persist::load_all(dir).await;
+        let related_scans = crate::persist::try_load_all(dir)
+            .await
+            .map_err(|e| ApiError::history(&e))?;
         crate::persist::apply_historical_confidence_overlay(&mut ps, &related_scans);
         return Ok(Json(ScanSnapshot::Finished {
             username: ps.username,
@@ -462,7 +481,7 @@ pub(super) async fn get_scan_report(
     let format = ReportResponseFormat::parse(query.format.as_deref())?;
     let scan_id = ScanId::from(id);
     let scan = load_finished_scan(&state, &scan_id).await?;
-    let related_scans = load_finished_scans_for_username(&state, &scan.username).await;
+    let related_scans = load_finished_scans_for_username(&state, &scan.username).await?;
     let report = crate::persist::build_investigation_report(scan, &related_scans);
 
     Ok(match format {
@@ -512,7 +531,10 @@ pub(super) async fn diff_scans(
     Ok(Json(crate::persist::diff_scans(&previous, &current)))
 }
 
-async fn load_finished_scans_for_username(state: &AppState, username: &str) -> Vec<PersistedScan> {
+async fn load_finished_scans_for_username(
+    state: &AppState,
+    username: &str,
+) -> Result<Vec<PersistedScan>, ApiError> {
     let handles: Vec<(ScanId, ScanHandle)> = {
         let scans = state.scans.read().await;
         scans
@@ -532,14 +554,17 @@ async fn load_finished_scans_for_username(state: &AppState, username: &str) -> V
     }
 
     if let Some(dir) = &state.scans_dir {
-        for scan in crate::persist::load_all(dir).await {
+        for scan in crate::persist::try_load_all(dir)
+            .await
+            .map_err(|e| ApiError::history(&e))?
+        {
             if scan.username == username {
                 by_id.entry(scan.scan_id.clone()).or_insert(scan);
             }
         }
     }
 
-    by_id.into_values().collect()
+    Ok(by_id.into_values().collect())
 }
 
 async fn load_finished_scan(state: &AppState, scan_id: &ScanId) -> Result<PersistedScan, ApiError> {
@@ -547,13 +572,18 @@ async fn load_finished_scan(state: &AppState, scan_id: &ScanId) -> Result<Persis
         if let Some(finished) = scan.finished().await {
             return Ok(scan.snapshot_for_storage(scan_id.clone(), finished));
         }
+        if scan.is_cancelled() {
+            return Err(ApiError::cancelled());
+        }
         return Err(ApiError::bad_request(
             "scan_not_finished",
             "scan is still running",
         ));
     }
     if let Some(dir) = &state.scans_dir
-        && let Some(scan) = crate::persist::load(dir, scan_id).await
+        && let Some(scan) = crate::persist::try_load(dir, scan_id)
+            .await
+            .map_err(|e| ApiError::history(&e))?
     {
         return Ok(scan);
     }
@@ -575,10 +605,17 @@ pub(super) async fn retry_site(
     let scan_id = ScanId::from(id);
 
     // Locate the username for this scan — in-memory first, then disk.
-    let username_raw: String = if let Some(handle) = state.get_scan(&scan_id).await {
+    let live = state.get_scan(&scan_id).await;
+    let username_raw: String = if let Some(handle) = &live {
+        if handle.is_cancelled() {
+            return Err(ApiError::cancelled());
+        }
         handle.username().to_owned()
     } else if let Some(dir) = &state.scans_dir {
-        if let Some(ps) = crate::persist::load(dir, &scan_id).await {
+        if let Some(ps) = crate::persist::try_load(dir, &scan_id)
+            .await
+            .map_err(|e| ApiError::history(&e))?
+        {
             ps.username
         } else {
             return Err(ApiError::not_found(
@@ -602,6 +639,12 @@ pub(super) async fn retry_site(
             ApiError::bad_request("site_not_in_catalog", "site not in current catalog")
         })?;
 
+    if live.is_some_and(|scan| !scan.is_finished_now()) {
+        return Err(ApiError::bad_request(
+            "scan_not_finished",
+            "scan is still running",
+        ));
+    }
     let username = Username::new(username_raw.clone())
         .map_err(|e| ApiError::bad_request("invalid_username", e.to_string()))?;
 
@@ -613,8 +656,9 @@ pub(super) async fn retry_site(
         if let (Some(finished), Some(dir)) = (handle.finished().await, &state.scans_dir) {
             let mut snap = handle.snapshot_for_storage(scan_id.clone(), finished);
             if snap.request_context.is_none() {
-                snap.request_context = crate::persist::load(dir, &scan_id)
+                snap.request_context = crate::persist::try_load(dir, &scan_id)
                     .await
+                    .map_err(|e| ApiError::history(&e))?
                     .and_then(|scan| scan.request_context);
             }
             if let Err(err) = crate::persist::save(dir, &snap).await {
@@ -623,7 +667,10 @@ pub(super) async fn retry_site(
         }
     } else if let Some(dir) = &state.scans_dir {
         // In-memory eviction already happened; patch the on-disk file.
-        if let Some(mut ps) = crate::persist::load(dir, &scan_id).await {
+        if let Some(mut ps) = crate::persist::try_load(dir, &scan_id)
+            .await
+            .map_err(|e| ApiError::history(&e))?
+        {
             if let Some(slot) = ps.outcomes.iter_mut().find(|o| o.site == new_outcome.site) {
                 *slot = new_outcome.clone();
             } else {
@@ -651,7 +698,9 @@ pub(super) async fn stream_scan(
         return Ok(Sse::new(stream).keep_alive(KeepAlive::new()));
     }
     if let Some(dir) = &state.scans_dir
-        && let Some(ps) = crate::persist::load(dir, &scan_id).await
+        && let Some(ps) = crate::persist::try_load(dir, &scan_id)
+            .await
+            .map_err(|e| ApiError::history(&e))?
     {
         let stream: SseStream = Box::pin(persisted_event_stream(ps));
         return Ok(Sse::new(stream).keep_alive(KeepAlive::new()));
@@ -693,10 +742,9 @@ fn persisted_event_stream(
 
 /// Build the per-subscription SSE event stream.
 ///
-/// Order: a `start` event, then every outcome already in history, then
-/// each newly-broadcast outcome live, then a final `done` event with
-/// the summary aggregate. The stream terminates after `done` so the
-/// client's `EventSource` closes cleanly.
+/// Replay and follow outcomes after `start`. The final event is either
+/// `done` with a complete aggregate or `cancelled` without one. Clients
+/// must close their `EventSource` for either event to avoid reconnects.
 fn scan_event_stream(scan: ScanHandle) -> impl Stream<Item = Result<Event, Infallible>> {
     stream! {
         yield Ok(Event::default()
@@ -704,44 +752,22 @@ fn scan_event_stream(scan: ScanHandle) -> impl Stream<Item = Result<Event, Infal
             .json_data(StartEvent { username: scan.username().to_owned() })
             .unwrap_or_default());
 
-        // Replay every outcome already recorded so a slightly late
-        // subscriber still gets a full picture.
-        let history = scan.outcomes_snapshot().await;
-        let mut last_index = history.len();
-        for outcome in &history {
-            yield Ok(outcome_event(outcome));
-        }
-
-        // If the scan finished before we subscribed, the broadcast
-        // channel is closed — skip the live loop and go straight to
-        // emitting `done`.
-        if scan.finished().await.is_none() {
-            let mut rx = scan.subscribe();
-            loop {
-                tokio::select! {
-                    biased;
-                    () = scan.wait_done() => break,
-                    recv = rx.recv() => match recv {
-                        Ok(idx) => {
-                            // Catch-up: deliver every outcome we haven't
-                            // emitted yet (handles a Lagged broadcast as
-                            // well — we re-snapshot the vec).
-                            let snap = scan.outcomes_snapshot().await;
-                            for outcome in &snap[last_index..=idx.min(snap.len().saturating_sub(1))] {
-                                yield Ok(outcome_event(outcome));
-                            }
-                            last_index = idx + 1;
-                        }
-                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                            // Re-snapshot and emit the gap.
-                            let snap = scan.outcomes_snapshot().await;
-                            for outcome in &snap[last_index..] {
-                                yield Ok(outcome_event(outcome));
-                            }
-                            last_index = snap.len();
-                        }
-                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
-                    }
+        // Subscribe before replay. Notifications are hints: a snapshot
+        // can already contain the row, including after a lagged receiver.
+        let mut rx = scan.subscribe();
+        let mut last_index = 0;
+        loop {
+            let snap = scan.outcomes_snapshot().await;
+            for outcome in &snap[last_index..] {
+                yield Ok(outcome_event(outcome));
+            }
+            last_index = snap.len();
+            tokio::select! {
+                biased;
+                () = scan.wait_done() => break,
+                recv = rx.recv() => match recv {
+                    Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {},
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 }
             }
         }
@@ -758,6 +784,8 @@ fn scan_event_stream(scan: ScanHandle) -> impl Stream<Item = Result<Event, Infal
                 .event("done")
                 .json_data(&finished)
                 .unwrap_or_default());
+        } else if scan.is_cancelled() {
+            yield Ok(Event::default().event("cancelled").data("{}"));
         }
     }
 }

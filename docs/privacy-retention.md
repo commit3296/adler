@@ -8,13 +8,17 @@ clients inspect previous work.
 
 - CLI result cache: ordinary one-shot scans may read/write a cache file
   unless `--no-cache` is used. Clear it with `adler --cache-clear` or
-  override its location with `--cache-path`.
+  override its location with `--cache-path`. Coordination files ending
+  in `.lock` and `.generation` may remain after clearing. They contain
+  no scan results. Leave them in place while writers may be active.
 - Web scan history: unless you specify `--scans-dir`, `adler --web` writes finished scan JSON files under
   `$XDG_CACHE_HOME/adler/scans/`, falling back to
   `$HOME/.cache/adler/scans/`.
-- Watch snapshots: `adler --watch` stores the previous found-account
-  snapshot under the cache directory so it can report added/removed
-  accounts on the next run.
+- Watch snapshots: `adler --watch` keeps the last confirmed matches in
+  `watch/<username>.json` beside the result cache. An uncertain result
+  or a smaller scope can retain an older match indefinitely. An explicit
+  negative removes it. Delete the snapshot to reset the baseline.
+  Clearing the result cache leaves watch snapshots intact.
 - MCP history resources: MCP does not write scan history by itself, but
   it reads the same persisted web scan directory for
   `get_scan_history`, `diff_scans`, `adler://scans/{id}`,

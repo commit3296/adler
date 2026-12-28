@@ -8,6 +8,6 @@
     "validate:sites-schema": "node scripts/validate_sites_schema.mjs"
   },
   "devDependencies": {
-    "ajv": "8.20.0"
+    "ajv": "8.21.0"
   }
 }

@@ -375,6 +375,27 @@ test("routed finished scan renders confidence, evidence, and clusters", async ({
     ).toHaveAttribute("href", "https://social.example/alice");
 });
 
+test("diff separates gaps from explicit negatives", async ({ page }) => {
+    const row = (site: string, kind: string) => ({
+        site, kind, url: "https://example.invalid/fixture", elapsed_ms: 1,
+    });
+    const old = ["Skipped", "Deadline", "Negative"].map((site) => row(site, "found"));
+    const current = [row("Deadline", "uncertain"), row("Negative", "not_found")];
+    for (const [id, outcomes] of [["old", old], ["new", current]] as const) {
+        await page.route(`/api/scan/${id}`, (route) => route.fulfill({ json: {
+            status: "finished", username: "fixture", site_count: outcomes.length,
+            elapsed_ms: 5, outcomes,
+        } }));
+    }
+    await page.route("/api/scans/old/diff/new", (route) => route.fulfill({
+        json: { from_scan_id: "old", to_scan_id: "new", removed_found: old },
+    }));
+    await page.goto("/#/diff/old/new");
+    await expect(page.getByText("Previously found · 1 uncertain · 1 not checked")).toBeVisible();
+    await expect(page.locator(".result-row")).toHaveCount(1);
+    await expect(page.locator(".result-row")).toContainText("Negative");
+});
+
 test("routed diff renders server scan diff details", async ({ page }) => {
     await page.goto("/#/diff/old/new");
 

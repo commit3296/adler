@@ -1,14 +1,13 @@
 //! Investigation reports built on `adler-core`'s report model.
 
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use adler_core::{
-    InvestigationReport, build_identity_clusters, render_investigation_report_html,
-    render_investigation_report_markdown,
+    InvestigationReport, render_investigation_report_html, render_investigation_report_markdown,
 };
-use adler_server::{PersistedScan, build_investigation_report};
-use anyhow::{Context as _, Result, bail};
+use adler_server::{build_investigation_report, history_store};
+use anyhow::{Context as _, Result};
 use clap::ValueEnum;
 
 /// Output format for persisted-scan investigation reports.
@@ -30,10 +29,23 @@ pub(crate) fn run_report_scan(
     format: ReportFormat,
     out: &mut impl Write,
 ) -> Result<()> {
-    validate_scan_id(scan_id)?;
     let dir = scans_dir.map_or_else(adler_server::default_scans_dir, Path::to_path_buf);
-    let scan = load_scan(&dir, scan_id)?;
-    let report = report_from_scan(&dir, scan);
+    let scan = history_store::read_scan(&dir, scan_id)
+        .map_err(|err| anyhow::anyhow!("reading saved scan {scan_id:?}: {err}"))?;
+    let history = history_store::read_history(&dir).context("reading saved history")?;
+    if history.skipped > 0 {
+        eprintln!(
+            "Skipped {} invalid or unreadable history entries",
+            history.skipped
+        );
+    }
+    let related = history
+        .records
+        .into_iter()
+        .map(|r| r.scan)
+        .filter(|other| other.username == scan.username)
+        .collect::<Vec<_>>();
+    let report = build_investigation_report(scan, &related);
     write_report(&report, format, out)
 }
 
@@ -54,60 +66,6 @@ fn write_report(
             .write_all(render_investigation_report_html(report).as_bytes())
             .context("writing HTML report"),
     }
-}
-
-fn report_from_scan(dir: &Path, mut scan: PersistedScan) -> InvestigationReport {
-    refresh_scan(&mut scan);
-    let related_scans = load_related_scans(dir, &scan.username);
-    build_investigation_report(scan, &related_scans)
-}
-
-fn load_scan(dir: &Path, scan_id: &str) -> Result<PersistedScan> {
-    let path = scan_path(dir, scan_id);
-    let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
-    serde_json::from_slice::<PersistedScan>(&bytes)
-        .with_context(|| format!("parsing persisted scan {}", path.display()))
-}
-
-fn load_related_scans(dir: &Path, username: &str) -> Vec<PersistedScan> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().and_then(|s| s.to_str()) == Some("json"))
-        .filter_map(|path| std::fs::read(path).ok())
-        .filter_map(|bytes| serde_json::from_slice::<PersistedScan>(&bytes).ok())
-        .filter(|scan| scan.username == username)
-        .map(|mut scan| {
-            refresh_scan(&mut scan);
-            scan
-        })
-        .collect()
-}
-
-fn refresh_scan(scan: &mut PersistedScan) {
-    for outcome in &mut scan.outcomes {
-        outcome.refresh_confidence();
-    }
-    scan.identity_clusters = build_identity_clusters(&scan.username, &scan.outcomes);
-}
-
-fn scan_path(dir: &Path, scan_id: &str) -> PathBuf {
-    dir.join(format!("{scan_id}.json"))
-}
-
-fn validate_scan_id(scan_id: &str) -> Result<()> {
-    if scan_id.is_empty()
-        || scan_id.contains('/')
-        || scan_id.contains('\\')
-        || scan_id == "."
-        || scan_id == ".."
-    {
-        bail!("invalid scan id: {scan_id}");
-    }
-    Ok(())
 }
 
 /// Render a deterministic Markdown report. Public inside the crate for unit
@@ -278,6 +236,40 @@ No limitations recorded.
         assert!(markdown.contains("GitHub"));
         assert!(markdown.contains("identity-0001"));
         assert!(markdown.contains("## Timeline"));
+    }
+
+    #[test]
+    fn history_copy_does_not_inflate_report_and_direct_reads_explain_rejections() {
+        let tmp = tempdir().unwrap();
+        let dir = tmp.path();
+        let mut old = persisted(
+            "old",
+            "alice",
+            vec![found("Example", "https://example.invalid")],
+        );
+        old.created_at_ms = 1_000;
+        let mut current = old.clone();
+        current.scan_id = ScanId::from("current".to_owned());
+        current.created_at_ms = 2_000;
+        for scan in [&old, &current] {
+            std::fs::write(
+                dir.join(format!("{}.json", scan.scan_id)),
+                serde_json::to_vec(scan).unwrap(),
+            )
+            .unwrap();
+        }
+        let report = |id| {
+            let mut output = Vec::new();
+            run_report_scan(Some(dir), id, ReportFormat::Json, &mut output).map(|()| output)
+        };
+        let expected = report("current").unwrap();
+        std::fs::copy(dir.join("old.json"), dir.join("copy.json")).unwrap();
+        old.scan_id = ScanId::from("future".to_owned());
+        old.schema_version = 99;
+        std::fs::write(dir.join("future.json"), serde_json::to_vec(&old).unwrap()).unwrap();
+        assert_eq!(expected, report("current").unwrap());
+        assert!(report("copy").unwrap_err().to_string().contains("filename"));
+        assert!(report("future").unwrap_err().to_string().contains("99"));
     }
 
     #[test]

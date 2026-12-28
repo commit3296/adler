@@ -455,11 +455,7 @@ impl AdlerMcp {
         let filter_username = args.username;
         let entries = read_scan_history(self.scans_dir.as_ref(), limit, filter_username.as_deref())
             .map_err(|e| internal_error_chain("reading scan history", &e))?;
-        let total = entries.len();
-        Ok(Json(ScanHistoryOutput {
-            total,
-            scans: entries,
-        }))
+        Ok(Json(entries))
     }
 
     /// Compare two persisted scans written by `adler --web`.
@@ -642,9 +638,7 @@ fn scan_diff_error(err: ScanDiffError) -> rmcp::ErrorData {
         ScanDiffError::NotFound(id) => {
             rmcp::ErrorData::invalid_params(format!("scan {id:?} not found"), None)
         }
-        ScanDiffError::Io { .. } | ScanDiffError::Json { .. } => {
-            internal_error_chain("reading scan diff", &err)
-        }
+        ScanDiffError::Io { .. } => internal_error_chain("reading scan diff", &err),
     }
 }
 
@@ -654,9 +648,7 @@ fn scan_timeline_error(err: ScanTimelineError) -> rmcp::ErrorData {
             format!("invalid timeline username {username:?}: {reason}"),
             None,
         ),
-        ScanTimelineError::Io(_) | ScanTimelineError::Json { .. } => {
-            internal_error_chain("reading scan timeline", &err)
-        }
+        ScanTimelineError::Io(_) => internal_error_chain("reading scan timeline", &err),
     }
 }
 
@@ -668,9 +660,7 @@ fn scan_report_error(err: ScanReportError) -> rmcp::ErrorData {
         ScanReportError::NotFound(id) => {
             rmcp::ErrorData::invalid_params(format!("scan {id:?} not found"), None)
         }
-        ScanReportError::Io { .. } | ScanReportError::Json { .. } => {
-            internal_error_chain("reading investigation report", &err)
-        }
+        ScanReportError::Io { .. } => internal_error_chain("reading investigation report", &err),
     }
 }
 
@@ -979,7 +969,7 @@ mod tests {
     #[test]
     fn get_scan_history_returns_empty_for_nonexistent_dir() {
         let dir = std::path::PathBuf::from("/tmp/adler-mcp-nonexistent-history-dir-xyz");
-        let rows = read_scan_history(&dir, 20, None).unwrap();
+        let rows = read_scan_history(&dir, 20, None).unwrap().scans;
         assert!(rows.is_empty());
     }
 
@@ -1020,7 +1010,7 @@ mod tests {
             )
             .unwrap();
         }
-        let rows = read_scan_history(tmp.path(), 10, None).unwrap();
+        let rows = read_scan_history(tmp.path(), 10, None).unwrap().scans;
         assert_eq!(rows.len(), 2);
         let alice = rows.iter().find(|r| r.username == "alice").unwrap();
         assert_eq!(alice.id, "a1");
@@ -1030,9 +1020,46 @@ mod tests {
         assert_eq!(alice.not_found, 2);
 
         // Username filter narrows to one row.
-        let bob_only = read_scan_history(tmp.path(), 10, Some("bob")).unwrap();
+        let bob_only = read_scan_history(tmp.path(), 10, Some("bob"))
+            .unwrap()
+            .scans;
         assert_eq!(bob_only.len(), 1);
         assert_eq!(bob_only[0].username, "bob");
+    }
+
+    #[tokio::test]
+    async fn history_uses_creation_order_and_skips_invalid_neighbors_before_limit() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        for index in (0..25).rev() {
+            write_report_scan(root, &format!("scan{index:02}"), "alice", index * 1000, &[]);
+        }
+        write_report_scan(root, "a", "alice", 24_000, &[]);
+        std::fs::write(root.join("broken.json"), "{").unwrap();
+        std::fs::copy(root.join("a.json"), root.join("copy.json")).unwrap();
+        std::fs::write(root.join("unrelated.json"), r#"{"note":"ignore"}"#).unwrap();
+        let registry = Arc::new(Registry::default_embedded().unwrap());
+        let client = Arc::new(default_client().unwrap());
+        let server = AdlerMcp::with_components(registry, client, root.to_owned());
+        let Json(output) = server
+            .get_scan_history(Parameters(ScanHistoryArgs {
+                limit: None,
+                username: None,
+            }))
+            .await
+            .unwrap();
+        assert_eq!(output.total, 20);
+        assert_eq!(output.skipped, 3);
+        assert_eq!(output.scans[0].id, "a");
+        assert_eq!(output.scans[1].id, "scan24");
+        assert_eq!(
+            output.scans[1].started_at.as_deref(),
+            Some("1970-01-01T00:00:24Z")
+        );
+        assert_eq!(read_scan_timeline(root, "alice").unwrap().scan_count, 26);
+        assert!(read_investigation_report(root, "copy").is_err());
+        assert!(read_scan_diff(root, "a", "copy").is_err());
+        assert!(server.render_resource("adler://scans/copy").is_err());
     }
 
     #[tokio::test]

@@ -17,10 +17,15 @@ modern terminal UX, AI-agent-ready surface.
 
 ## Now
 
-The [v0.18.0 audit and release plan](docs/v0.18.0-audit.md) covers history
-integrity, keyboard access, quality comparisons and packaging. All five
-[release candidate builds](https://github.com/commit3296/adler/actions/runs/52170042376)
-passed. Stable releases require their own signed archives.
+The [v0.19.0 roadmap](docs/v0.19.0-roadmap.md) prioritizes trustworthy
+reports, cancellation, cache integrity, catalog restrictions and test
+quality. All eight implementation stages are complete locally. Review
+the [runtime measurements](bench/runtime/README.md) and finish the
+[release checklist](docs/v0.19.0-roadmap.md#release-checklist) before tagging.
+The [v0.18.0 release](https://github.com/commit3296/adler/releases/tag/v0.18.0)
+is the baseline. Its history fixes covered retained rows and request
+context. The new audit found separate issues with duplicate files and
+incomplete observations.
 
 The v0.18.0 workspace contains four crates.
 
@@ -28,7 +33,7 @@ The v0.18.0 workspace contains four crates.
   scoring, identity clusters and investigation reports. The base registry
   has 1,837 enabled and 63 disabled entries. The WhatsMyName supplement
   has 673 enabled and 2 disabled entries. These are pre-merge counts.
-  Removing 264 overlaps leaves 2,246 enabled entries. Default filters list 2,213.
+  Removing 264 overlaps leaves 2,246 enabled entries. Default filters list 2,213 in v0.18.0 and 2,205 in development.
   See [registry health baselines](docs/registry-health-baselines.md)
   for dated measurements and their limitations.
 - **`adler-cli`** provides the `adler` executable, registry diagnostics,
@@ -52,14 +57,16 @@ in the [changelog](CHANGELOG.md) before publishing.
 
 ## Next
 
-- Verify the scheduled registry checks produce complete reports for both
-  registries. Keep network failures separate from confirmed regressions.
-- Review stale entries against the [registry reliability roadmap](docs/registry-reliability-roadmap.md).
-  Record the sample size, date and network conditions alongside any
-  measurements. Avoid extrapolating a small sample to the entire registry.
-- Keep the [identity graph](docs/identity-graph-roadmap.md) contracts
-  consistent across the CLI, Web UI and MCP. Include legacy scan fixtures
-  in regression tests when changing report formats.
+1. Make one saved observation count once across CLI, Web and MCP.
+2. Ensure cancellation terminates work and cache clears survive stale writes.
+3. Distinguish a missing observation from an explicit negative verdict.
+4. Review conflicting registry restrictions and account for every labelled
+   test case. Follow the [acceptance checks](docs/v0.19.0-roadmap.md#implementation-order)
+   before expanding the registry or adding features.
+
+Keep the [registry reliability](docs/registry-reliability-roadmap.md)
+and [identity graph](docs/identity-graph-roadmap.md) plans for follow-up.
+Keep partial measurements separate from full coverage claims.
 
 ## Honest limits (investigated, deferred)
 

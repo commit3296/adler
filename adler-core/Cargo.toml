@@ -20,6 +20,7 @@ async-trait.workspace = true
 async-tungstenite.workspace = true
 chromiumoxide.workspace = true
 fastrand.workspace = true
+fs4.workspace = true
 futures.workspace = true
 image.workspace = true
 regex.workspace = true

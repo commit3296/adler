@@ -1867,6 +1867,12 @@ fn mcp_stdio_serves_initialize_tools_resources_prompts() {
     let default_cache = tempfile::tempdir().unwrap();
     std::fs::write(
         isolated.path().join("fixture.json"),
+        r#"{"id":"fixture","username":"fixture","outcomes":[]}"#,
+    )
+    .unwrap();
+    // A loose JSON object without an ID cannot serve as independent history.
+    std::fs::write(
+        isolated.path().join("unidentified.json"),
         r#"{"username":"fixture","outcomes":[]}"#,
     )
     .unwrap();
@@ -1926,6 +1932,7 @@ fn mcp_stdio_serves_initialize_tools_resources_prompts() {
     assert_mcp_discovery(&responses_by_id);
     let history = &responses_by_id[&8]["result"]["structuredContent"];
     assert_eq!(history["total"], 1);
+    assert_eq!(history["skipped"], 1);
     assert_eq!(history["scans"][0]["id"], "fixture");
 
     let resource = &responses_by_id[&6]["result"]["contents"][0];

@@ -2,8 +2,10 @@ import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 import Ajv2020 from "ajv/dist/2020.js";
 
-const schema = JSON.parse(fs.readFileSync("docs/sites.schema.json", "utf8"));
-const ajv = new Ajv2020({ allErrors: true, strict: false });
+const schemaPath = new URL("../docs/sites.schema.json", import.meta.url);
+const schema = JSON.parse(fs.readFileSync(schemaPath, "utf8"));
+// The registry's Unicode White_Space classes require ECMAScript Unicode mode.
+const ajv = new Ajv2020({ allErrors: true, strict: false, unicodeRegExp: true });
 export const validate = ajv.compile(schema);
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

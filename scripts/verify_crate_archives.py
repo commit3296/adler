@@ -13,15 +13,37 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = "x86_64-pc-windows-msvc"
+PACKAGE_URL = "{ repo }/releases/download/v{ version }/adler-{ target }{ archive-suffix }"
+
+
+def verify_dependencies(path, source, manifest, lock, members, version):
+    # Cargo rewrites path dependencies to registry requirements at packaging.
+    # An old requirement can still resolve successfully against crates.io.
+    required = source.get("dependencies", {}).keys() & members
+    packaged = {
+        name: dep.get("version")
+        for name, dep in manifest.get("dependencies", {}).items()
+        if name in members
+    }
+    if packaged != dict.fromkeys(required, version):
+        raise ValueError(f"{path}: expected workspace dependencies at {version}, got {packaged}")
+    locked = [(p["name"], p["version"]) for p in lock["package"] if p["name"] in members]
+    missing = (required | {manifest["package"]["name"]}) - {name for name, _ in locked}
+    if missing or any(v != version for _, v in locked):
+        raise ValueError(f"{path}: invalid workspace versions in Cargo.lock, got {locked}")
 
 
 def verify(path: Path, crate: str) -> None:
+    workspace = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]
+    members = set(workspace["members"])
+    version = workspace["package"]["version"]
     expected = {
         name: ROOT / name
         for name in ["LICENSE", "LICENSE-CC-BY-SA-4.0", "NOTICE.md", "README.md"]
     }
+    expected["Cargo.toml.orig"] = ROOT / crate / "Cargo.toml"
     if crate == "adler-core":
-        for name in ["data/sites.json", "data/sites_wmn.json"]:
+        for name in ["data/sites.json", "data/sites_wmn.json", "tests/fixtures/registry_metadata.json"]:
             expected[name] = ROOT / crate / name
     if crate == "adler-server":
         dist = ROOT / crate / "web/dist"
@@ -48,12 +70,20 @@ def verify(path: Path, crate: str) -> None:
                 archive.extractfile(member).read() != expected[name].read_bytes()
             ):
                 raise ValueError(f"{path}: checkout differs for {name}")
-        missing = expected.keys() - seen
+        missing = (expected.keys() | {"Cargo.toml", "Cargo.lock"}) - seen
         if missing:
             raise ValueError(f"{path}: missing {sorted(missing)}")
-        package = tomllib.load(archive.extractfile(prefix + "Cargo.toml"))["package"]
-        if package["name"] != crate or path.stem != f"{crate}-{package['version']}":
+        manifest = tomllib.load(archive.extractfile(prefix + "Cargo.toml"))
+        package = manifest["package"]
+        if package["name"] != crate or package["version"] != version or path.stem != f"{crate}-{version}":
             raise ValueError(f"{path}: incorrect crate name or version")
+        if package.get("rust-version") != workspace["package"]["rust-version"]:
+            raise ValueError(f"{path}: incorrect minimum Rust version")
+
+        source = tomllib.loads(expected["Cargo.toml.orig"].read_text())
+        lock = tomllib.load(archive.extractfile(prefix + "Cargo.lock"))
+        verify_dependencies(path, source, manifest, lock, members, version)
+
         license_id = "MIT AND CC-BY-SA-4.0" if crate == "adler-core" else "MIT"
         if package["license"] != license_id:
             raise ValueError(f"{path}: expected {license_id}")
@@ -62,6 +92,9 @@ def verify(path: Path, crate: str) -> None:
             windows = meta.get("overrides", {}).get(WINDOWS, {})
             if meta.get("pkg-fmt") != "tgz" or windows.get("pkg-fmt") != "zip":
                 raise ValueError(f"{path}: binstall formats differ from release archives")
+            for config in (meta, meta | windows):
+                if config.get("pkg-url") != PACKAGE_URL or config.get("bin-dir") != "adler{ binary-ext }":
+                    raise ValueError(f"{path}: binstall paths differ from release archives")
         print(f"{path.name} verified ({len(seen)} files)")
 
 

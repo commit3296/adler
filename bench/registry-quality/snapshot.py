@@ -1,4 +1,4 @@
-"""Emit an aggregate quality snapshot for the checkout or a trusted release tag."""
+"""Emit a quality snapshot for the checkout or a trusted release tag."""
 
 import argparse
 import hashlib
@@ -12,10 +12,11 @@ import sys
 import tempfile
 import tomllib
 
+from compare import COUNTS, unique_keys, validate_cases
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 SUITE = Path("adler-core/src/synthetic_quality.rs")
-COUNTS = ("tp", "tn", "fp", "fn", "uncertain_positive", "uncertain_negative")
 
 
 def digest(path):
@@ -41,17 +42,21 @@ def tagged_source(tag, directory):
     return commit
 
 
-def parse_counts(stdout):
+def parse_report(stdout):
     rows = [line.removeprefix("QUALITY_JSON=") for line in stdout.splitlines()
             if line.startswith("QUALITY_JSON=")]
     if len(rows) != 1:
         raise ValueError(f"expected one synthetic report, received {len(rows)}")
-    data = json.loads(rows[0])
+    data = json.loads(rows[0], object_pairs_hook=unique_keys)
     if not isinstance(data, dict) or any(
         type(data.get(k)) is not int or data[k] < 0 for k in COUNTS
     ):
         raise ValueError("invalid synthetic counts")
-    return {k: data[k] for k in COUNTS}
+    counts = {k: data[k] for k in COUNTS}
+    if data.get("suite") != "votes-v1" or data.get("total") != sum(counts.values()):
+        raise ValueError("invalid synthetic suite or total")
+    validate_cases(data.get("cases"), counts)
+    return counts, data["cases"]
 
 
 def snapshot(source, tag=None, commit=None):
@@ -75,13 +80,15 @@ def snapshot(source, tag=None, commit=None):
     if result.returncode:
         sys.stderr.write(result.stdout)
         result.check_returncode()
+    counts, cases = parse_report(result.stdout)
     return {
         "version": tag or f"v{version} (working tree)",
         "release_commit": commit,
         "suite_sha256": digest(source / SUITE),
         "metadata_script_sha256": digest(HERE / "metadata.py"),
         "input_sha256": {name: digest(data / name) for name in ("sites.json", "sites_wmn.json")},
-        "synthetic": parse_counts(result.stdout),
+        "synthetic": counts,
+        "cases": cases,
         "metadata": json.loads(metadata),
     }
 

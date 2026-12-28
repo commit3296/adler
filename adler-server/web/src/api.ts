@@ -101,6 +101,7 @@ export interface SseHandlers {
     onStart?: (data: { username: string }) => void;
     onOutcome: (outcome: CheckOutcome) => void;
     onDone: (finished: FinishedScan) => void;
+    onCancelled?: () => void;
     onError?: () => void;
 }
 
@@ -125,6 +126,10 @@ export function streamScan(id: string, h: SseHandlers): () => void {
             h.onDone(JSON.parse((ev as MessageEvent).data));
         } catch {}
         src.close();
+    });
+    src.addEventListener("cancelled", () => {
+        src.close();
+        h.onCancelled?.();
     });
     src.addEventListener("error", () => {
         h.onError?.();

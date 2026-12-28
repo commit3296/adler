@@ -24,6 +24,7 @@ export const HistoryDrawer: Component<Props> = (p) => {
     });
 
     function summaryText(h: ScanListEntry) {
+        if (h.status === "cancelled") return <span>Cancelled</span>;
         if (!h.summary) return <span class="a">Scanning…</span>;
         const total = h.summary.found + h.summary.uncertain + h.summary.not_found;
         return (
@@ -120,6 +121,7 @@ export const HistoryDrawer: Component<Props> = (p) => {
                                     Open
                                 </button>
                                 <button
+                                    disabled={h.status !== "finished"}
                                     onClick={(e) => {
                                         e.stopPropagation();
                                         handleCompare(h.scan_id);

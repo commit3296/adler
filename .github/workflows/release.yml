@@ -46,25 +46,28 @@ jobs:
             os: windows-latest
             features: impersonate
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable snapshot; update via dependency PR
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable snapshot
         with:
           targets: ${{ matrix.target }}
 
-      - name: Check release tag against the CLI version inherited from the workspace
-        if: github.event_name == 'release'
+      - name: Read the workspace CLI version and check the tag for publication
         shell: bash
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           version=$(cargo metadata --format-version 1 --locked --no-deps |
             "$PYTHON" -c 'import json,sys; sys.stdout.write(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]=="adler-cli"))')
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          [[ "$TAG" == "v$version" && "$GITHUB_REF" == "refs/tags/$TAG" ]]
+          if [[ "$GITHUB_EVENT_NAME" == release ]] &&
+             [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$TAG" != "v$version" || "$GITHUB_REF" != "refs/tags/$TAG" ]]; then
+            echo "::error::Expected a stable release tag matching the workspace CLI version and ref."
+            exit 1
+          fi
+          echo "CLI_VERSION=$version" >> "$GITHUB_ENV"
 
       # BoringSSL (via boring-sys2, pulled in by wreq for the
       # `impersonate` feature) compiles from C/C++ at build time and
@@ -98,7 +101,7 @@ jobs:
 
       # The Rust binary embeds the generated frontend.
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
@@ -121,10 +124,23 @@ jobs:
           cargo build --locked --release --package adler-cli --bin adler --target "$TARGET" "${flags[@]}"
           binary="target/$TARGET/release/adler"
           if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi
+
+          # Each runner is native to its target. Catch missing runtime libraries
+          # and mismatched binaries before the archive can be uploaded.
+          revision=$(git rev-parse --short=12 HEAD)
+          expected=$(printf 'adler %s\ncommit:   %s\ntarget:   %s\nfeatures: %s' \
+            "$CLI_VERSION" "$revision" "$TARGET" "${FEATURES:-<default>}")
+          actual=$("$binary" --version | tr -d '\r')
+          printf '%s\n' "$actual"
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Unexpected CLI build metadata. Expected:"
+            printf '%s\n' "$expected"
+            exit 1
+          fi
           "$PYTHON" scripts/release_archive.py "$TARGET" "$binary"
 
       - name: Save verified archive for this run
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ matrix.target }}
           path: release-dist/adler-*
@@ -143,14 +159,17 @@ jobs:
 
     steps:
       - name: Fetch archives from this workflow run
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*
           path: archives
           merge-multiple: true
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          # Keep detached .sig and .pem assets for existing verification commands.
+          cosign-release: v2.6.6
 
       - name: Sign and verify the full set before uploading
         shell: bash

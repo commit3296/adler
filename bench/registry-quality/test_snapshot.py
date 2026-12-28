@@ -4,18 +4,24 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from snapshot import parse_counts, tagged_source, COUNTS
+from snapshot import parse_report, tagged_source
+from test_compare import report
 
 
 class SnapshotTests(unittest.TestCase):
     def test_output(self):
-        counts = dict.fromkeys(COUNTS, 2)
-        line = "QUALITY_JSON=" + json.dumps(dict(counts, total=12))
-        self.assertEqual(parse_counts(f"running 1 test\n{line}\n.\n"), counts)
+        fixture = report()
+        counts = fixture["synthetic"]
+        data = dict(counts, suite="votes-v1", total=12, cases=fixture["cases"])
+        line = "QUALITY_JSON=" + json.dumps(data)
+        self.assertEqual(parse_report(f"running 1 test\n{line}\n.\n"), (counts, data["cases"]))
         for output in ("", line + "\n" + line, "QUALITY_JSON={}",
-                       "QUALITY_JSON=" + json.dumps(dict(counts, tp=True))):
+                       "QUALITY_JSON=" + json.dumps(counts),
+                       "QUALITY_JSON=" + json.dumps(dict(data, tp=True)),
+                       "QUALITY_JSON=" + json.dumps(dict(data, total=11)),
+                       "QUALITY_JSON=" + json.dumps(dict(data, cases=[]))):
             with self.assertRaises(ValueError):
-                parse_counts(output)
+                parse_report(output)
 
     def test_only_release_tags(self):
         with tempfile.TemporaryDirectory() as root:

@@ -3,13 +3,14 @@ source: adler-mcp/src/server/mod.rs
 expression: pretty_json(&value)
 ---
 {
+  "skipped": 0,
   "total": 2,
   "scans": [
     {
       "id": "scan_a",
       "schema_version": 2,
       "username": "alice",
-      "started_at": "2026-06-11T10:00:00Z",
+      "started_at": "2026-06-11T15:40:51Z",
       "total": 2,
       "found": 1,
       "not_found": 1,
@@ -19,7 +20,7 @@ expression: pretty_json(&value)
       "id": "scan_b",
       "schema_version": 2,
       "username": "bob",
-      "started_at": "2026-06-11T11:00:00Z",
+      "started_at": "2026-06-11T16:40:51Z",
       "total": 1,
       "found": 0,
       "not_found": 0,

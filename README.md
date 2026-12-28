@@ -24,7 +24,7 @@ public profiles in the CLI or web UI, inspect evidence behind uncertain
 results and export reports. Integrations include a Rust library, an HTTP
 API and a Model Context Protocol (MCP) server.
 
-Adler v0.18.0 lists 2,213 [registry entries](#site-registry) by default.
+The development build lists 2,205 [registry entries](#site-registry) by default.
 Availability varies by site. A matching username alone
 cannot establish who owns a profile.
 
@@ -68,8 +68,10 @@ gets stored and how to handle scan ids, evidence, clusters, and report files.
 
 ## Detection rate
 
-In v0.18.0, 2,246 entries remain enabled after merging the registries.
-The default filter lists 2,213 of them. These counts describe
+After merging the registries, 2,246 entries remain enabled.
+The default filter lists 2,205 of them, down from 2,213 in v0.18.0.
+[Eight additional restrictions](docs/v0.19.0-registry.md#stage-5-decisions-unreleased)
+account for the change. These counts describe
 the registry configuration. They cannot tell you how many sites will return
 a conclusive result or how often the result will be correct.
 
@@ -238,8 +240,9 @@ a single/batch tab pair so you can paste a list of usernames into the
 hero and watch them queue through one at a time. The server persistence
 layer also builds timeline events for first-seen, disappeared,
 reappeared, and evidence-changed profiles through
-`/api/scans/timeline/{username}`; UI/MCP presentation can land in later
-slices.
+`/api/scans/timeline/{username}` and MCP `adler://timelines/{username}`.
+A disappearance requires an explicit negative. A gap in coverage does
+not imply account deletion. Saved reports stop at the selected scan.
 
 ```bash
 adler --web                          # http://127.0.0.1:8080
@@ -298,8 +301,8 @@ minimal MCP client.
 ## Privacy and retention
 
 Adler stores local artifacts only for surfaces that need reuse:
-one-shot scans may use the result cache, `--watch` keeps a previous
-found-account snapshot, and `adler --web` writes finished scan JSON
+one-shot scans may use the result cache, `--watch` retains confirmed
+matches across gaps, and `adler --web` writes finished scan JSON
 under `$XDG_CACHE_HOME/adler/scans/` (falling back to
 `$HOME/.cache/adler/scans/`). MCP history, diff, timeline, and report
 surfaces read that same web history directory but do not create scan
@@ -393,7 +396,7 @@ page. The complete API reference is on
 The base registry (`adler-core/data/sites.json`) contains 1,900 entries
 under MIT. The WhatsMyName file contains 675 entries under CC BY-SA 4.0.
 The loader skips 264 overlapping entries and excludes 65 disabled entries
-from listings. The default filter also hides 33 entries tagged `nsfw`.
+from listings. The default filter also hides 41 entries tagged `nsfw`.
 Pass `--no-wmn` to use the base registry alone.
 Detections are imported
 **unverified** — `adler --doctor` validates every signal, `--doctor

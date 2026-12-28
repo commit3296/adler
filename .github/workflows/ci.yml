@@ -26,23 +26,31 @@ jobs:
     name: fmt + clippy + test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # Verify release reports against tagged registry blobs.
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable snapshot; update via dependency PR
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable snapshot
         with:
           components: rustfmt, clippy
 
-      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       # adler-server embeds `web/dist/` via rust-embed at compile time.
       # A clean checkout has no dist/ directory. Build the UI before Rust.
       - name: Setup Node.js
-        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: adler-server/web/package-lock.json
+
+      - name: Validate registry metadata against shared fixtures and both inputs
+        run: |
+          npm ci --ignore-scripts
+          node --test scripts/validate_sites_schema.test.mjs
+          npm run validate:sites-schema
 
       - name: Typecheck adler-web frontend
         working-directory: adler-server/web
@@ -74,6 +82,13 @@ jobs:
           rustup toolchain install 1.88.0 --profile minimal --no-self-update
           cargo +1.88.0 check --locked --workspace --all-targets
 
+      # A second async-tungstenite version prevents TLS feature unification.
+      - name: Check WebSocket TLS support for chromiumoxide
+        shell: bash
+        run: |
+          cargo tree --locked -p adler-core -i async-tungstenite --depth 0 --format '{f}' |
+            tr ',' '\n' | grep -Fx tokio-rustls-webpki-roots
+
       - name: Audit adler-web frontend dependencies
         working-directory: adler-server/web
         run: npm audit --audit-level=moderate
@@ -95,20 +110,37 @@ jobs:
       - name: cargo test
         run: cargo test --locked --workspace --all-targets
 
+      - name: Verify runtime fixtures and published samples
+        run: python3 -m unittest discover -s bench/runtime
+
       - name: Test offline recommendation metrics
         run: python3 -m unittest discover -s bench/recommendations
 
-      - name: Compare registry metadata and synthetic results with v0.17.0
+      - name: Check registry restrictions and reviewed membership
         run: |
+          target/debug/adler --list-sites > "$RUNNER_TEMP/default.txt"
+          target/debug/adler --list-sites --nsfw > "$RUNNER_TEMP/enabled.txt"
+          target/debug/adler --list-sites --no-wmn > "$RUNNER_TEMP/base.txt"
+          python3 bench/registry-quality/merge_audit.py --check \
+            --listing "$RUNNER_TEMP/default.txt" --enabled-listing "$RUNNER_TEMP/enabled.txt" \
+            --base-listing "$RUNNER_TEMP/base.txt"
+
+      - name: Compare offline results with reviewed v0.18.0 cases
+        run: |
+          echo '6ab7e61c4183fb71cac0821b36a4d1859866947e8caa77d2f213d6fc3ec77404  bench/registry-quality/history/v0.18.0.json' | sha256sum --check -
+          python3 -m unittest discover -s bench -p 'test_analyze.py'
           python3 -m unittest discover -s bench/registry-quality
           python3 bench/registry-quality/snapshot.py > "$RUNNER_TEMP/registry-current.json"
           python3 bench/registry-quality/compare.py \
-            bench/registry-quality/history/v0.17.0.json "$RUNNER_TEMP/registry-current.json"
+            bench/registry-quality/history/v0.18.0.json "$RUNNER_TEMP/registry-current.json"
 
       # `--all-targets` skips doctests, so run them explicitly — otherwise a
       # broken `///` example slips through CI.
       - name: cargo test --doc
         run: cargo test --locked --workspace --doc
+
+      - name: Compare saved reports across CLI, Web and MCP
+        run: python3 scripts/audit_saved_reports.py target/debug/adler --check
 
       - name: MCP stdio and HTTP probes
         env:
