@@ -196,7 +196,7 @@ pub use permute::{MAX_VARIANTS, PermuteLevel, permute};
 pub use profile::{
     EvidenceAccessPath, EvidenceOrigin, EvidenceSource, ProfileEvidence, ProfileEvidenceKind,
 };
-pub use registry::{Registry, SiteFilter};
+pub use registry::{Registry, SiteFilter, provenance};
 pub use report::{
     INVESTIGATION_REPORT_SCHEMA_VERSION, InvestigationReport, InvestigationReportBuilder,
     ReportAccount, ReportDisabledSite, ReportEvidence, ReportLimitation, ReportLimitationKind,

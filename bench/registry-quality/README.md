@@ -21,6 +21,7 @@ cargo build --locked --offline -p adler-cli
 target/debug/adler --list-sites > "$work/default"
 target/debug/adler --list-sites --nsfw > "$work/enabled"
 target/debug/adler --list-sites --no-wmn > "$work/base"
+python3 bench/registry-quality/provenance.py
 python3 bench/registry-quality/merge_audit.py --check \
   --listing "$work/default" --enabled-listing "$work/enabled" --base-listing "$work/base"
 q=bench/registry-quality
@@ -78,6 +79,69 @@ After reviewing the CLI lists, update the manifest from the report's
 Resolve conflicting restrictions in the data so that the base-only
 catalog also protects them. The Rust loader additionally carries the
 stricter label at merge time.
+
+### Regenerate and review row provenance
+
+[provenance.py](provenance.py) reads the reviewed registry sources and
+[provenance review](provenance_review.json). It checks every legacy name
+against commit `87049b5` and verifies [input digests](input_review.json)
+and [membership decisions](merge_review.json). The default command rebuilds
+all four products in memory and compares the exact bytes to the checkout.
+For an intentional change, inspect the three lists first and review changes
+to both sets of digests. Generate a candidate into a fresh directory.
+
+```sh
+candidate=$(mktemp -d)
+python3 bench/registry-quality/provenance.py --generate-to "$candidate"
+for file in sites.json sites_wmn.json sites.provenance.json sites_wmn.provenance.json
+do
+    diff -u "adler-core/data/$file" "$candidate/$file"
+done
+```
+
+Each ledger line contains one row, with no profile URLs or example names
+from the detection rules. Review every changed ID and revision before
+copying the two candidate ledgers to `adler-core/data/`. Retain source file
+order, license boundaries and attribution from [NOTICE](../../NOTICE.md).
+The base ledger is MIT, the supplementary ledger is CC BY-SA 4.0. The
+generated `sites.json` and `sites_wmn.json` keep their original wire format.
+Adler reads the ledgers only on request through
+[`adler_core::provenance::Ledger::bundled`](../../adler-core/src/registry/provenance.rs).
+Use the appropriate source and `by_name` for migration. A custom file has
+no implicit association with any bundled ID.
+
+- IDs are the source prefix and the first 24 hexadecimal digits of SHA-256
+  over the lowercased original display name in UTF-8. Hash collisions,
+  missing legacy IDs and ambiguous aliases fail generation. For a rename add
+  the new name under `aliases` in its own source file map. Its value is the
+  list of historical names in chronological order, oldest first. Keep
+  disabled entries for retired legacy names. A case-only change resolves
+  automatically. Names shared between the two inputs remain independent.
+- The rule revision hashes canonical JSON of the rule and inherited
+  template. It excludes the display name, example accounts, popularity,
+  disabled reason, mirror and upstream attribution. A change to visibility
+  or the disabled flag changes the revision. Only explicit `source:*` tags
+  supply attribution. A null upstream is unknown. A mirror appears as
+  `mirror_of`. An overlap has one or more winner IDs, while an annotated
+  duplicate retains its own ID and a canonical target.
+- `maintenance` and `validation` are separate maps keyed by ID. Values use
+  `date` in YYYY-MM-DD and `evidence_sha256` for a nonempty, reviewed
+  `bench/registry-quality/evidence/<sha256>.md` note. Validation also
+  requires a matching `rule_revision` and exclusive `expires` date. Move
+  superseded claims into review history before changing the rule.
+  Omitted claims mean unknown. Record only non-sensitive evidence suitable
+  for a public repository. A digest checks file integrity. Human reviewers
+  must assess its content and relevance.
+- Use `--as-of YYYY-MM-DD` for reproducible age counts. Default is today
+  in UTC. Expired evidence stays visible in the ledger and is counted
+  separately from current and unknown evidence. Package date never supplies
+  validation. The historical metadata suite still measures raw source files.
+
+At the initial migration 2,575 input rows yield 2,311 retained rows,
+2,246 enabled and 2,205 visible by default. Base-only visibility is 1,821.
+The 264 exclusions include 74 name-only, 51 URL-only and 139 combined
+overlaps. Eleven enabled supplemental rows lose to disabled base names.
+All 2,575 validation dates are unknown.
 
 ### Interpret synthetic comparisons
 

@@ -1,0 +1,196 @@
+//! Offline provenance for the two bundled registry inputs.
+//!
+//! Read the input you need explicitly. A custom registry can reuse a display
+//! name, so it must never inherit a bundled ID or validation by name alone.
+//! The supplementary ledger, like its source, is distributed under CC BY-SA 4.0.
+
+use serde::Deserialize;
+
+/// A bundled source before overlapping entries are removed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    /// Base registry, distributed under MIT.
+    Base,
+    /// Supplement from `WhatsMyName`, distributed under CC BY-SA 4.0.
+    WhatsMyName,
+}
+
+/// What happens to a row in the merged catalogue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Disposition {
+    /// Visible by default.
+    Default,
+    /// Enabled but hidden by the default visibility filter.
+    Restricted,
+    /// Parked, including duplicates with canonical targets.
+    Disabled,
+    /// A base entry reserves the same name.
+    OverlapNameOnly,
+    /// An enabled base entry retains this URL template.
+    OverlapUrlOnly,
+    /// Both name and URL collide, possibly with different base entries.
+    OverlapBoth,
+}
+
+/// Dated review with an evidence reference to a repository artifact.
+#[derive(Debug, Deserialize)]
+pub struct Review {
+    /// Calendar date in YYYY-MM-DD.
+    pub date: String,
+    /// SHA-256 of the reviewed Markdown note.
+    pub evidence_sha256: String,
+}
+
+/// Dated validation of a specific rule revision.
+#[derive(Debug, Deserialize)]
+pub struct Validation {
+    /// Observation and supporting evidence.
+    #[serde(flatten)]
+    pub evidence: Review,
+    /// Exclusive validity boundary in YYYY-MM-DD.
+    pub expires: String,
+    /// Revision for which the validation was recorded.
+    pub rule_revision: String,
+}
+
+/// Stable identity, source and merge decision for one input row.
+#[derive(Debug, Deserialize)]
+pub struct Entry {
+    /// Persistent identifier scoped to the original input.
+    pub id: String,
+    /// Current display name.
+    pub name: String,
+    /// Historical names in chronological order, oldest first.
+    #[serde(default)]
+    pub aliases: Vec<String>,
+    /// SHA-256 of the canonical rule inputs including any inherited template.
+    pub rule_revision: String,
+    /// Explicit upstream label, absent when attribution is unknown.
+    pub upstream: Option<String>,
+    /// Mirror relationship declared by the source row.
+    pub mirror_of: Option<String>,
+    /// Whether the raw row carries a visibility restriction.
+    pub restricted: bool,
+    /// Disposition in the combined catalogue.
+    pub disposition: Disposition,
+    /// Stable ID of the canonical target for an annotated duplicate.
+    pub canonical_id: Option<String>,
+    /// Stable IDs of all base winners when a supplement row is excluded.
+    #[serde(default)]
+    pub winner_ids: Vec<String>,
+    /// Last documented maintenance review, independent of validation.
+    pub maintenance: Option<Review>,
+    /// Dated validation if available. Check expiry before using it.
+    pub validation: Option<Validation>,
+}
+
+/// Input order matches the corresponding bundled JSON file.
+#[derive(Debug, Deserialize)]
+pub struct Ledger {
+    /// Version of this metadata format, independent of the scan schema.
+    pub schema_version: u16,
+    /// Registry filename within the crate's data directory.
+    pub source: String,
+    /// One record per input row including all overlaps.
+    pub rows: Vec<Entry>,
+}
+
+impl Ledger {
+    /// Parse one bundled ledger on demand, outside normal registry loading.
+    ///
+    /// # Errors
+    /// Returns the decoder error if the embedded artifact is malformed.
+    pub fn bundled(source: Source) -> serde_json::Result<Self> {
+        serde_json::from_str(match source {
+            Source::Base => include_str!("../../data/sites.provenance.json"),
+            Source::WhatsMyName => include_str!("../../data/sites_wmn.provenance.json"),
+        })
+    }
+
+    /// Resolve a current or historical display name within this input only.
+    #[must_use]
+    pub fn by_name(&self, name: &str) -> Option<&Entry> {
+        let name = name.to_lowercase();
+        self.rows.iter().find(|entry| {
+            entry.name.to_lowercase() == name
+                || entry
+                    .aliases
+                    .iter()
+                    .any(|alias| alias.to_lowercase() == name)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Registry;
+    use std::collections::{HashMap, HashSet};
+
+    #[test]
+    fn bundled_decisions_agree_with_resolved_registry() {
+        let base = Ledger::bundled(Source::Base).unwrap();
+        let supplement = Ledger::bundled(Source::WhatsMyName).unwrap();
+        let mut ids = HashMap::new();
+        for (ledger, raw) in [
+            (&base, super::super::EMBEDDED_REGISTRY),
+            (&supplement, super::super::EMBEDDED_WMN_REGISTRY),
+        ] {
+            let input: serde_json::Value = serde_json::from_str(raw).unwrap();
+            let sites = input["sites"].as_array().unwrap();
+            assert_eq!(ledger.schema_version, 1);
+            assert_eq!(ledger.rows.len(), sites.len());
+            for (row, site) in ledger.rows.iter().zip(sites) {
+                assert_eq!(row.name, site["name"]);
+                assert!(ids.insert(&row.id, row).is_none());
+                assert_eq!(row.rule_revision.len(), 64);
+            }
+        }
+        let catalog = Registry::default_embedded_with_wmn().unwrap();
+        let by_name: HashMap<_, _> = catalog.sites().iter().map(|s| (&s.name, s)).collect();
+        let mut retained = HashSet::new();
+        for entry in ids.values() {
+            if let Some(target) = &entry.canonical_id {
+                assert_eq!(entry.disposition, Disposition::Disabled);
+                assert!(!by_name[&ids[target].name].disabled);
+            }
+            match entry.disposition {
+                Disposition::Default | Disposition::Restricted | Disposition::Disabled => {
+                    let site = by_name[&entry.name];
+                    assert!(retained.insert(&entry.name));
+                    assert!(entry.winner_ids.is_empty());
+                    assert_eq!(site.disabled, entry.disposition == Disposition::Disabled);
+                    assert_eq!(super::super::is_restricted(site), entry.restricted);
+                }
+                _ => {
+                    assert!(!entry.winner_ids.is_empty());
+                    for winner in &entry.winner_ids {
+                        let target = ids[winner];
+                        assert!(target.id.starts_with("base-"));
+                        assert!(by_name.contains_key(&target.name));
+                    }
+                }
+            }
+        }
+        assert_eq!(retained.len(), catalog.len());
+    }
+
+    #[test]
+    fn lookup_preserves_identity_across_renames() {
+        let ledger: Ledger = serde_json::from_str(
+            r#"{
+            "schema_version":1,"source":"sites.json","rows":[{
+                "id":"base-example","name":"New","aliases":["Old"],
+                "rule_revision":"example","restricted":false,"disposition":"default"
+            }]}
+        "#,
+        )
+        .unwrap();
+        assert_eq!(
+            ledger.by_name("OLD").unwrap().id,
+            ledger.by_name("new").unwrap().id
+        );
+        assert!(ledger.by_name("unrelated").is_none());
+    }
+}
