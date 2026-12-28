@@ -24,6 +24,9 @@ use axum::routing::get;
 use rust_embed::RustEmbed;
 
 #[derive(RustEmbed)]
+// Semver checks document a source-only checkout. Rustdoc builds this crate
+// as a debug dependency when documenting MCP. Keep release builds strict.
+#[cfg_attr(any(doc, debug_assertions), allow_missing = true)]
 #[folder = "web/dist/"]
 struct Asset;
 
