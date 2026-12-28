@@ -748,10 +748,13 @@ mod tests {
             vec![a.clone(), a.clone()],
             vec![a, b, empty],
         ] {
-            assert!(build_identity_clusters("alice", &rows).is_empty());
-            assert!(
-                build_identity_clusters_with_history(historical_scan("current", 3, &rows), history)
-                    .is_empty()
+            assert_eq!(
+                build_identity_clusters("alice", &rows),
+                Vec::<IdentityCluster>::new()
+            );
+            assert_eq!(
+                build_identity_clusters_with_history(historical_scan("current", 3, &rows), history),
+                Vec::<IdentityCluster>::new()
             );
         }
         assert_eq!(build_identity_clusters("alice", &prior).len(), 1);
@@ -762,7 +765,10 @@ mod tests {
         let a = found("One", &[("website", "https://example.invalid/")]);
         let mut b = found("Two", &[("website", "https://example.invalid/")]);
         b.profile_evidence[0].source.site = "Foreign".into();
-        assert!(build_identity_clusters("alice", &[a.clone(), a, b]).is_empty());
+        assert_eq!(
+            build_identity_clusters("alice", &[a.clone(), a, b]),
+            Vec::<IdentityCluster>::new()
+        );
     }
 
     #[test]
