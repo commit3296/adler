@@ -1,0 +1,164 @@
+--- a/adler-cli/src/scan.rs
++++ b/adler-cli/src/scan.rs
+@@ -735,2 +735,18 @@
+ mod tests {
++
++    #[test]
++    fn audit19_watch_history() {
++        let prev = vec![outcome("Sample", MatchKind::Found)];
++        let mut inconclusive = outcome("Sample", MatchKind::Uncertain);
++        inconclusive.reason = Some(adler_core::UncertainReason::Deadline);
++        let diff = diff_found(&prev, &[inconclusive]);
++        let skipped = diff_found(&prev, &[]);
++        println!(
++            "audit19: deadline removed={:?}, omitted removed={:?}",
++            diff.removed, skipped.removed
++        );
++        assert_eq!(diff.removed, ["Sample"]);
++        assert_eq!(skipped.removed, ["Sample"]);
++    }
++
+     use super::*;
+--- a/adler-core/src/cache.rs
++++ b/adler-core/src/cache.rs
+@@ -252,2 +252,70 @@
+ mod tests {
++
++    #[test]
++    fn audit19_inconsistent_cache_record() {
++        let dir = tempfile::tempdir().unwrap();
++        let p = dir.path().join("cache.json");
++        let ttl = Duration::from_secs(300);
++        let user = Username::new("fixture").unwrap();
++        let s = site("Example");
++        let mut first = Cache::load(p.clone(), ttl);
++        first.put(&s, &user, outcome(MatchKind::Found));
++        first.save().unwrap();
++        let mut raw: serde_json::Value =
++            serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
++        raw["entries"][0]["outcome"]["site"] = "Mismatch".into();
++        std::fs::write(&p, serde_json::to_vec(&raw).unwrap()).unwrap();
++        let reloaded = Cache::load(p, ttl);
++        assert_eq!(reloaded.get(&s, &user).unwrap().site, "Mismatch");
++    }
++
++    #[test]
++    fn audit19_cache_two_handles() {
++        let dir = tempfile::tempdir().unwrap();
++        let p = dir.path().join("cache.json");
++        let ttl = Duration::from_secs(300);
++        let user = Username::new("fixture").unwrap();
++        let other = Username::new("fixture2").unwrap();
++        let s = site("Example");
++        let mut a = Cache::load(p.clone(), ttl);
++        let mut b = Cache::load(p.clone(), ttl);
++        a.put(&s, &user, outcome(MatchKind::Found));
++        b.put(&s, &other, outcome(MatchKind::NotFound));
++        a.save().unwrap();
++        b.save().unwrap();
++        let c = Cache::load(p.clone(), ttl);
++        let after_save = c.len();
++        assert_eq!(after_save, 1);
++        assert!(c.get(&s, &user).is_none());
++        assert!(c.get(&s, &other).is_some());
++        let mut stale = Cache::load(p.clone(), ttl);
++        Cache::clear(&p).unwrap();
++        assert!(!p.exists());
++        stale.put(&s, &user, outcome(MatchKind::Found));
++        stale.save().unwrap();
++        let reloaded = Cache::load(p.clone(), ttl);
++        assert_eq!(reloaded.len(), 2);
++        assert!(reloaded.get(&s, &other).is_some());
++        println!(
++            "audit19: overlapping handles, remaining {after_save}/2; after clear + new write {}/1 incl old entry",
++            reloaded.len()
++        );
++        Cache::clear(&p).unwrap();
++    }
++    #[test]
++    fn audit19_future_cache_timestamp() {
++        let dir = tempfile::tempdir().unwrap();
++        let p = dir.path().join("cache.json");
++        let ttl = Duration::from_secs(300);
++        let user = Username::new("fixture").unwrap();
++        let s = site("Example");
++        let mut a = Cache::load(p.clone(), ttl);
++        a.put(&s, &user, outcome(MatchKind::Found));
++        a.entries.values_mut().next().unwrap().stored_at = now_unix() + 86400;
++        a.save().unwrap();
++        let c = Cache::load(p.clone(), ttl);
++        assert!(c.get(&s, &user).is_some());
++        Cache::clear(&p).unwrap();
++    }
++
+     use super::*;
+--- a/adler-core/src/history.rs
++++ b/adler-core/src/history.rs
+@@ -124,2 +124,14 @@
+ mod tests {
++
++    #[test]
++    fn audit19_history_duplicate_id() {
++        let now = [outcome("Sample", MatchKind::Found)];
++        let current = scan("current", 30, &now);
++        let prior = scan("previous", 20, &now);
++        assert!(historical_consistency_counts(current, [prior]).is_empty());
++        let result = historical_consistency_counts(current, [prior, prior]);
++        println!("audit19: one prior id twice gives {result:?}");
++        assert_eq!(result.get("Sample"), Some(&2));
++    }
++
+     use std::collections::BTreeMap;
+--- a/adler-server/src/state.rs
++++ b/adler-server/src/state.rs
+@@ -169,2 +169,50 @@
+ mod tests {
++
++    #[tokio::test]
++    async fn audit19_eviction_detaches() {
++        let state = AppState::new(Vec::new(), client(), 1);
++        let old = ScanId::new();
++        let new = ScanId::new();
++        state
++            .insert_scan(old.clone(), ScanHandle::new("fixture", 1, 4))
++            .await;
++        let (go, wait) = tokio::sync::oneshot::channel::<()>();
++        let (send, received) = tokio::sync::oneshot::channel::<()>();
++        let task = tokio::spawn(async move {
++            wait.await.unwrap();
++            send.send(()).unwrap();
++        });
++        state.register_scan_task(old.clone(), task).await;
++        state
++            .insert_scan(new, ScanHandle::new("fixture2", 1, 4))
++            .await;
++        assert!(state.get_scan(&old).await.is_none());
++        assert!(!state.abort_scan(&old).await);
++        go.send(()).unwrap();
++        received.await.unwrap();
++    }
++
++    #[tokio::test]
++    async fn audit19_aborted_state() {
++        let state = AppState::new(Vec::new(), client(), 2);
++        let old = ScanId::new();
++        let handle = ScanHandle::new("fixture", 1, 4);
++        state.insert_scan(old.clone(), handle.clone()).await;
++        let (send, received) = tokio::sync::oneshot::channel::<()>();
++        let task = tokio::spawn(async move {
++            std::future::pending::<()>().await;
++            send.send(()).unwrap();
++        });
++        state.register_scan_task(old.clone(), task).await;
++        assert!(state.abort_scan(&old).await);
++        assert!(received.await.is_err());
++        assert!(state.get_scan(&old).await.is_some());
++        assert!(!handle.is_finished_now());
++        assert!(
++            tokio::time::timeout(std::time::Duration::from_millis(25), handle.wait_done())
++                .await
++                .is_err()
++        );
++    }
++
+     use super::*;

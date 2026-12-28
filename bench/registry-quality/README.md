@@ -5,6 +5,13 @@ both input files before merging. The synthetic test checks how the Rust vote
 aggregator handles artificial inputs, including conflicting and missing votes.
 Neither check contacts sites or estimates accuracy on public profiles.
 
+The [v0.19.0 registry audit](../../docs/v0.19.0-registry.md) adds a
+separate check for merge precedence and default visibility. Run
+`python3 bench/registry-quality/merge_audit.py` for aggregate counts.
+Pass `--listing PATH` to compare the computed names with a captured
+v0.18.0 listing. The report describes conflicts without changing the
+catalog. It does not gate releases yet.
+
 ## Check the current tree
 
 Use Python 3.11 or later and the repository Rust toolchain. Run these commands
