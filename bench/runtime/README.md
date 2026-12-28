@@ -101,3 +101,45 @@ is supplied by the operator. Verify build flags separately. The report
 reader rejects incomplete samples, altered summaries and incompatible
 fixtures or methods. CI checks the archived measurements and the table
 without timing a shared runner.
+
+## Stage 08 history cost
+
+See the [stage 08 decision](../../docs/v0.21.0-stage08.md). The paired
+lab uses Python 3.11+ and a macOS or Linux host. Set `ADLER_019` and
+`ADLER_020` to the corresponding release executables for the same target.
+Use the same features throughout. Run commands from the repository root.
+
+```sh
+cargo build --release --locked -p adler-cli --features impersonate
+python3 bench/runtime/history08.py --v19 "$ADLER_019" --v20 "$ADLER_020" \
+  --candidate target/release/adler --checkpoint reads.partial > reads.json
+```
+
+Run the [save and retention comparison](save08.md) separately to produce
+`saves.json`. Pass `--isolated` to both runners only on a dedicated host.
+The default comparison uses three rounds. Keep partial results if a runner
+exits with status 1. Each failed read records the operation, phase, binary,
+run, warmup flag and timeout status. The checkpoint is replaced after each
+set of paired trials. For a quick smoke test use
+`--rounds 1 --warmup 0 --samples 1`. A smoke test cannot satisfy the budget.
+
+```sh
+python3 bench/runtime/budget08.py reads.json saves.json > budget.json
+cargo test --release --locked -p adler-server --features adler-core/impersonate \
+  --lib api::history_profile::history_phases -- --ignored --exact --nocapture
+python3 scripts/audit_history_views.py target/release/adler
+```
+
+Profile the server separately from timing requests. The ignored test emits
+a JSON object with in-process timings in nanoseconds. The HTTP runner
+measures milliseconds through the last byte. The split at response headers
+includes buffering effects. Do not subtract independent percentiles.
+CI validates recorded samples and synthetic projections only. It does not
+run the performance comparison or enforce a wall-clock threshold.
+
+If a read round fails, preserve the complete failed campaign. A separate
+diagnostic round can use the same command with `--rounds 1`, a different
+checkpoint path and output `retry.json`. Add `--retry retry.json` to the
+budget command to include that round. It must match the original build
+hashes, machine, fixtures, isolation and sampling plan. The original error
+remains a blocker. No partial samples enter the paired comparisons.

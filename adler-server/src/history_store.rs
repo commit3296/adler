@@ -7,6 +7,15 @@ use serde_json::{Value, json};
 
 use crate::{PersistedScan, persist::PERSISTED_SCAN_SCHEMA_VERSION};
 
+// Boundaries only exist in unit test builds. The manual profile runs on one
+// thread and measures the real streaming reader without collecting raw scans.
+macro_rules! phase {
+    ($name:literal) => {
+        #[cfg(test)]
+        crate::api::history_profile::begin($name);
+    };
+}
+
 /// A validated scan with its original version and display timestamp.
 #[derive(Debug)]
 pub struct Record {
@@ -46,6 +55,7 @@ pub(crate) fn valid_id(id: &str) -> bool {
 }
 
 fn read_value(dir: &Path, id: &str) -> io::Result<Value> {
+    phase!("file_io");
     if !valid_id(id) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -58,11 +68,13 @@ fn read_value(dir: &Path, id: &str) -> io::Result<Value> {
             "expected a regular scan file, not a link or directory",
         ));
     }
-    serde_json::from_slice(&fs::read(path)?)
-        .map_err(|e| invalid(format!("invalid saved scan JSON: {e}")))
+    let bytes = fs::read(path)?;
+    phase!("json_decode");
+    serde_json::from_slice(&bytes).map_err(|e| invalid(format!("invalid saved scan JSON: {e}")))
 }
 
 pub(crate) fn decode(value: Value, id: &str) -> io::Result<Record> {
+    phase!("validation");
     let has_summary = value.get("summary").is_some();
     let mut record = validate(value, id)?;
     let original = record.scan.summary;
@@ -209,8 +221,10 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
             decode_reason(row);
         }
     }
+    phase!("typed_decode");
     let mut scan: PersistedScan =
         serde_json::from_value(value).map_err(|e| invalid(format!("invalid saved scan: {e}")))?;
+    phase!("validation");
     scan.undated = started_at.is_none();
     if scan.username.trim().is_empty() {
         return Err(invalid("empty scan username"));
@@ -301,9 +315,14 @@ pub fn read_summaries(dir: &Path, username: Option<&str>) -> io::Result<(Vec<Lis
         if username.is_some_and(|name| name != scan.username) {
             return;
         }
+        phase!("execution");
+        let execution = scan.execution();
+        phase!("revision");
+        let revision = scan.revision();
+        phase!("projection_and_drop");
         rows.push(Listing {
-            execution: scan.execution(),
-            revision: scan.revision(),
+            execution,
+            revision,
             id: scan.scan_id,
             schema_version: record.schema_version,
             username: scan.username,
@@ -315,6 +334,7 @@ pub fn read_summaries(dir: &Path, username: Option<&str>) -> io::Result<(Vec<Lis
             summary_mismatch: scan.summary_mismatch,
         });
     })?;
+    phase!("sort_listing");
     rows.sort_unstable_by(|a, b| {
         b.created_at_ms
             .cmp(&a.created_at_ms)
@@ -341,6 +361,7 @@ pub fn read_history(dir: &Path) -> io::Result<History> {
 }
 
 fn visit_records(dir: &Path, mut visit: impl FnMut(Record)) -> io::Result<usize> {
+    phase!("enumeration");
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
@@ -360,6 +381,7 @@ fn visit_records(dir: &Path, mut visit: impl FnMut(Record)) -> io::Result<usize>
             Ok(record) => visit(record),
             Err(_) => skipped += 1,
         }
+        phase!("enumeration");
     }
     Ok(skipped)
 }

@@ -108,9 +108,13 @@ impl PersistedScan {
     }
 
     pub(crate) fn refresh_derived_fields(&mut self) {
+        #[cfg(test)]
+        crate::api::history_profile::begin("integrity");
         if self.integrity.is_none() {
             self.integrity = adler_core::integrity::normalize(&mut self.outcomes, false);
         }
+        #[cfg(test)]
+        crate::api::history_profile::begin("derived_evidence");
         for outcome in &mut self.outcomes {
             outcome.refresh_confidence_for(&self.username);
         }

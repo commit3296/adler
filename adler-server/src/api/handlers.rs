@@ -149,29 +149,40 @@ pub(super) async fn list_scans(
         if skipped > 0 {
             tracing::warn!(skipped, "invalid or unreadable history entries");
         }
-        for row in rows {
-            by_id
-                .entry(row.id.clone())
-                .or_insert_with(|| ScanListEntry {
-                    partial_execution: None,
-                    meta: Some(SnapshotMeta {
-                        execution: row.execution,
-                        revision: row.revision,
-                        undated: row.created_at_ms.is_none(),
-                        summary_mismatch: row.summary_mismatch,
-                        integrity: None,
-                        storage_status: StorageStatus::Saved,
-                    }),
-                    scan_id: row.id,
-                    username: row.username,
-                    site_count: row.site_count,
-                    started_at_ms: row.created_at_ms.unwrap_or_default(),
-                    elapsed_ms: row.elapsed_ms,
-                    status: "finished",
-                    summary: Some(row.summary),
-                });
-        }
+        merge_saved(&mut by_id, rows);
     }
+    Ok(Json(sorted_entries(by_id)))
+}
+
+pub(super) fn merge_saved(
+    by_id: &mut HashMap<ScanId, ScanListEntry>,
+    rows: Vec<crate::history_store::Listing>,
+) {
+    for row in rows {
+        by_id
+            .entry(row.id.clone())
+            .or_insert_with(|| ScanListEntry {
+                partial_execution: None,
+                meta: Some(SnapshotMeta {
+                    execution: row.execution,
+                    revision: row.revision,
+                    undated: row.created_at_ms.is_none(),
+                    summary_mismatch: row.summary_mismatch,
+                    integrity: None,
+                    storage_status: StorageStatus::Saved,
+                }),
+                scan_id: row.id,
+                username: row.username,
+                site_count: row.site_count,
+                started_at_ms: row.created_at_ms.unwrap_or_default(),
+                elapsed_ms: row.elapsed_ms,
+                status: "finished",
+                summary: Some(row.summary),
+            });
+    }
+}
+
+pub(super) fn sorted_entries(by_id: HashMap<ScanId, ScanListEntry>) -> Vec<ScanListEntry> {
     let mut entries: Vec<ScanListEntry> = by_id.into_values().collect();
     // Newest first — convenient for a history sidebar.
     entries.sort_by(|a, b| {
@@ -181,7 +192,7 @@ pub(super) async fn list_scans(
                 .cmp(&crate::persist::history_key(b.started_at_ms, &b.scan_id))
         })
     });
-    Ok(Json(entries))
+    entries
 }
 
 pub(super) async fn list_scan_timeline(

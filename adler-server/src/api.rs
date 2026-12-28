@@ -25,6 +25,8 @@ mod dto;
 mod error;
 mod filter;
 mod handlers;
+#[cfg(test)]
+pub(crate) mod history_profile;
 
 use self::handlers::{
     diff_scans, get_scan, get_scan_report, health, list_access, list_scan_timeline, list_scans,
