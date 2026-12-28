@@ -76,8 +76,11 @@ expression: pretty_json(&clusters)
           }
         ],
         "confidence": {
+          "model_version": 2,
+          "verification": "unknown",
+          "origin": "unknown",
           "score": 100,
-          "label": "verified",
+          "label": "high",
           "reasons": [
             {
               "kind": "found_by_signal"
@@ -145,8 +148,11 @@ expression: pretty_json(&clusters)
           }
         ],
         "confidence": {
+          "model_version": 2,
+          "verification": "unknown",
+          "origin": "unknown",
           "score": 95,
-          "label": "verified",
+          "label": "high",
           "reasons": [
             {
               "kind": "found_by_signal"

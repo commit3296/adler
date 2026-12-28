@@ -24,7 +24,7 @@ pub struct ProfileEvidence {
 }
 
 /// Profile evidence categories that higher-level analysis can reason over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProfileEvidenceKind {
     /// Exact username value confirmed by a site-authored detection signal.

@@ -1,6 +1,5 @@
 ---
 source: adler-core/tests/json_contracts.rs
-assertion_line: 202
 expression: pretty_json(&report)
 ---
 {
@@ -26,8 +25,11 @@ expression: pretty_json(&report)
       "site": "GitHub",
       "url": "https://github.example/alice",
       "confidence": {
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
         "score": 100,
-        "label": "verified",
+        "label": "high",
         "reasons": [
           {
             "kind": "found_by_signal"
@@ -138,8 +140,11 @@ expression: pretty_json(&report)
       "site": "GitLab",
       "url": "https://gitlab.example/alice",
       "confidence": {
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
         "score": 95,
-        "label": "verified",
+        "label": "high",
         "reasons": [
           {
             "kind": "found_by_signal"
@@ -202,8 +207,11 @@ expression: pretty_json(&report)
       "site": "GitHub",
       "url": "https://github.example/alice",
       "confidence": {
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
         "score": 100,
-        "label": "verified",
+        "label": "high",
         "reasons": [
           {
             "kind": "found_by_signal"
@@ -314,8 +322,11 @@ expression: pretty_json(&report)
       "site": "GitLab",
       "url": "https://gitlab.example/alice",
       "confidence": {
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
         "score": 95,
-        "label": "verified",
+        "label": "high",
         "reasons": [
           {
             "kind": "found_by_signal"
@@ -379,6 +390,9 @@ expression: pretty_json(&report)
       "url": "https://forum.example/u/alice",
       "reason": "captcha",
       "confidence": {
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
         "score": 15,
         "label": "low",
         "reasons": [
@@ -572,8 +586,11 @@ expression: pretty_json(&report)
             }
           ],
           "confidence": {
+            "model_version": 2,
+            "verification": "unknown",
+            "origin": "unknown",
             "score": 100,
-            "label": "verified",
+            "label": "high",
             "reasons": [
               {
                 "kind": "found_by_signal"
@@ -641,8 +658,11 @@ expression: pretty_json(&report)
             }
           ],
           "confidence": {
+            "model_version": 2,
+            "verification": "unknown",
+            "origin": "unknown",
             "score": 95,
-            "label": "verified",
+            "label": "high",
             "reasons": [
               {
                 "kind": "found_by_signal"

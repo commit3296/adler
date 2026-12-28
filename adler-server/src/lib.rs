@@ -67,6 +67,7 @@ use tokio::signal;
 
 mod api;
 mod assets;
+mod commit;
 mod error;
 #[cfg(test)]
 mod history_bench;

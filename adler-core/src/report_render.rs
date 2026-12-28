@@ -7,7 +7,7 @@
 use std::fmt::Write as _;
 
 use crate::check::UncertainReason;
-use crate::confidence::{ConfidenceLabel, ConfidenceReason, ConfidenceScore};
+use crate::confidence::{ConfidenceReason, ConfidenceScore};
 use crate::escalation::TransportTier;
 use crate::identity::{ClusterReason, IdentityCluster};
 use crate::profile::ProfileEvidenceKind;
@@ -23,6 +23,9 @@ pub fn render_investigation_report_markdown(report: &InvestigationReport) -> Str
     let _ = writeln!(out, "# Adler investigation report: {}", report.username);
     let _ = writeln!(out);
     push_markdown_summary(&mut out, report);
+    for warning in projection_warnings(report) {
+        let _ = writeln!(out, "> {warning}\n");
+    }
     push_markdown_accounts(&mut out, report);
     push_markdown_clusters(&mut out, &report.identity_clusters);
     push_markdown_uncertain(&mut out, report);
@@ -60,6 +63,9 @@ pub fn render_investigation_report_html(report: &InvestigationReport) -> String 
         html_text(&report.username)
     );
     push_html_summary(&mut out, report);
+    for warning in projection_warnings(report) {
+        let _ = writeln!(out, "<p class=\"badge warn\">{warning}</p>");
+    }
     push_html_accounts(&mut out, report);
     push_html_clusters(&mut out, &report.identity_clusters);
     push_html_uncertain(&mut out, report);
@@ -71,6 +77,19 @@ pub fn render_investigation_report_html(report: &InvestigationReport) -> String 
     let _ = writeln!(out, "</body>");
     let _ = writeln!(out, "</html>");
     out
+}
+
+fn projection_warnings(report: &InvestigationReport) -> impl Iterator<Item = &'static str> {
+    [
+        report
+            .undated
+            .then_some("Observation date unknown. This record is excluded from the timeline."),
+        report
+            .summary_mismatch
+            .then_some("Stored totals differed from the outcomes. Counts were recalculated."),
+    ]
+    .into_iter()
+    .flatten()
 }
 
 const REPORT_CSS: &str = r#"
@@ -299,7 +318,7 @@ fn push_markdown_clusters(out: &mut String, clusters: &[IdentityCluster]) {
         let uncertainty = if cluster.uncertain { " uncertain" } else { "" };
         let _ = writeln!(
             out,
-            "- `{}`: {}%{}",
+            "- `{}`: {} points{}",
             cluster.id, cluster.confidence, uncertainty
         );
         if !cluster.reasons.is_empty() {
@@ -559,7 +578,7 @@ fn push_html_clusters(out: &mut String, clusters: &[IdentityCluster]) {
         let _ = writeln!(out, "<article class=\"cluster\">");
         let _ = writeln!(
             out,
-            "<div class=\"cluster-head\"><h3><code>{}</code></h3><span class=\"badge\">{}%</span></div>",
+            "<div class=\"cluster-head\"><h3><code>{}</code></h3><span class=\"badge\">{} points</span></div>",
             html_text(&cluster.id),
             cluster.confidence
         );
@@ -735,24 +754,11 @@ fn confidence_text(confidence: &ConfidenceScore) -> String {
         .iter()
         .map(confidence_reason_text)
         .collect::<Vec<_>>();
-    let base = format!(
-        "{} {}%",
-        confidence_label(confidence.label),
-        confidence.score
-    );
+    let base = confidence.display_points();
     if reasons.is_empty() {
         base
     } else {
         format!("{base} ({})", reasons.join("; "))
-    }
-}
-
-fn confidence_label(label: ConfidenceLabel) -> &'static str {
-    match label {
-        ConfidenceLabel::Low => "low",
-        ConfidenceLabel::Medium => "medium",
-        ConfidenceLabel::High => "high",
-        ConfidenceLabel::Verified => "verified",
     }
 }
 
@@ -977,6 +983,26 @@ mod tests {
     }
 
     #[test]
+    fn projection_diagnostics_and_legacy_points_are_visible_in_both_formats() {
+        let mut source = report();
+        source.undated = true;
+        source.summary_mismatch = true;
+        let score = &mut source.found_accounts[0].confidence;
+        score.legacy_score = Some(99);
+        score.origin = crate::ObservationOrigin::Reused;
+        for text in [
+            render_investigation_report_markdown(&source),
+            render_investigation_report_html(&source),
+        ] {
+            assert!(text.contains("Observation date unknown"));
+            assert!(text.contains("Stored totals differed"));
+            assert!(
+                text.contains("verification unknown, reused observation, legacy score 99 points")
+            );
+        }
+    }
+
+    #[test]
     fn markdown_renders_report_sections() {
         let markdown = render_investigation_report_markdown(&report());
 
@@ -1043,7 +1069,7 @@ mod tests {
 <section class="section"><h2>High-Confidence Accounts</h2>
 <section class="section"><h2>Found Accounts</h2>
 <section class="section"><h2>Identity Clusters</h2>
-<div class="cluster-head"><h3><code>identity-0001</code></h3><span class="badge">90%</span></div>
+<div class="cluster-head"><h3><code>identity-0001</code></h3><span class="badge">90 points</span></div>
 <li>shared external link: https://alice.dev/</li>
 <section class="section"><h2>Uncertain Accounts</h2>
 <section class="section"><h2>Evidence Table</h2>

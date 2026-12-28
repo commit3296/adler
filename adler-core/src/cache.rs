@@ -216,6 +216,7 @@ impl Cache {
         }
         let mut outcome = entry.outcome.clone();
         outcome.refresh_confidence();
+        outcome.confidence.origin = crate::ObservationOrigin::Reused;
         Some(outcome)
     }
 
@@ -486,11 +487,16 @@ mod tests {
         let user = Username::new("alice").unwrap();
         {
             let mut cache = Cache::load(path.clone(), Duration::from_secs(3600));
-            cache.put(&s, &user, outcome(MatchKind::Found));
+            let mut row = outcome(MatchKind::Found);
+            row.confidence.origin = crate::ObservationOrigin::Fresh;
+            row.confidence.observation_id = Some("opaque".into());
+            cache.put(&s, &user, row);
             cache.save().unwrap();
         }
         let reloaded = Cache::load(path, Duration::from_secs(3600));
         let got = reloaded.get(&s, &user).unwrap();
+        assert_eq!(got.confidence.origin, crate::ObservationOrigin::Reused);
+        assert_eq!(got.confidence.observation_id.as_deref(), Some("opaque"));
         assert_eq!(got.kind, MatchKind::Found);
     }
 

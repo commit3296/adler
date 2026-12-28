@@ -9,7 +9,7 @@
 
 use std::fmt;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use adler_core::{
@@ -19,6 +19,7 @@ use adler_core::{
 use serde::{Deserialize, Serialize};
 use tokio::sync::{RwLock, broadcast, mpsc, watch};
 
+use crate::commit::{EditError, StorageStatus};
 use crate::persist::{self, PersistedScan, ScanRequestContext};
 
 /// Identifier for a running or finished scan.
@@ -86,6 +87,17 @@ pub struct FinishedScan {
     pub elapsed_ms: u64,
 }
 
+impl From<PersistedScan> for FinishedScan {
+    fn from(scan: PersistedScan) -> Self {
+        Self {
+            summary: scan.summary,
+            outcomes: scan.outcomes,
+            identity_clusters: scan.identity_clusters,
+            elapsed_ms: scan.elapsed_ms,
+        }
+    }
+}
+
 impl FinishedScan {
     pub(crate) fn from_outcomes(
         username: &str,
@@ -100,10 +112,6 @@ impl FinishedScan {
             identity_clusters,
             elapsed_ms,
         }
-    }
-
-    pub(crate) fn refresh_identity_clusters(&mut self, username: &str) {
-        self.identity_clusters = build_identity_clusters(username, &self.outcomes);
     }
 }
 
@@ -172,7 +180,10 @@ struct Inner {
     started_at: Instant,
     created_at_ms: u64,
     outcomes: RwLock<Vec<CheckOutcome>>,
-    finished: RwLock<Option<FinishedScan>>,
+    // A subscriber that started during the run must drain the same
+    // revision even if a retry completes before it reads the terminal event.
+    initial: OnceLock<(Arc<FinishedScan>, StorageStatus)>,
+    finished: RwLock<Option<Arc<FinishedScan>>>,
     // Broadcast carries the *index* of a newly appended outcome rather
     // than the outcome itself — subscribers re-read from `outcomes` so
     // a slow subscriber that misses a notification can still resync by
@@ -213,6 +224,7 @@ impl ScanHandle {
                 started_at: Instant::now(),
                 created_at_ms,
                 outcomes: RwLock::new(Vec::new()),
+                initial: OnceLock::new(),
                 finished: RwLock::new(None),
                 tx,
                 phase: watch::channel(Phase::Running).0,
@@ -271,12 +283,26 @@ impl ScanHandle {
     /// Snapshot of outcomes recorded so far. Cheap clone — `Vec` deep-clones
     /// only the small number of strings inside each [`CheckOutcome`].
     pub async fn outcomes_snapshot(&self) -> Vec<CheckOutcome> {
+        if let Some(finished) = self.inner.finished.read().await.as_ref() {
+            return finished.outcomes.clone();
+        }
+        self.live_rows().await
+    }
+
+    pub(crate) async fn live_rows(&self) -> Vec<CheckOutcome> {
         self.inner.outcomes.read().await.clone()
+    }
+
+    pub(crate) fn initial(&self) -> Option<(&FinishedScan, StorageStatus)> {
+        self.inner
+            .initial
+            .get()
+            .map(|(scan, status)| (scan.as_ref(), *status))
     }
 
     /// Final aggregate, once the scan has completed. `None` while running.
     pub async fn finished(&self) -> Option<FinishedScan> {
-        self.inner.finished.read().await.clone()
+        self.inner.finished.read().await.as_deref().cloned()
     }
 
     /// Whether a complete aggregate is available.
@@ -376,38 +402,53 @@ impl ScanHandle {
     #[cfg(test)]
     pub(crate) async fn publish(&self, finished: FinishedScan) {
         if self.claim(Phase::Committing) {
-            self.complete(finished).await;
+            self.complete(finished, StorageStatus::Ephemeral).await;
         }
     }
 
-    async fn complete(&self, finished: FinishedScan) {
+    async fn complete(&self, finished: FinishedScan, storage: StorageStatus) {
         let mut aggregate = self.inner.finished.write().await;
+        let finished = Arc::new(finished);
+        self.inner
+            .initial
+            .set((finished.clone(), storage))
+            .expect("only one commit wins");
         *aggregate = Some(finished);
         self.inner.phase.send_replace(Phase::Finished);
         drop(aggregate);
     }
 
-    /// Replace the outcome for `new.site` in the (finished) scan,
-    /// recomputing the summary. No-op if the scan is still running.
-    ///
-    /// Used by the per-site retry endpoint to swap an `Uncertain`
-    /// result with a fresh probe.
-    // The whole function body operates on the write guard; the nursery
-    // lint's "tighten the drop" suggestion would defeat the atomicity
-    // we want between the mutation and the summary recompute.
+    /// Publish locally only once the file replacement succeeds. The lock
+    /// also prevents two local completions being published in reverse order.
     #[allow(clippy::significant_drop_tightening)]
-    pub(crate) async fn replace_outcome(&self, new: CheckOutcome) {
+    pub(crate) async fn edit_saved(
+        &self,
+        dir: &std::path::Path,
+        id: ScanId,
+        base: String,
+        new: CheckOutcome,
+    ) -> Result<PersistedScan, EditError> {
         let mut guard = self.inner.finished.write().await;
-        let Some(finished) = guard.as_mut() else {
-            return;
-        };
-        if let Some(slot) = finished.outcomes.iter_mut().find(|o| o.site == new.site) {
-            *slot = new;
-        } else {
-            finished.outcomes.push(new);
-        }
-        finished.summary = Summary::from_outcomes(&finished.outcomes);
-        finished.refresh_identity_clusters(self.username());
+        let updated = crate::commit::retry(dir, id, base, new).await?;
+        *guard = Some(Arc::new(updated.clone().into()));
+        Ok(updated)
+    }
+
+    /// Compare and publish a new memory-only revision. A persisted edit uses
+    /// the same check against its authoritative file instead.
+    #[allow(clippy::significant_drop_tightening)]
+    pub(crate) async fn replace_outcome(
+        &self,
+        id: ScanId,
+        base: &str,
+        new: CheckOutcome,
+    ) -> Result<PersistedScan, EditError> {
+        let mut guard = self.inner.finished.write().await;
+        let current = guard.as_deref().ok_or(EditError::Missing)?;
+        let mut updated = self.snapshot_for_storage(id, current.clone());
+        updated.edit_row(base, new)?;
+        *guard = Some(Arc::new(updated.clone().into()));
+        Ok(updated)
     }
 }
 
@@ -477,19 +518,23 @@ async fn run(
 
     // Persist before publishing the `done` event so a UI that refreshes
     // immediately after seeing `done` still finds the scan on disk.
-    if let Some(ctx) = &persist_ctx {
+    let storage = if let Some(ctx) = &persist_ctx {
         let snapshot = handle.snapshot_for_storage(ctx.scan_id.clone(), finished.clone());
-        if let Err(err) = persist::save(&ctx.dir, &snapshot).await {
+        if let Err(err) = persist::create(&ctx.dir, snapshot).await {
             tracing::warn!(error = %err, scan_id = %ctx.scan_id, "failed to persist scan");
+            StorageStatus::WriteFailed
         } else {
             let removed = persist::prune(&ctx.dir, persist::MAX_PERSISTED_SCANS).await;
             if removed > 0 {
                 tracing::debug!(removed, "pruned older persisted scans");
             }
+            StorageStatus::Saved
         }
-    }
+    } else {
+        StorageStatus::Ephemeral
+    };
 
-    handle.complete(finished).await;
+    handle.complete(finished, storage).await;
 }
 
 #[cfg(test)]
@@ -709,9 +754,23 @@ mod tests {
         let mut finished = handle.finished().await.expect("finished");
         assert_eq!(finished.identity_clusters, []);
 
+        let id = ScanId::new();
+        let revision = handle
+            .snapshot_for_storage(id.clone(), finished.clone())
+            .revision();
         handle
-            .replace_outcome(found_with_website("GitLab", "https://alice.dev"))
-            .await;
+            .replace_outcome(
+                id,
+                &revision,
+                found_with_website("GitLab", "https://alice.dev"),
+            )
+            .await
+            .unwrap();
+        assert_eq!(handle.outcomes_snapshot().await[1].kind, MatchKind::Found);
+        assert_eq!(
+            handle.initial().unwrap().0.outcomes[1].kind,
+            MatchKind::NotFound
+        );
 
         finished = handle.finished().await.expect("finished");
         assert_eq!(finished.summary.found, 2);
@@ -784,7 +843,10 @@ mod tests {
         assert!(winner.claim(Phase::Committing));
         assert!(!winner.cancel());
         winner
-            .complete(FinishedScan::from_outcomes("fixture", vec![], 0))
+            .complete(
+                FinishedScan::from_outcomes("fixture", vec![], 0),
+                StorageStatus::Ephemeral,
+            )
             .await;
         assert!(!winner.cancel());
         assert!(winner.is_finished_now());

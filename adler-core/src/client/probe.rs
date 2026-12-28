@@ -540,6 +540,8 @@ impl Client {
                 .collect();
         }
         result.refresh_confidence();
+        result.confidence.origin = crate::ObservationOrigin::Fresh;
+        result.confidence.observation_id = Some(format!("{:032x}", fastrand::u128(..)));
         result
     }
 }

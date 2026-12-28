@@ -6,9 +6,8 @@
 //! [`PersistedScan`] — enough for the history listing AND for replaying
 //! the scan into the UI without a fresh probe.
 //!
-//! Writes are atomic: serialise to `<id>.json.tmp`, then rename onto
-//! the final path. A crashed process leaves at most one orphan `.tmp`
-//! file behind, never a half-written `<id>.json`.
+//! Writes use unique temporary files and atomic publication under the
+//! same directory lock as retry and retention.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -18,6 +17,7 @@ use adler_core::{
     ProfileEvidence, ReportDisabledSite, ReportTimelineEvent, ReportTimelineEventKind, Site,
 };
 use serde::{Deserialize, Serialize};
+#[cfg(test)]
 use tokio::fs;
 
 use crate::error::{Error, Result};
@@ -50,6 +50,12 @@ pub struct PersistedScan {
     pub site_count: usize,
     /// Unix epoch milliseconds when the scan was started.
     pub created_at_ms: u64,
+    /// Legacy import without an observation time. Zero alone is a valid epoch.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub undated: bool,
+    /// Read-time diagnostic. Never trust a stored diagnostic.
+    #[serde(skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
+    pub summary_mismatch: bool,
     /// Per-verdict tally over [`Self::outcomes`].
     pub summary: Summary,
     /// All outcomes, in completion order.
@@ -77,6 +83,8 @@ impl PersistedScan {
             scan_id,
             username,
             request_context: None,
+            undated: false,
+            summary_mismatch: false,
             site_count,
             created_at_ms,
             summary: finished.summary,
@@ -116,6 +124,9 @@ pub fn apply_historical_confidence_overlay(
     related_scans: &[PersistedScan],
 ) {
     current.refresh_derived_fields();
+    if current.undated {
+        return;
+    }
     let history_counts = historical_consistency_counts(current, related_scans);
 
     for outcome in &mut current.outcomes {
@@ -135,6 +146,7 @@ pub fn build_investigation_report(
     mut scan: PersistedScan,
     related_scans: &[PersistedScan],
 ) -> InvestigationReport {
+    let revision = scan.revision();
     apply_historical_confidence_overlay(&mut scan, related_scans);
     let timeline = report_timeline_from_scans(related_scans, &scan);
     let disabled_sites = scan
@@ -154,17 +166,24 @@ pub fn build_investigation_report(
         })
         .unwrap_or_default();
 
-    InvestigationReport::builder(scan.username, &scan.outcomes)
+    let mut report = InvestigationReport::builder(scan.username, &scan.outcomes)
         .identity_clusters(scan.identity_clusters)
         .timeline(timeline)
         .disabled_sites(disabled_sites)
-        .build()
+        .build();
+    report.revision = Some(revision);
+    report.undated = scan.undated;
+    report.summary_mismatch = scan.summary_mismatch;
+    report
 }
 
 fn report_timeline_from_scans(
     related_scans: &[PersistedScan],
     current: &PersistedScan,
 ) -> Vec<ReportTimelineEvent> {
+    if current.undated {
+        return Vec::new();
+    }
     let cutoff = timeline_key(current);
     let scans = related_scans
         .iter()
@@ -223,12 +242,15 @@ fn historical_consistency_counts(
         created_at_ms: current.created_at_ms,
         outcomes: &current.outcomes,
     };
-    let related_refs = related_scans.iter().map(|scan| HistoricalScanRef {
-        scan_id: scan.scan_id.as_str(),
-        username: &scan.username,
-        created_at_ms: scan.created_at_ms,
-        outcomes: &scan.outcomes,
-    });
+    let related_refs = related_scans
+        .iter()
+        .filter(|scan| !scan.undated)
+        .map(|scan| HistoricalScanRef {
+            scan_id: scan.scan_id.as_str(),
+            username: &scan.username,
+            created_at_ms: scan.created_at_ms,
+            outcomes: &scan.outcomes,
+        });
     adler_core::historical_consistency_counts(current_ref, related_refs)
 }
 
@@ -242,12 +264,15 @@ fn historical_identity_clusters(
         created_at_ms: current.created_at_ms,
         outcomes: &current.outcomes,
     };
-    let related_refs = related_scans.iter().map(|scan| HistoricalScanRef {
-        scan_id: scan.scan_id.as_str(),
-        username: &scan.username,
-        created_at_ms: scan.created_at_ms,
-        outcomes: &scan.outcomes,
-    });
+    let related_refs = related_scans
+        .iter()
+        .filter(|scan| !scan.undated)
+        .map(|scan| HistoricalScanRef {
+            scan_id: scan.scan_id.as_str(),
+            username: &scan.username,
+            created_at_ms: scan.created_at_ms,
+            outcomes: &scan.outcomes,
+        });
     adler_core::build_identity_clusters_with_history(current_ref, related_refs)
 }
 
@@ -541,6 +566,7 @@ fn timeline_from_refs(mut ordered: Vec<&PersistedScan>) -> ScanTimeline {
         .first()
         .map(|scan| scan.username.clone())
         .unwrap_or_default();
+    ordered.retain(|scan| !scan.undated);
     let from_ms = ordered.first().map(|scan| scan.created_at_ms);
     let to_ms = ordered.last().map(|scan| scan.created_at_ms);
     let mut states: BTreeMap<String, TimelineProfileState> = BTreeMap::new();
@@ -803,17 +829,27 @@ pub fn default_dir() -> PathBuf {
     PathBuf::from("adler-scans")
 }
 
-/// Save `scan` to `<dir>/<id>.json` atomically. Creates `dir` if missing.
+/// First publication must never replace an unrelated file with the same ID.
+pub(crate) async fn create(dir: &Path, scan: PersistedScan) -> Result<()> {
+    write_scan(dir, scan, true).await
+}
+
+#[cfg(test)]
 pub(crate) async fn save(dir: &Path, scan: &PersistedScan) -> Result<()> {
-    fs::create_dir_all(dir).await.map_err(Error::Persist)?;
-    let path = dir.join(format!("{}.json", scan.scan_id));
-    let tmp = dir.join(format!("{}.json.tmp", scan.scan_id));
-    let mut scan = scan.clone();
-    scan.refresh_derived_fields();
-    let body = serde_json::to_vec_pretty(&scan).map_err(Error::PersistEncode)?;
-    fs::write(&tmp, &body).await.map_err(Error::Persist)?;
-    fs::rename(&tmp, &path).await.map_err(Error::Persist)?;
-    Ok(())
+    write_scan(dir, scan.clone(), false).await
+}
+
+async fn write_scan(dir: &Path, mut scan: PersistedScan, create: bool) -> Result<()> {
+    let dir = dir.to_owned();
+    tokio::task::spawn_blocking(move || {
+        std::fs::create_dir_all(&dir)?;
+        let _lock = crate::commit::lock(&dir)?;
+        scan.refresh_derived_fields();
+        crate::commit::publish(&dir, &scan.scan_id, &scan, create)
+    })
+    .await
+    .map_err(|e| Error::Persist(std::io::Error::other(e)))?
+    .map_err(Error::Persist)
 }
 
 /// Missing IDs are distinct from invalid or inaccessible saved scans.
@@ -897,18 +933,31 @@ fn expired_paths(dir: &Path, keep_newest: usize) -> std::io::Result<Vec<PathBuf>
 /// deletion path from an ID read from disk. Count only successful removals.
 pub(crate) async fn prune(dir: &Path, keep_newest: usize) -> usize {
     let dir = dir.to_owned();
-    let Ok(Ok(expired)) =
-        tokio::task::spawn_blocking(move || expired_paths(&dir, keep_newest)).await
-    else {
-        return 0;
-    };
-    let mut removed = 0;
-    for path in expired {
-        if fs::remove_file(path).await.is_ok() {
-            removed += 1;
+    let result = tokio::task::spawn_blocking(move || {
+        let _lock = crate::commit::lock(&dir)?;
+        let expired = expired_paths(&dir, keep_newest)?;
+        Ok::<_, std::io::Error>(
+            expired
+                .into_iter()
+                .filter(|p| {
+                    if let Err(error) = std::fs::remove_file(p) {
+                        tracing::warn!(%error, "cannot remove expired history record");
+                        false
+                    } else {
+                        true
+                    }
+                })
+                .count(),
+        )
+    })
+    .await;
+    match result {
+        Ok(Ok(removed)) => removed,
+        error => {
+            tracing::warn!(?error, "cannot prune saved history");
+            0
         }
     }
-    removed
 }
 
 #[cfg(test)]
@@ -927,6 +976,8 @@ mod tests {
             scan_id: ScanId::from(scan_id.to_owned()),
             username: "alice".into(),
             request_context: None,
+            undated: false,
+            summary_mismatch: false,
             site_count: 2,
             created_at_ms: ts,
             summary: Summary {
@@ -994,6 +1045,8 @@ mod tests {
             scan_id: ScanId::from(scan_id.to_owned()),
             username: username.to_owned(),
             request_context: None,
+            undated: false,
+            summary_mismatch: false,
             site_count: outcomes.len(),
             created_at_ms: ts,
             summary: Summary::from_outcomes(&outcomes),
@@ -1176,7 +1229,7 @@ mod tests {
         apply_historical_confidence_overlay(&mut current, &[previous, older]);
 
         assert!(has_historical_reason(&current.outcomes[0], 2));
-        assert_eq!(current.outcomes[0].confidence.score, 79);
+        assert_eq!(current.outcomes[0].confidence.score, 75);
     }
 
     #[test]
@@ -1304,7 +1357,7 @@ mod tests {
         apply_historical_confidence_overlay(&mut current, &[previous, older]);
 
         assert_eq!(current.identity_clusters.len(), 1);
-        assert_eq!(current.identity_clusters[0].confidence, 95);
+        assert_eq!(current.identity_clusters[0].confidence, 90);
         assert!(
             current.identity_clusters[0]
                 .reasons
@@ -1327,7 +1380,7 @@ mod tests {
 
         apply_historical_confidence_overlay(&mut current, &[previous, older]);
 
-        assert!(has_historical_reason(&current.outcomes[0], 2));
+        assert!(!has_historical_reason(&current.outcomes[0], 2));
         assert_eq!(
             current.outcomes[0].confidence.label,
             ConfidenceLabel::Medium

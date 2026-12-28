@@ -184,10 +184,40 @@ fn watch_snapshot_path(cli: &Cli, username: &str) -> PathBuf {
         .join(format!("{username}.json"))
 }
 
-/// Load the previous found-account snapshot, or `None` if there isn't one.
-fn load_watch_snapshot(path: &std::path::Path) -> Option<Vec<CheckOutcome>> {
-    let text = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str(&text).ok()
+/// Absence is the only condition that starts a new baseline.
+fn load_watch_snapshot(path: &std::path::Path) -> Result<Option<Vec<CheckOutcome>>> {
+    match std::fs::symlink_metadata(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
+        Ok(meta) => anyhow::ensure!(meta.is_file(), "expected a regular watch snapshot"),
+    }
+    let rows: Vec<CheckOutcome> = serde_json::from_slice(&std::fs::read(path)?)
+        .context("invalid watch baseline, repair or move it before retrying")?;
+    anyhow::ensure!(
+        rows.iter().all(|row| row.kind.is_found()),
+        "invalid watch baseline verdict"
+    );
+    Ok(Some(rows))
+}
+
+/// Keep the sidecar across replacements so concurrent writers lock the same file.
+fn update_watch(path: &std::path::Path, outcomes: &[CheckOutcome]) -> Result<(bool, WatchDiff)> {
+    let dir = path.parent().context("missing watch directory")?;
+    std::fs::create_dir_all(dir)?;
+    let lock = std::fs::File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path.with_extension("json.lock"))?;
+    fs4::FileExt::lock(&lock)?;
+    let previous = load_watch_snapshot(path)?;
+    let diff = diff_found(previous.as_deref().unwrap_or_default(), outcomes);
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    serde_json::to_writer(tmp.as_file_mut(), &diff.snapshot)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(path).map_err(|error| error.error)?;
+    Ok((previous.is_some(), diff))
 }
 
 /// `--watch`: scan, diff against the last snapshot, report, save. Loops on
@@ -234,48 +264,38 @@ async fn watch_cycle(
 ) -> Result<()> {
     let outcomes = scan_one(cli, client, sites, username, options, None, None).await;
     let found_now = outcomes.iter().filter(|o| o.kind.is_found()).count();
-    let previous = load_watch_snapshot(path);
-    let diff = diff_found(previous.as_deref().unwrap_or_default(), &outcomes);
+    let target = path.to_owned();
+    let (had_baseline, diff) =
+        tokio::task::spawn_blocking(move || update_watch(&target, &outcomes))
+            .await?
+            .with_context(|| format!("updating watch snapshot {}", path.display()))?;
 
     let stdout = io::stdout();
     let mut out = stdout.lock();
-    match previous {
-        None => {
+    if !had_baseline {
+        writeln!(
+            out,
+            "watch {username_raw}: baseline recorded — {found_now} found"
+        )?;
+    } else if diff.added.is_empty() && diff.removed.is_empty() && diff.uncertain + diff.omitted == 0
+    {
+        writeln!(out, "watch {username_raw}: no change — {found_now} found")?;
+    } else {
+        writeln!(out, "watch {username_raw}: {found_now} found")?;
+        for o in &diff.added {
+            writeln!(out, "  + new:  {:<16} {}", o.site, o.url)?;
+        }
+        for site in &diff.removed {
+            writeln!(out, "  - not found: {site}")?;
+        }
+        if diff.uncertain + diff.omitted > 0 {
             writeln!(
                 out,
-                "watch {username_raw}: baseline recorded — {found_now} found"
+                "  ? previously found: {} uncertain, {} not checked",
+                diff.uncertain, diff.omitted
             )?;
         }
-        Some(_) => {
-            if diff.added.is_empty()
-                && diff.removed.is_empty()
-                && diff.uncertain + diff.omitted == 0
-            {
-                writeln!(out, "watch {username_raw}: no change — {found_now} found")?;
-            } else {
-                writeln!(out, "watch {username_raw}: {found_now} found")?;
-                for o in &diff.added {
-                    writeln!(out, "  + new:  {:<16} {}", o.site, o.url)?;
-                }
-                for site in &diff.removed {
-                    writeln!(out, "  - not found: {site}")?;
-                }
-                if diff.uncertain + diff.omitted > 0 {
-                    writeln!(
-                        out,
-                        "  ? previously found: {} uncertain, {} not checked",
-                        diff.uncertain, diff.omitted
-                    )?;
-                }
-            }
-        }
     }
-
-    // Keep the existing JSON array format.
-    std::fs::create_dir_all(path.parent().unwrap_or(path))
-        .with_context(|| format!("creating watch dir for {}", path.display()))?;
-    let json = serde_json::to_string(&diff.snapshot).context("serializing snapshot")?;
-    std::fs::write(path, json).with_context(|| format!("writing snapshot {}", path.display()))?;
     Ok(())
 }
 
@@ -804,6 +824,35 @@ mod tests {
     }
 
     #[test]
+    fn watch_rejects_damaged_baseline_without_overwriting_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("watch.json");
+        std::fs::write(&path, b"[").unwrap();
+        assert!(update_watch(&path, &[]).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"[");
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        assert!(update_watch(&path, &[]).is_err());
+    }
+
+    #[test]
+    fn watch_serializes_writers_and_preserves_omissions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("watch.json");
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            for site in ["A", "B"] {
+                let (path, barrier) = (&path, &barrier);
+                scope.spawn(move || {
+                    barrier.wait();
+                    update_watch(path, &[outcome(site, MatchKind::Found)]).unwrap();
+                });
+            }
+        });
+        assert_eq!(load_watch_snapshot(&path).unwrap().unwrap().len(), 2);
+    }
+
+    #[test]
     fn watch_preserves_unconfirmed_profiles_across_restarts() {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("watch.json");
@@ -817,7 +866,7 @@ mod tests {
         assert_eq!((gap.uncertain, gap.omitted), (1, 1));
         assert_eq!(gap.removed, Vec::<String>::new());
         std::fs::write(&path, serde_json::to_vec(&gap.snapshot).unwrap()).unwrap();
-        let resumed = diff_found(&load_watch_snapshot(&path).unwrap(), &first);
+        let resumed = diff_found(&load_watch_snapshot(&path).unwrap().unwrap(), &first);
         assert!(resumed.added.is_empty() && resumed.removed.is_empty());
     }
 

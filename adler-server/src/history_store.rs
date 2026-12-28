@@ -63,8 +63,14 @@ fn read_value(dir: &Path, id: &str) -> io::Result<Value> {
 }
 
 fn decode(value: Value, id: &str) -> io::Result<Record> {
+    let has_summary = value.get("summary").is_some();
     let mut record = validate(value, id)?;
+    let original = record.scan.summary;
     record.scan.refresh_derived_fields();
+    let actual = record.scan.summary;
+    record.scan.summary_mismatch = has_summary
+        && (original.found, original.not_found, original.uncertain)
+            != (actual.found, actual.not_found, actual.uncertain);
     Ok(record)
 }
 
@@ -139,8 +145,9 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
             .entry("summary")
             .or_insert_with(|| json!(crate::Summary::from_outcomes(&[])));
     }
-    let scan: PersistedScan =
+    let mut scan: PersistedScan =
         serde_json::from_value(value).map_err(|e| invalid(format!("invalid saved scan: {e}")))?;
+    scan.undated = started_at.is_none();
     if scan.username.trim().is_empty() {
         return Err(invalid("empty scan username"));
     }
@@ -157,6 +164,31 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
 /// Returns an I/O or validation error for missing, unreadable or invalid scans.
 pub fn read_scan(dir: &Path, id: &str) -> io::Result<PersistedScan> {
     decode(read_value(dir, id)?, id).map(|record| record.scan)
+}
+
+/// Build the same saved report in CLI, Web and MCP. The selected revision
+/// is already pinned. Other records are context only, never replacement rows.
+///
+/// # Errors
+/// Propagates errors enumerating history. Invalid neighbors are counted
+/// separately so a caller can warn without changing report content.
+pub fn saved_report(
+    dir: &Path,
+    scan: PersistedScan,
+) -> io::Result<(adler_core::InvestigationReport, usize)> {
+    let history = read_history(dir)?;
+    let related: Vec<_> = history
+        .records
+        .into_iter()
+        .map(|r| r.scan)
+        .filter(|other| {
+            !other.undated && other.username == scan.username && other.scan_id != scan.scan_id
+        })
+        .collect();
+    Ok((
+        crate::persist::build_investigation_report(scan, &related),
+        history.skipped,
+    ))
 }
 
 /// Read candidate JSON files. A directory not created yet is empty.
@@ -185,9 +217,11 @@ pub fn read_history(dir: &Path) -> io::Result<History> {
         }
     }
     history.records.sort_unstable_by(|a, b| {
-        crate::persist::history_key(a.scan.created_at_ms, &a.scan.scan_id).cmp(
-            &crate::persist::history_key(b.scan.created_at_ms, &b.scan.scan_id),
-        )
+        a.scan.undated.cmp(&b.scan.undated).then_with(|| {
+            crate::persist::history_key(a.scan.created_at_ms, &a.scan.scan_id).cmp(
+                &crate::persist::history_key(b.scan.created_at_ms, &b.scan.scan_id),
+            )
+        })
     });
     Ok(history)
 }

@@ -1,0 +1,35 @@
+{
+  "fixture_sha256": "4d27858f30b9e2e6292e5a683d377ee959cc4e7923173991231b0359de9301a4",
+  "version": "adler 0.19.0",
+  "found_with_stale_summary": {
+    "input_count": 1,
+    "stored_summary": 9,
+    "cli_report": 1,
+    "web_report": 1,
+    "mcp_recent": 1,
+    "mcp_document": 9
+  },
+  "undated_record": {
+    "mcp_started_at": null,
+    "own_event_ms": [
+      0
+    ],
+    "included_in_dated_report": true
+  },
+  "contract": {
+    "report_parity": true,
+    "revision_parity": false,
+    "diagnostics": false,
+    "legacy_flag": false,
+    "order": false,
+    "epoch_retained": true,
+    "timeline": false,
+    "extension": false,
+    "interpretation": false
+  },
+  "cache_clear": {
+    "cache_removed": true,
+    "watch_marker_preserved": true,
+    "history_unchanged": true
+  }
+}

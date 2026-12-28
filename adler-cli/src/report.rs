@@ -130,7 +130,7 @@ fn push_correlation(s: &mut String, report: &CorrelationReport) {
     for cluster in &report.clusters {
         let _ = write!(
             s,
-            "<div class=\"cluster\"><strong>{}</strong> — {:.0}% confidence",
+            "<div class=\"cluster\"><strong>{}</strong> — {:.0} points",
             esc(&cluster.members.join(", ")),
             cluster.confidence * 100.0,
         );

@@ -1,10 +1,10 @@
 ---
 source: adler-mcp/src/server/mod.rs
-assertion_line: 1903
 expression: pretty_json(&parsed)
 ---
 {
   "schema_version": 5,
+  "revision": "76e6cd91ebf71bb33bc68f94930b8cfb1a8fabc44952dcfe6e0ccc07cf72847a",
   "username": "alice",
   "summary": {
     "total": 2,
@@ -25,8 +25,11 @@ expression: pretty_json(&parsed)
       "site": "GitHub",
       "url": "https://github.example/alice",
       "confidence": {
-        "score": 100,
-        "label": "verified",
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
+        "score": 90,
+        "label": "high",
         "reasons": [
           {
             "kind": "found_by_signal"
@@ -119,8 +122,11 @@ expression: pretty_json(&parsed)
       "site": "GitLab",
       "url": "https://gitlab.example/alice",
       "confidence": {
-        "score": 100,
-        "label": "verified",
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
+        "score": 85,
+        "label": "high",
         "reasons": [
           {
             "kind": "found_by_signal"
@@ -183,8 +189,11 @@ expression: pretty_json(&parsed)
       "site": "GitHub",
       "url": "https://github.example/alice",
       "confidence": {
-        "score": 100,
-        "label": "verified",
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
+        "score": 90,
+        "label": "high",
         "reasons": [
           {
             "kind": "found_by_signal"
@@ -277,8 +286,11 @@ expression: pretty_json(&parsed)
       "site": "GitLab",
       "url": "https://gitlab.example/alice",
       "confidence": {
-        "score": 100,
-        "label": "verified",
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
+        "score": 85,
+        "label": "high",
         "reasons": [
           {
             "kind": "found_by_signal"
@@ -469,8 +481,11 @@ expression: pretty_json(&parsed)
             }
           ],
           "confidence": {
-            "score": 100,
-            "label": "verified",
+            "model_version": 2,
+            "verification": "unknown",
+            "origin": "unknown",
+            "score": 90,
+            "label": "high",
             "reasons": [
               {
                 "kind": "found_by_signal"
@@ -523,8 +538,11 @@ expression: pretty_json(&parsed)
             }
           ],
           "confidence": {
-            "score": 100,
-            "label": "verified",
+            "model_version": 2,
+            "verification": "unknown",
+            "origin": "unknown",
+            "score": 85,
+            "label": "high",
             "reasons": [
               {
                 "kind": "found_by_signal"

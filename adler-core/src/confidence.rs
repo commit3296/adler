@@ -9,10 +9,47 @@ use serde::{Deserialize, Serialize};
 use crate::check::{MatchKind, UncertainReason};
 use crate::escalation::TransportTier;
 
+/// How an observation was obtained. Independent of the run ID.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ObservationOrigin {
+    /// Imported or unavailable provenance.
+    #[default]
+    Unknown,
+    /// Original observation.
+    Fresh,
+    /// Replayed from cache or carried over when refiltering.
+    Reused,
+}
+
+/// Verification needs independent evidence. Scoring never supplies it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verification {
+    /// No explicit verification was recorded.
+    #[default]
+    Unknown,
+}
+
 /// Confidence attached to a single scan outcome.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConfidenceScore {
-    /// 0-100 confidence in the reported verdict.
+    /// Scoring model version. Zero denotes legacy data.
+    #[serde(default)]
+    pub model_version: u16,
+    /// Independent of the heuristic score.
+    #[serde(default)]
+    pub verification: Verification,
+    /// Original source or reuse.
+    #[serde(default)]
+    pub origin: ObservationOrigin,
+    /// Opaque correlation token, retained on reuse. Never used for authentication.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observation_id: Option<String>,
+    /// Original imported heuristic, preserved separately from the projection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legacy_score: Option<u8>,
+    /// 0–100 heuristic points for the site verdict only.
     pub score: u8,
     /// Coarse label for humans and UI badges.
     pub label: ConfidenceLabel,
@@ -107,6 +144,11 @@ pub(crate) struct ConfidenceSignals {
 impl Default for ConfidenceScore {
     fn default() -> Self {
         Self {
+            model_version: 0,
+            verification: Verification::Unknown,
+            origin: ObservationOrigin::Unknown,
+            observation_id: None,
+            legacy_score: None,
             score: 0,
             label: ConfidenceLabel::Low,
             reasons: Vec::new(),
@@ -115,6 +157,29 @@ impl Default for ConfidenceScore {
 }
 
 impl ConfidenceScore {
+    /// Human-readable verdict points with separate verification and legacy context.
+    #[must_use]
+    pub fn display_points(&self) -> String {
+        let label = match self.label {
+            ConfidenceLabel::Low => "low",
+            ConfidenceLabel::Medium => "medium",
+            ConfidenceLabel::High => "high",
+            ConfidenceLabel::Verified => "legacy",
+        };
+        let origin = match self.origin {
+            ObservationOrigin::Fresh => ", original observation",
+            ObservationOrigin::Reused => ", reused observation",
+            ObservationOrigin::Unknown => "",
+        };
+        let legacy = self
+            .legacy_score
+            .map_or_else(String::new, |n| format!(", legacy score {n} points"));
+        format!(
+            "{label} {} points (verification unknown{origin}{legacy})",
+            self.score
+        )
+    }
+
     /// Score an outcome from the pieces available on `CheckOutcome`.
     #[must_use]
     pub fn from_parts(
@@ -190,9 +255,11 @@ impl ConfidenceAccumulator {
     fn finish(mut self) -> ConfidenceScore {
         self.cap_score(100);
         ConfidenceScore {
+            model_version: 2,
             score: self.score,
             label: ConfidenceLabel::from_score(self.score),
             reasons: self.reasons,
+            ..ConfidenceScore::default()
         }
     }
 }
@@ -255,18 +322,15 @@ fn apply_verification_rules(signals: &ConfidenceSignals, score: &mut ConfidenceA
     }
 
     if signals.kind == MatchKind::Found && signals.historical_consistency_count >= 2 {
-        score.add_score_and_reason(
-            4,
-            ConfidenceReason::HistoricalConsistency {
-                count: signals.historical_consistency_count,
-            },
-        );
+        score.add_reason(ConfidenceReason::HistoricalConsistency {
+            count: signals.historical_consistency_count,
+        });
     }
 }
 
 fn apply_access_rules(signals: &ConfidenceSignals, score: &mut ConfidenceAccumulator) {
     if signals.authenticated_access && signals.kind != MatchKind::Uncertain {
-        score.add_score_and_reason(10, ConfidenceReason::AuthenticatedAccess);
+        score.add_reason(ConfidenceReason::AuthenticatedAccess);
     }
 
     if signals.kind == MatchKind::Uncertain {
@@ -275,16 +339,16 @@ fn apply_access_rules(signals: &ConfidenceSignals, score: &mut ConfidenceAccumul
 
     match signals.transport {
         Some(TransportTier::Browser) => {
-            score.add_score_and_reason(5, ConfidenceReason::BrowserTransport);
+            score.add_reason(ConfidenceReason::BrowserTransport);
         }
         Some(TransportTier::Impersonate) => {
-            score.add_score_and_reason(5, ConfidenceReason::ImpersonateTransport);
+            score.add_reason(ConfidenceReason::ImpersonateTransport);
         }
         Some(TransportTier::Http) | None => {}
     }
 
     if signals.escalations > 0 {
-        score.add_score_and_reason(10, ConfidenceReason::EscalatedTransport);
+        score.add_reason(ConfidenceReason::EscalatedTransport);
     }
 }
 
@@ -325,9 +389,6 @@ fn is_weak_status_only(signals: &ConfidenceSignals) -> bool {
         && signals.signal_evidence_count == 1
         && signals.profile_evidence_count == 0
         && signals.username_evidence_count == 0
-        && !signals.authenticated_access
-        && signals.escalations == 0
-        && matches!(signals.transport, Some(TransportTier::Http) | None)
 }
 
 impl ConfidenceLabel {
@@ -335,8 +396,7 @@ impl ConfidenceLabel {
     #[must_use]
     pub const fn from_score(score: u8) -> Self {
         match score {
-            90..=100 => Self::Verified,
-            75..=89 => Self::High,
+            75..=u8::MAX => Self::High,
             40..=74 => Self::Medium,
             _ => Self::Low,
         }
@@ -346,6 +406,18 @@ impl ConfidenceLabel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scoring_is_never_explicit_verification() {
+        for (lines, fields, points) in [(0, 0, 65), (1, 0, 70), (2, 0, 75), (1, 2, 85), (1, 3, 90)]
+        {
+            let score = ConfidenceScore::from_parts(MatchKind::Found, None, lines, fields);
+            assert_eq!(score.score, points);
+            assert_eq!(score.verification, Verification::Unknown);
+            assert_ne!(score.label, ConfidenceLabel::Verified);
+        }
+        assert!((0..=100).all(|n| ConfidenceLabel::from_score(n) != ConfidenceLabel::Verified));
+    }
 
     #[test]
     fn found_with_signal_and_profile_metadata_scores_high() {
@@ -387,7 +459,7 @@ mod tests {
     }
 
     #[test]
-    fn authenticated_found_scores_higher_than_unauthenticated() {
+    fn authenticated_access_is_descriptive_only() {
         let base = ConfidenceScore::from_signals(&ConfidenceSignals {
             kind: MatchKind::Found,
             reason: None,
@@ -414,7 +486,7 @@ mod tests {
             }
         });
 
-        assert!(authed.score > base.score);
+        assert_eq!(authed.score, base.score);
         assert!(
             authed
                 .reasons
@@ -523,7 +595,7 @@ mod tests {
     }
 
     #[test]
-    fn historical_consistency_boosts_found_after_two_prior_observations() {
+    fn historical_consistency_does_not_boost_found() {
         let score = ConfidenceScore::from_signals(&ConfidenceSignals {
             kind: MatchKind::Found,
             reason: None,
@@ -536,7 +608,7 @@ mod tests {
             escalations: 0,
         });
 
-        assert_eq!(score.score, 89);
+        assert_eq!(score.score, 85);
         assert_eq!(score.label, ConfidenceLabel::High);
         assert!(
             score

@@ -25,6 +25,9 @@ expression: pretty_json(&report)
       "site": "Mastodon",
       "url": "https://mastodon.example/@alice",
       "confidence": {
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
         "score": 85,
         "label": "high",
         "reasons": [
@@ -84,6 +87,9 @@ expression: pretty_json(&report)
       "site": "Pixelfed",
       "url": "https://pixelfed.example/alice",
       "confidence": {
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
         "score": 85,
         "label": "high",
         "reasons": [
@@ -145,6 +151,9 @@ expression: pretty_json(&report)
       "site": "Mastodon",
       "url": "https://mastodon.example/@alice",
       "confidence": {
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
         "score": 85,
         "label": "high",
         "reasons": [
@@ -204,6 +213,9 @@ expression: pretty_json(&report)
       "site": "Pixelfed",
       "url": "https://pixelfed.example/alice",
       "confidence": {
+        "model_version": 2,
+        "verification": "unknown",
+        "origin": "unknown",
         "score": 85,
         "label": "high",
         "reasons": [
@@ -365,6 +377,9 @@ expression: pretty_json(&report)
             }
           ],
           "confidence": {
+            "model_version": 2,
+            "verification": "unknown",
+            "origin": "unknown",
             "score": 85,
             "label": "high",
             "reasons": [
@@ -418,6 +433,9 @@ expression: pretty_json(&report)
             }
           ],
           "confidence": {
+            "model_version": 2,
+            "verification": "unknown",
+            "origin": "unknown",
             "score": 85,
             "label": "high",
             "reasons": [

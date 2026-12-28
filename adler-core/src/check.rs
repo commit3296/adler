@@ -179,29 +179,35 @@ impl CheckOutcome {
         let authenticated_access = access_paths.clone().any(|path| path.authenticated);
         let metadata_transport = access_paths.clone().map(|path| path.transport).next();
         let metadata_escalated = access_paths.clone().any(|path| path.escalated);
-        let username_evidence_count = self
+        let facts = self
             .profile_evidence
             .iter()
-            .filter(|evidence| evidence.kind == ProfileEvidenceKind::Username)
+            .filter(|item| !item.value.trim().is_empty())
+            .map(|item| (item.kind, item.field.as_deref(), item.value.trim()))
+            .collect::<std::collections::HashSet<_>>();
+        let username_evidence_count = facts
+            .iter()
+            .filter(|(kind, _, _)| *kind == ProfileEvidenceKind::Username)
             .count();
-        let non_metadata_evidence_count = self
-            .profile_evidence
+        let profile_evidence_count = facts
             .iter()
-            .filter(|evidence| {
-                matches!(
-                    evidence.kind,
+            .filter(|(kind, _, _)| {
+                !matches!(
+                    kind,
                     ProfileEvidenceKind::Username | ProfileEvidenceKind::AvatarHash
                 )
             })
             .count();
-        let profile_evidence_count = self
-            .profile_evidence
-            .len()
-            .saturating_sub(non_metadata_evidence_count);
-        self.confidence = ConfidenceScore::from_signals(&ConfidenceSignals {
+        let mut projected = ConfidenceScore::from_signals(&ConfidenceSignals {
             kind: self.kind,
             reason: self.reason.clone(),
-            signal_evidence_count: self.evidence.len(),
+            signal_evidence_count: self
+                .evidence
+                .iter()
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
             profile_evidence_count,
             username_evidence_count,
             historical_consistency_count,
@@ -213,6 +219,13 @@ impl CheckOutcome {
                 self.escalations
             },
         });
+        projected.origin = self.confidence.origin;
+        projected.observation_id = self.confidence.observation_id.take();
+        projected.legacy_score = self.confidence.legacy_score.or_else(|| {
+            (self.confidence.model_version == 0 && self.confidence.score != 0)
+                .then_some(self.confidence.score)
+        });
+        self.confidence = projected;
     }
 }
 
@@ -340,6 +353,33 @@ mod tests {
         assert_eq!(outcome.confidence, ConfidenceScore::default());
         outcome.refresh_confidence();
         assert_eq!(outcome.confidence.score, 65);
+    }
+
+    #[test]
+    fn duplicated_or_reordered_evidence_and_transport_do_not_raise_points() {
+        let mut row: CheckOutcome = serde_json::from_str(
+            r#"{
+            "site":"Example", "url":"https://example.invalid", "kind":"found",
+            "elapsed_ms":0, "evidence":["status"], "confidence":{"label":"verified","score":99}
+        }"#,
+        )
+        .unwrap();
+        row.refresh_confidence();
+        assert_eq!(row.confidence.legacy_score, Some(99));
+        assert_eq!(row.confidence.score, 70);
+        row.evidence.extend(["status".into(), " status ".into()]);
+        row.transport = Some(crate::TransportTier::Browser);
+        row.escalations = 1;
+        row.refresh_confidence_with_history(20);
+        assert_eq!(row.confidence.score, 70);
+        assert_eq!(row.confidence.legacy_score, Some(99));
+        let fact = ProfileEvidence::from_enrichment("Example", &row.url, "bio", "synthetic");
+        row.profile_evidence = vec![fact.clone(), fact.clone(), fact];
+        row.refresh_confidence();
+        assert_eq!(row.confidence.score, 85);
+        row.evidence.reverse();
+        row.refresh_confidence();
+        assert_eq!(row.confidence.score, 85);
     }
 
     #[test]

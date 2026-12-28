@@ -17,7 +17,7 @@ use adler_core::{
     IdentityCluster, InvestigationReport, MatchKind, ObservedProfile, ProfileEvidence, Username,
     build_identity_clusters, historical_consistency_counts,
 };
-use adler_server::{PersistedScan, build_investigation_report, history_store};
+use adler_server::{PersistedScan, history_store};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -325,6 +325,18 @@ impl From<&adler_core::EvidenceAccessPath> for EvidenceAccessPathRow {
 /// Explainable per-site confidence row.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct ConfidenceRow {
+    /// Interpretation version for heuristic points.
+    pub model_version: u16,
+    /// Explicit verification, independent of points.
+    pub verification: String,
+    /// Fresh, reused or unknown observation.
+    pub origin: String,
+    /// Opaque token for identifying reuse.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub observation_id: Option<String>,
+    /// Stored heuristic before interpreting a legacy row.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub legacy_score: Option<u8>,
     /// Numeric confidence score, 0-100.
     pub score: u8,
     /// Coarse confidence label.
@@ -336,6 +348,11 @@ pub struct ConfidenceRow {
 impl ConfidenceRow {
     fn from_score(score: &ConfidenceScore) -> Option<Self> {
         let row = Self {
+            model_version: score.model_version,
+            verification: serde_string(&score.verification),
+            origin: serde_string(&score.origin),
+            observation_id: score.observation_id.clone(),
+            legacy_score: score.legacy_score,
             score: score.score,
             label: serde_string(&score.label),
             reasons: score.reasons.iter().map(Into::into).collect(),
@@ -597,6 +614,11 @@ pub struct DoctorCheckOutput {
 /// One persisted-scan summary row.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ScanHistoryRow {
+    /// Content revision before history overlays.
+    pub revision: String,
+    /// True if the stored summary disagreed with outcomes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub summary_mismatch: bool,
     /// Scan id (filename stem).
     pub id: String,
     /// Persisted scan artifact schema version, when present.
@@ -775,6 +797,8 @@ pub(super) enum ScanReportError {
 #[derive(Debug, Deserialize)]
 struct PersistedScanForDiff {
     #[serde(default)]
+    undated: bool,
+    #[serde(default)]
     scan_id: Option<String>,
     #[serde(default)]
     id: Option<String>,
@@ -812,8 +836,10 @@ pub(super) fn read_scan_history(
         .take(limit)
         .map(|record| {
             let scan = record.scan;
-            let summary = ScanSummary::from_outcomes(&scan.outcomes);
+            let summary = scan.summary;
             ScanHistoryRow {
+                revision: scan.revision(),
+                summary_mismatch: scan.summary_mismatch,
                 id: scan.scan_id.to_string(),
                 schema_version: record.schema_version,
                 username: scan.username,
@@ -887,17 +913,12 @@ pub(super) fn read_investigation_report(
                 source,
             },
         })?;
-    let history = history_store::read_history(scans_dir).map_err(|source| ScanReportError::Io {
-        id: scan_id.to_owned(),
-        source,
-    })?;
-    let related = history
-        .records
-        .into_iter()
-        .map(|r| r.scan)
-        .filter(|other| other.username == scan.username)
-        .collect::<Vec<_>>();
-    Ok(build_investigation_report(scan, &related))
+    history_store::saved_report(scans_dir, scan)
+        .map(|(report, _)| report)
+        .map_err(|source| ScanReportError::Io {
+            id: scan_id.to_owned(),
+            source,
+        })
 }
 
 fn read_timeline_scans(
@@ -908,7 +929,7 @@ fn read_timeline_scans(
         .records
         .into_iter()
         .map(|r| r.scan)
-        .filter(|scan| scan.username == username)
+        .filter(|scan| !scan.undated && scan.username == username)
         .map(|scan| PersistedScanForTimeline {
             scan_id: Some(scan.scan_id.to_string()),
             id: None,
@@ -1158,6 +1179,7 @@ fn read_scan_for_diff(
 
 fn diff_record(scan: PersistedScan) -> PersistedScanForDiff {
     PersistedScanForDiff {
+        undated: scan.undated,
         scan_id: Some(scan.scan_id.to_string()),
         id: None,
         username: scan.username,
@@ -1170,7 +1192,7 @@ fn apply_diff_historical_overlay(
     current: &mut PersistedScanForDiff,
     related_scans: &[PersistedScanForDiff],
 ) {
-    if current.username.is_empty() {
+    if current.undated || current.username.is_empty() {
         for outcome in &mut current.outcomes {
             outcome.refresh_confidence();
         }
@@ -1183,12 +1205,15 @@ fn apply_diff_historical_overlay(
         created_at_ms: current.created_at_ms,
         outcomes: &current.outcomes,
     };
-    let related_refs = related_scans.iter().map(|scan| HistoricalScanRef {
-        scan_id: persisted_scan_id_ref(scan),
-        username: &scan.username,
-        created_at_ms: scan.created_at_ms,
-        outcomes: &scan.outcomes,
-    });
+    let related_refs = related_scans
+        .iter()
+        .filter(|scan| !scan.undated)
+        .map(|scan| HistoricalScanRef {
+            scan_id: persisted_scan_id_ref(scan),
+            username: &scan.username,
+            created_at_ms: scan.created_at_ms,
+            outcomes: &scan.outcomes,
+        });
     let counts = historical_consistency_counts(current_ref, related_refs);
 
     for outcome in &mut current.outcomes {

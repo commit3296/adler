@@ -73,6 +73,11 @@ fn stable_found_history_count(
     prior_scans: &[HistoricalScanRef<'_>],
 ) -> usize {
     let current_signature = profile_evidence_signature(current);
+    if current_signature.is_empty() {
+        return 0;
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    seen.extend(current.confidence.observation_id.as_deref());
     let mut count = 0;
 
     for scan in prior_scans {
@@ -92,6 +97,14 @@ fn stable_found_history_count(
             break;
         }
 
+        if previous
+            .confidence
+            .observation_id
+            .as_deref()
+            .is_some_and(|id| !seen.insert(id))
+        {
+            continue;
+        }
         count += 1;
     }
 
@@ -104,6 +117,7 @@ pub(crate) fn profile_evidence_signature(
     let mut signature: Vec<_> = outcome
         .profile_evidence
         .iter()
+        .filter(|evidence| !evidence.value.trim().is_empty())
         .map(|evidence| {
             (
                 profile_evidence_kind_rank(evidence.kind),
@@ -113,6 +127,7 @@ pub(crate) fn profile_evidence_signature(
         })
         .collect();
     signature.sort();
+    signature.dedup();
     signature
 }
 
@@ -169,8 +184,25 @@ mod tests {
     }
 
     #[test]
+    fn empty_profiles_and_replayed_observations_do_not_establish_consistency() {
+        let mut row = found_with_website("Example", "https://example.invalid", None);
+        row.confidence.observation_id = Some("source".into());
+        for rows in [[outcome("Example", MatchKind::Found)], [row]] {
+            let counts = historical_consistency_counts(
+                scan("a", 3, &rows),
+                [scan("b", 2, &rows), scan("c", 1, &rows)],
+            );
+            assert!(counts.is_empty());
+        }
+    }
+
+    #[test]
     fn repeated_ids_are_not_independent_observations() {
-        let outcomes = [outcome("Example", MatchKind::Found)];
+        let outcomes = [found_with_website(
+            "Example",
+            "https://example.invalid",
+            None,
+        )];
         let current = scan("current", 4, &outcomes);
         let previous = scan("previous", 3, &outcomes);
         let copy = scan("previous", 1, &outcomes);

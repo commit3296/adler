@@ -6,7 +6,7 @@ use std::path::Path;
 use adler_core::{
     InvestigationReport, render_investigation_report_html, render_investigation_report_markdown,
 };
-use adler_server::{build_investigation_report, history_store};
+use adler_server::history_store;
 use anyhow::{Context as _, Result};
 use clap::ValueEnum;
 
@@ -32,20 +32,11 @@ pub(crate) fn run_report_scan(
     let dir = scans_dir.map_or_else(adler_server::default_scans_dir, Path::to_path_buf);
     let scan = history_store::read_scan(&dir, scan_id)
         .map_err(|err| anyhow::anyhow!("reading saved scan {scan_id:?}: {err}"))?;
-    let history = history_store::read_history(&dir).context("reading saved history")?;
-    if history.skipped > 0 {
-        eprintln!(
-            "Skipped {} invalid or unreadable history entries",
-            history.skipped
-        );
+    let (report, skipped) =
+        history_store::saved_report(&dir, scan).context("reading saved history")?;
+    if skipped > 0 {
+        eprintln!("Skipped {skipped} invalid or unreadable history entries");
     }
-    let related = history
-        .records
-        .into_iter()
-        .map(|r| r.scan)
-        .filter(|other| other.username == scan.username)
-        .collect::<Vec<_>>();
-    let report = build_investigation_report(scan, &related);
     write_report(&report, format, out)
 }
 
@@ -115,6 +106,8 @@ mod tests {
             scan_id: ScanId::from(scan_id.to_owned()),
             username: username.to_owned(),
             request_context: None,
+            undated: false,
+            summary_mismatch: false,
             site_count: outcomes.len(),
             created_at_ms: 1_781_192_451_000,
             summary: Summary::from_outcomes(&outcomes),
@@ -189,22 +182,22 @@ mod tests {
 
 | Site | URL | Confidence | Transport | Cluster | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| GitHub | <https://github.example/alice> | high 85% (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)) | http | identity-0001 | 1 |
-| GitLab | <https://gitlab.example/alice> | high 85% (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)) | http | identity-0001 | 1 |
+| GitHub | <https://github.example/alice> | high 85 points (verification unknown) (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)) | http | identity-0001 | 1 |
+| GitLab | <https://gitlab.example/alice> | high 85 points (verification unknown) (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)) | http | identity-0001 | 1 |
 
 ## Found Accounts
 
 | Site | URL | Confidence | Transport | Cluster | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| GitHub | <https://github.example/alice> | high 85% (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)) | http | identity-0001 | 1 |
-| GitLab | <https://gitlab.example/alice> | high 85% (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)) | http | identity-0001 | 1 |
+| GitHub | <https://github.example/alice> | high 85 points (verification unknown) (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)) | http | identity-0001 | 1 |
+| GitLab | <https://gitlab.example/alice> | high 85 points (verification unknown) (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)) | http | identity-0001 | 1 |
 
 ## Identity Clusters
 
-- `identity-0001`: 90%
+- `identity-0001`: 90 points
   - Reasons: shared external link: https://alice.dev/
-  - GitHub: https://github.example/alice (high 85% (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)))
-  - GitLab: https://gitlab.example/alice (high 85% (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)))
+  - GitHub: https://github.example/alice (high 85 points (verification unknown) (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)))
+  - GitLab: https://gitlab.example/alice (high 85 points (verification unknown) (found by signal; 1 signal evidence line(s); 1 profile metadata field(s)))
 
 ## Uncertain Accounts
 
