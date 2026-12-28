@@ -5,6 +5,7 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 import release_archive
@@ -42,6 +43,25 @@ class ArchiveTests(unittest.TestCase):
         files = {name: self.root / name for name in release_archive.DOCUMENTS}
         with self.assertRaisesRegex(ValueError, "invalid contents"):
             release_archive.verify(path, {"adler.exe": self.binary, **files})
+
+    def test_smoke_checks_redacted_summary_for_both_archive_types(self):
+        for target in ("aarch64-apple-darwin", "x86_64-pc-windows-msvc"):
+            with self.subTest(target=target), patch("release_archive.subprocess.check_output") as run:
+                archive = self.build(target)
+                run.return_value = (b'{"total":1,"found":1,"not_found":0,"uncertain":0,'
+                                    b'"redacted":true,"replayable":false}')
+                release_archive.smoke(archive, self.binary)
+                self.assertIn("--redacted", run.call_args.args[0])
+                self.assertFalse(run.call_args.args[0][0].exists())
+                run.return_value = b'{"username":"fixture"}'
+                with self.assertRaisesRegex(ValueError, "unexpected archived CLI"):
+                    release_archive.smoke(archive, self.binary)
+
+    def test_smoke_rejects_changed_binary_before_execution(self):
+        path = self.build("x86_64-pc-windows-msvc")
+        self.binary.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "changed before smoke"):
+            release_archive.smoke(path, self.binary)
 
     def test_empty_notice(self):
         (self.root / "NOTICE.md").write_bytes(b"")

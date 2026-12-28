@@ -10,11 +10,12 @@ import time
 import urllib.request
 
 
-def audit(binary, root):
+def run_fixture(binary, root, *, ephemeral):
     history = root / "history"
     history.mkdir()
     marker = history / "prior.json"
-    marker.write_text('{"scan_id":"prior","username":"previous","outcomes":[]}', encoding="utf-8")
+    if ephemeral:
+        marker.write_text('{"scan_id":"prior","username":"previous","outcomes":[]}', encoding="utf-8")
     sites = root / "sites.json"
     sites.write_text(json.dumps({"sites": [{
         "name": "Local", "url": "http://127.0.0.1:1/{username}",
@@ -48,7 +49,7 @@ def audit(binary, root):
     if "SystemRoot" in os.environ:
         env["SystemRoot"] = os.environ["SystemRoot"]
     with subprocess.Popen(
-        [binary, "--web", "--web-bind", address, "--ephemeral", "--scans-dir", history,
+        [binary, "--web", "--web-bind", address, *(["--ephemeral"] if ephemeral else []), "--scans-dir", history,
          "--sites", sites], env=env, cwd=root, stdout=subprocess.DEVNULL,
     ) as server:
         try:
@@ -71,8 +72,9 @@ def audit(binary, root):
                 if result.get("status") == "finished":
                     break
                 time.sleep(0.05)
-            if result.get("storage_status") != "ephemeral":
-                raise RuntimeError("expected completed in-memory result")
+            expected = "ephemeral" if ephemeral else "saved"
+            if result.get("status") != "finished" or result.get("storage_status") != expected:
+                raise RuntimeError(f"expected completed {expected} result")
             summary = request(route + "/report?format=json&redacted=true")
             if summary != dict(total=1, found=0, not_found=0, uncertain=1,
                                redacted=True, replayable=False):
@@ -83,8 +85,13 @@ def audit(binary, root):
                 server.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 server.kill()
-    if before != snapshot():
+    if ephemeral and before != snapshot():
         raise RuntimeError("ephemeral session changed the temporary home")
+    return scan["scan_id"]
+
+
+def audit(binary, root):
+    run_fixture(binary, root, ephemeral=True)
     print("Web ephemeral session preserved existing history and wrote no files")
 
 

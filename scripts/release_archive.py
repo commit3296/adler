@@ -1,8 +1,13 @@
 """Build a flat cargo-binstall archive and verify it against the build inputs."""
 
 import argparse
+import hashlib
+import json
 from pathlib import Path
+import subprocess
+import sys
 import tarfile
+import tempfile
 import zipfile
 
 
@@ -54,10 +59,54 @@ def build(target, binary, output_dir, root=Path(".")):
     return archive
 
 
+def smoke(archive, binary):
+    """Exercise only our just-built executable, after rechecking the extracted bytes."""
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory).resolve()
+        if archive.suffix == ".zip":
+            with zipfile.ZipFile(archive) as package:
+                data = package.read("adler.exe")
+            installed = root / "adler.exe"
+        else:
+            with tarfile.open(archive, "r:gz") as package:
+                with package.extractfile("adler") as reader:
+                    data = reader.read()
+            installed = root / "adler"
+        if data != binary.read_bytes():
+            raise ValueError("archive binary changed before smoke test")
+        installed.write_bytes(data)
+        installed.chmod(0o755)
+        history = root / "history"
+        history.mkdir()
+        fixture = {
+            "schema_version": 5, "scan_id": "sample", "username": "fixture",
+            "site_count": 1, "created_at_ms": 1000, "elapsed_ms": 1,
+            "summary": {"found": 9, "not_found": 0, "uncertain": 0},
+            "outcomes": [{"site": "Example", "url": "https://example.invalid/fixture",
+                          "kind": "found", "elapsed_ms": 1, "evidence": []}],
+        }
+        original = json.dumps(fixture).encode()
+        path = history / "sample.json"
+        path.write_bytes(original)
+        output = subprocess.check_output(
+            [installed, "--scans-dir", history, "--report-scan", "sample",
+             "--report-format", "json", "--redacted"], cwd=root, timeout=30,
+        )
+        expected = dict(total=1, found=1, not_found=0, uncertain=0,
+                        redacted=True, replayable=False)
+        if json.loads(output) != expected or path.read_bytes() != original:
+            raise ValueError("unexpected archived CLI report or input mutation")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target")
     parser.add_argument("binary", type=Path)
     parser.add_argument("--output-dir", type=Path, default=Path("release-dist"))
+    parser.add_argument("--smoke", action="store_true", help="run the packaged CLI on a native runner")
     args = parser.parse_args()
-    print(build(args.target, args.binary, args.output_dir))
+    archive = build(args.target, args.binary, args.output_dir)
+    if args.smoke:
+        smoke(archive, args.binary)
+        print(hashlib.sha256(archive.read_bytes()).hexdigest(), archive, file=sys.stderr)
+    print(archive)
