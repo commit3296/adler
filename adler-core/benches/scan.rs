@@ -24,6 +24,7 @@ const SITE_COUNT: usize = 50;
 fn make_sites(server: &MockServer) -> Vec<Site> {
     (0..SITE_COUNT)
         .map(|i| Site {
+            bundled: None,
             name: format!("S{i}"),
             url: UrlTemplate::new(format!("{}/{i}/{{username}}", server.uri())).unwrap(),
             signals: vec![Signal::StatusFound { codes: vec![200] }],

@@ -42,7 +42,7 @@ impl PersistedScan {
             .enumerate()
             .filter_map(|(index, row)| (row.site == site).then_some(index));
         match (indices.next(), indices.next()) {
-            (Some(index), None) if !self.undated => Ok(index),
+            (Some(index), None) if !self.undated && self.integrity.is_none() => Ok(index),
             _ => Err(EditError::InvalidRow),
         }
     }

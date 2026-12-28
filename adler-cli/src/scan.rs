@@ -30,6 +30,24 @@ use crate::{Cli, OutputFormat, cache_path};
 
 const AVATAR_HASH_CONCURRENCY: usize = 4;
 
+// A shared cache represents the default, anonymous interpretation only.
+// Operator sessions, proxy paths and alternate policies must never cross it.
+fn load_cache(cli: &Cli) -> Option<Cache> {
+    let compatible = !cli.no_cache
+        && !cli.enrich
+        && !cli.correlate
+        && !cli.avatar_hash
+        && !cli.respect_robots
+        && !cli.rotate_ua
+        && !cli.tor
+        && cli.proxy.is_none()
+        && cli.proxy_pool.is_none()
+        && cli.sessions.is_none()
+        && cli.flaresolverr.is_none()
+        && cli.browser_backend == crate::BrowserBackendChoice::None;
+    compatible.then(|| Cache::load(cache_path(cli), Duration::from_secs(cli.cache_ttl)))
+}
+
 /// Drive a username scan (with permutation variants), then emit results.
 ///
 /// Split out of `run` so the dispatcher stays small; the network/I/O parts
@@ -59,9 +77,7 @@ pub(crate) async fn run_scan(cli: &Cli, client: &Client, sites: &[Site]) -> Resu
     // it), not per variant. --enrich / --correlate / --avatar-hash want
     // fresh data, so they bypass it. Each variant is a distinct username key
     // within the cache.
-    let use_cache = !cli.no_cache && !cli.enrich && !cli.correlate && !cli.avatar_hash;
-    let mut cache =
-        use_cache.then(|| Cache::load(cache_path(cli), Duration::from_secs(cli.cache_ttl)));
+    let mut cache = load_cache(cli);
 
     let stdout_tty = io::stdout().is_terminal();
     let display = DisplayOpts {
@@ -147,20 +163,30 @@ struct WatchDiff {
 
 fn diff_found(previous: &[CheckOutcome], current: &[CheckOutcome]) -> WatchDiff {
     // Permutations may check more than one profile at a site.
-    fn key(o: &CheckOutcome) -> (&str, &str) {
-        (&o.site, &o.url)
+    fn key(o: &CheckOutcome) -> (String, &str) {
+        (adler_core::integrity::identity(o), &o.url)
     }
+    let mut rows = current.to_vec();
+    let _ = adler_core::integrity::normalize(&mut rows, true);
+    let mut seen = std::collections::HashSet::new();
+    let current: Vec<_> = rows.iter().filter(|o| seen.insert(key(o))).collect();
     let prior: std::collections::HashSet<_> = previous.iter().map(key).collect();
-    let now: std::collections::HashMap<_, _> = current.iter().map(|o| (key(o), o.kind)).collect();
+    let now: std::collections::HashMap<_, _> = current.iter().map(|o| (key(o), *o)).collect();
     let mut diff = WatchDiff::default();
-    for row in current.iter().filter(|o| o.kind.is_found()) {
+    for row in current.into_iter().filter(|o| o.kind.is_found()) {
         if !prior.contains(&key(row)) {
             diff.added.push(row.clone());
         }
         diff.snapshot.push(row.clone());
     }
     for row in previous {
-        match now.get(&key(row)) {
+        match now.get(&key(row)).map(|o| {
+            if !o.kind.is_found() && o.provenance != row.provenance {
+                MatchKind::Uncertain
+            } else {
+                o.kind
+            }
+        }) {
             Some(MatchKind::Found) => continue,
             Some(MatchKind::NotFound) => {
                 diff.removed.push(row.site.clone());
@@ -191,10 +217,11 @@ fn load_watch_snapshot(path: &std::path::Path) -> Result<Option<Vec<CheckOutcome
         Err(e) => return Err(e.into()),
         Ok(meta) => anyhow::ensure!(meta.is_file(), "expected a regular watch snapshot"),
     }
-    let rows: Vec<CheckOutcome> = serde_json::from_slice(&std::fs::read(path)?)
+    let mut rows: Vec<CheckOutcome> = serde_json::from_slice(&std::fs::read(path)?)
         .context("invalid watch baseline, repair or move it before retrying")?;
     anyhow::ensure!(
-        rows.iter().all(|row| row.kind.is_found()),
+        adler_core::integrity::normalize(&mut rows, true).is_none()
+            && rows.iter().all(|row| row.kind.is_found()),
         "invalid watch baseline verdict"
     );
     Ok(Some(rows))
@@ -313,6 +340,7 @@ async fn scan_one(
     let variants = permute(username, cli.permute.into());
     tracing::info!(sites = sites.len(), variants = variants.len(), user = %username, "scanning");
     let mut outcomes = Vec::new();
+    let mut avatar_usernames = Vec::new();
     for variant in &variants {
         outcomes.extend(
             scan(
@@ -326,12 +354,15 @@ async fn scan_one(
             )
             .await,
         );
+        if cli.avatar_hash {
+            avatar_usernames.resize(outcomes.len(), variant.as_str());
+        }
     }
-    attach_avatar_hashes(cli, &mut outcomes).await;
+    attach_avatar_hashes(cli, &mut outcomes, &avatar_usernames).await;
     outcomes
 }
 
-async fn attach_avatar_hashes(cli: &Cli, outcomes: &mut [CheckOutcome]) {
+async fn attach_avatar_hashes(cli: &Cli, outcomes: &mut [CheckOutcome], usernames: &[&str]) {
     if !cli.avatar_hash {
         return;
     }
@@ -344,10 +375,14 @@ async fn attach_avatar_hashes(cli: &Cli, outcomes: &mut [CheckOutcome]) {
         }
     };
 
-    attach_avatar_hashes_with_client(&client, outcomes).await;
+    attach_avatar_hashes_with_client(&client, outcomes, usernames).await;
 }
 
-async fn attach_avatar_hashes_with_client(client: &reqwest::Client, outcomes: &mut [CheckOutcome]) {
+async fn attach_avatar_hashes_with_client(
+    client: &reqwest::Client,
+    outcomes: &mut [CheckOutcome],
+    usernames: &[&str],
+) {
     let candidates = avatar_hash_candidates(outcomes);
     let mut results = stream::iter(candidates)
         .map(|candidate| async move {
@@ -380,7 +415,7 @@ async fn attach_avatar_hashes_with_client(client: &reqwest::Client, outcomes: &m
                         now_ms(),
                         access_path,
                     ));
-                outcome.refresh_confidence();
+                outcome.refresh_confidence_for(usernames[candidate.outcome_index]);
             }
             Err(err) => {
                 tracing::debug!(
@@ -511,9 +546,7 @@ async fn run_batch(
         "starting batch scan"
     );
 
-    let use_cache = !cli.no_cache && !cli.enrich && !cli.correlate && !cli.avatar_hash;
-    let mut cache =
-        use_cache.then(|| Cache::load(cache_path(cli), Duration::from_secs(cli.cache_ttl)));
+    let mut cache = load_cache(cli);
 
     let started = Instant::now();
     let mut results: Vec<(String, Vec<CheckOutcome>)> = Vec::new();
@@ -776,6 +809,7 @@ mod tests {
 
     fn outcome(site: &str, kind: MatchKind) -> CheckOutcome {
         CheckOutcome {
+            provenance: None,
             site: site.into(),
             url: format!("https://{site}.example/u"),
             kind,
@@ -821,6 +855,31 @@ mod tests {
         let added: Vec<&str> = diff.added.iter().map(|o| o.site.as_str()).collect();
         assert_eq!(added, ["GitLab"], "only newly-found sites");
         assert_eq!(diff.removed, ["Reddit"], "sites no longer found");
+    }
+
+    #[test]
+    fn watch_conflicts_and_rule_changes_do_not_remove_or_duplicate_the_baseline() {
+        let mut found = outcome("Example", MatchKind::Found);
+        found.provenance = Some(adler_core::provenance::RuleProvenance {
+            site_id: "stable".into(),
+            rule_revision: "one".into(),
+        });
+        let mut negative = found.clone();
+        negative.kind = MatchKind::NotFound;
+        let previous = std::slice::from_ref(&found);
+        for rows in [
+            [found.clone(), negative.clone()],
+            [negative.clone(), found.clone()],
+        ] {
+            let diff = diff_found(previous, &rows);
+            assert!(diff.removed.is_empty());
+            assert_eq!(diff.uncertain, 1);
+            assert_eq!(diff.snapshot.len(), 1);
+        }
+        negative.provenance.as_mut().unwrap().rule_revision = "two".into();
+        assert!(diff_found(previous, &[negative.clone()]).removed.is_empty());
+        negative.kind = MatchKind::Found;
+        assert_eq!(diff_found(previous, &[negative]).snapshot.len(), 1);
     }
 
     #[test]
@@ -914,7 +973,7 @@ mod tests {
             .unwrap();
         let mut outcomes = vec![outcome];
 
-        attach_avatar_hashes_with_client(&client, &mut outcomes).await;
+        attach_avatar_hashes_with_client(&client, &mut outcomes, &["u"]).await;
 
         let avatar_hash = outcomes[0]
             .profile_evidence
@@ -971,7 +1030,7 @@ mod tests {
             .unwrap();
         let mut outcomes = vec![slow, fast];
 
-        attach_avatar_hashes_with_client(&client, &mut outcomes).await;
+        attach_avatar_hashes_with_client(&client, &mut outcomes, &["u", "u"]).await;
 
         assert_eq!(outcomes[0].site, "Slow");
         assert_eq!(outcomes[1].site, "Fast");

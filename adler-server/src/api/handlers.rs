@@ -148,6 +148,7 @@ pub(super) async fn list_scans(
                         revision: row.revision,
                         undated: row.created_at_ms.is_none(),
                         summary_mismatch: row.summary_mismatch,
+                        integrity: None,
                         storage_status: StorageStatus::Saved,
                     }),
                     scan_id: row.id,

@@ -606,7 +606,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn body_username_signal_creates_exact_username_evidence_without_enrich() {
+    async fn transformed_username_preserves_signal_without_claiming_exact_input() {
         let server = MockServer::start().await;
         Mock::given(any())
             .and(path("/johndoe"))
@@ -642,7 +642,7 @@ mod tests {
                 .is_some_and(|path| path.transport == crate::TransportTier::Http)
         );
         assert!(
-            outcome
+            !outcome
                 .confidence
                 .reasons
                 .iter()
@@ -1085,6 +1085,7 @@ mod tests {
         drop(listener);
 
         let site = Site {
+            bundled: None,
             name: "Dead".into(),
             url: UrlTemplate::new(format!("http://127.0.0.1:{port}/{{username}}")).unwrap(),
             signals: vec![Signal::StatusFound { codes: vec![200] }],
@@ -1296,6 +1297,7 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         drop(listener);
         let site = Site {
+            bundled: None,
             name: "Dead".into(),
             url: UrlTemplate::new(format!("http://127.0.0.1:{port}/{{username}}")).unwrap(),
             signals: vec![Signal::StatusFound { codes: vec![200] }],
@@ -1397,6 +1399,7 @@ mod tests {
             .mount(&server)
             .await;
         let site_a = Site {
+            bundled: None,
             name: "A".into(),
             url: UrlTemplate::new(format!("{}/a/{{username}}", server.uri())).unwrap(),
             signals: vec![Signal::StatusFound { codes: vec![200] }],
@@ -1418,6 +1421,7 @@ mod tests {
             access: crate::AccessPolicy::default(),
         };
         let site_b = Site {
+            bundled: None,
             name: "B".into(),
             url: UrlTemplate::new(format!("{}/b/{{username}}", server.uri())).unwrap(),
             signals: vec![Signal::StatusFound { codes: vec![200] }],
@@ -1488,6 +1492,7 @@ mod tests {
             .unwrap();
 
         let disallowed = Site {
+            bundled: None,
             name: "No".into(),
             url: UrlTemplate::new(format!("{}/no/{{username}}", server.uri())).unwrap(),
             signals: vec![Signal::StatusFound { codes: vec![200] }],
@@ -1509,6 +1514,7 @@ mod tests {
             access: crate::AccessPolicy::default(),
         };
         let allowed = Site {
+            bundled: None,
             name: "Yes".into(),
             url: UrlTemplate::new(format!("{}/yes/{{username}}", server.uri())).unwrap(),
             signals: vec![Signal::StatusFound { codes: vec![200] }],
@@ -1593,6 +1599,42 @@ mod tests {
         let mut s = site_with(server, vec![Signal::StatusFound { codes: vec![200] }]);
         s.tags = vec![BOT_PROTECTED_TAG.into()];
         s
+    }
+
+    #[tokio::test]
+    async fn invalid_constraint_and_remote_plaintext_never_dispatch() {
+        let backend = Arc::new(RecordingBackend::with_page(RenderedPage {
+            status: 200,
+            final_url: url::Url::parse("https://example.invalid/alice").unwrap(),
+            body: String::new(),
+            elapsed_ms: 0,
+        }));
+        let client = Client::builder().browser(backend.clone()).build().unwrap();
+        let mut site = default_site("Example", "http://example.invalid/{username}");
+        site.tags.push(BOT_PROTECTED_TAG.into());
+        assert_eq!(
+            client.check(&site, &user()).await.reason,
+            Some(UncertainReason::PlaintextBlocked)
+        );
+        assert!(
+            client
+                .fetch_for_doctor(&site, &site.url_for(&user()))
+                .await
+                .is_none()
+        );
+        site.url = UrlTemplate::new("https://example.invalid/{username}").unwrap();
+        site.regex_check = Some("[".into());
+        assert_eq!(
+            client.check(&site, &user()).await.reason,
+            Some(UncertainReason::UnsupportedConstraint)
+        );
+        assert!(
+            client
+                .fetch_for_doctor(&site, &site.url_for(&user()))
+                .await
+                .is_none()
+        );
+        assert_eq!(backend.call_count(), 0);
     }
 
     #[tokio::test]
@@ -1911,6 +1953,7 @@ mod tests {
         // body. Most real POST endpoints encode the username in both
         // (e.g. query string + body); we mirror that.
         let site = Site {
+            bundled: None,
             name: "ApiPost".into(),
             url: UrlTemplate::new(format!("{}/api?_={{username}}", server.uri())).unwrap(),
             signals: vec![Signal::StatusFound { codes: vec![200] }],

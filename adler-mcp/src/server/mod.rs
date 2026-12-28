@@ -1407,6 +1407,7 @@ mod tests {
 
     fn mock_outcome(site: &str, kind: MatchKind) -> CheckOutcome {
         CheckOutcome {
+            provenance: None,
             site: site.into(),
             url: format!("https://{site}.example/u"),
             kind,
@@ -1531,6 +1532,7 @@ mod tests {
             .map(|(field, value)| ((*field).to_owned(), (*value).to_owned()))
             .collect();
         let mut outcome = CheckOutcome {
+            provenance: None,
             site: site.to_owned(),
             url,
             kind: MatchKind::Found,

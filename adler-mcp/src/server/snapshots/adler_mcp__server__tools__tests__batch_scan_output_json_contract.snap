@@ -88,7 +88,7 @@ expression: pretty_json(&batch)
             }
           ],
           "confidence": {
-            "model_version": 2,
+            "model_version": 3,
             "verification": "unknown",
             "origin": "unknown",
             "score": 100,
@@ -181,7 +181,7 @@ expression: pretty_json(&batch)
             }
           ],
           "confidence": {
-            "model_version": 2,
+            "model_version": 3,
             "verification": "unknown",
             "origin": "unknown",
             "score": 95,
@@ -282,7 +282,7 @@ expression: pretty_json(&batch)
                 }
               ],
               "confidence": {
-                "model_version": 2,
+                "model_version": 3,
                 "verification": "unknown",
                 "origin": "unknown",
                 "score": 100,
@@ -368,7 +368,7 @@ expression: pretty_json(&batch)
                 }
               ],
               "confidence": {
-                "model_version": 2,
+                "model_version": 3,
                 "verification": "unknown",
                 "origin": "unknown",
                 "score": 95,

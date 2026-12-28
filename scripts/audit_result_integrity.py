@@ -37,6 +37,7 @@ def saved(run, directory):
         result = report()
         score = result["found_accounts"][0]["confidence"]
         results[name] = {
+            "legacy_model": score.get("legacy_model_version"),
             "score": score["score"], "model": score.get("model_version"),
             "label": score["label"], "verification": score.get("verification"),
             "reasons": [r["kind"] for r in score.get("reasons", [])],
@@ -59,13 +60,18 @@ def saved(run, directory):
             "limitations": [l["kind"] for l in result.get("limitations", [])],
         }
 
-    for case in ["same", "time_only"]:
+    for case in ["same", "time_only", "changed"]:
         for key, ts in [("old", 1000), ("case", 2000)]:
             data = record(key, ts)
-            evidence = fact("bio", "fixed", observed_at_ms=ts if case == "time_only" else 1000)
+            text = "editedFixture" if case == "changed" and key == "case" else "fixed"
+            evidence = fact("bio", text, observed_at_ms=ts if case == "time_only" else 1000)
             data["outcomes"][0]["profile_evidence"] = [evidence]
             write(directory, key, data)
         results[case] = [e["kind"] for e in report().get("timeline", []) if e["scan_id"] == "case"]
+    for fmt in ("markdown", "html"):
+        export = run("--scans-dir", directory, "--report-scan", "case", "--report-format", fmt,
+                     raw=True)
+        results[fmt] = "editedFixture" in export and "evidence_changed" in export
     return results
 
 
@@ -125,12 +131,12 @@ def audit(binary):
         if "SystemRoot" in os.environ:
             env["SystemRoot"] = os.environ["SystemRoot"]
 
-        def run(*args, allowed_codes=(0,)):
+        def run(*args, allowed_codes=(0,), raw=False):
             p = subprocess.run([binary, *args], cwd=root, env=env, capture_output=True,
                                text=True, timeout=15)
             if p.returncode not in allowed_codes:
                 raise RuntimeError(p.stderr)
-            return json.loads(p.stdout)
+            return p.stdout if raw else json.loads(p.stdout)
 
         return dict(suite="result-integrity-v1",
                     version=subprocess.check_output([binary, "--version"], text=True).splitlines()[0],
@@ -140,5 +146,27 @@ def audit(binary):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
+    parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    print(json.dumps(audit(args.binary.resolve()), indent=2))
+    result = audit(args.binary.resolve())
+    print(json.dumps(result, indent=2))
+    if args.check:
+        saved, cache = result["saved"], result["loopback"]
+        checks = {
+            "model": saved["control"]["model"] == 3 and saved["unknown_model"]["legacy_model"] == 500,
+            "support": all(saved[k] == saved["control"] for k in ("foreign", "blank", "repeat", "case_change"))
+                       and "missing_profile_evidence" in saved["control"]["limitations"],
+            "time": saved["time_only"] == saved["same"] == [],
+            "content": saved["changed"] == ["evidence_changed"] and saved["markdown"] and saved["html"],
+            "negative": saved["negative"]["events"] == ["removed_found"],
+            "conflict": saved["unknown"]["events"] == saved["contradiction"]["events"] == []
+                        and saved["contradiction"]["redacted"]["uncertain"] == 1,
+            "hit": cache["unchanged"]["origin"] == "reused" and cache["unchanged"]["requests"] == 0,
+            "eligibility": cache["eligibility_changed"] == cache["eligibility_cold"]
+                           and cache["eligibility_cold"]["kind"] == "uncertain"
+                           and cache["eligibility_cold"]["requests"] == 0,
+            "changed": cache["signal_changed"]["requests"] == 1 and cache["signal_changed"]["kind"] != "found",
+        }
+        failed = [key for key, ok in checks.items() if not ok]
+        if failed:
+            raise SystemExit(f"Integrity failures {failed}")

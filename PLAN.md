@@ -54,10 +54,9 @@ in the [changelog](CHANGELOG.md) before publishing.
 
 The [v0.21.0 roadmap](docs/v0.21.0-roadmap.md) prioritizes reliable
 verdicts, reproducible quality measurements and database review.
-Start with the [evaluation audit](docs/v0.21.0-evaluation-audit.md),
-then address the [core](docs/v0.21.0-core-audit.md),
-[history](docs/v0.21.0-history-audit.md) and
-[registry](docs/v0.21.0-registry-audit.md) findings.
+[Stages 01–05](docs/v0.21.0-alpha.md) cover saved outcomes, cache validity,
+points model 3 and registry review. Stage 06 will build an independently
+labelled evaluation cohort.
 Track [history performance](docs/v0.21.0-runtime.md) separately.
 
 The [v0.20.0 plan](docs/v0.20.0-roadmap.md) and

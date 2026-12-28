@@ -87,6 +87,8 @@ pub(super) struct SnapshotMeta {
     pub(super) storage_status: StorageStatus,
     pub(super) undated: bool,
     pub(super) summary_mismatch: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) integrity: Option<adler_core::integrity::Integrity>,
 }
 
 impl SnapshotMeta {
@@ -96,6 +98,7 @@ impl SnapshotMeta {
             storage_status,
             undated: scan.undated,
             summary_mismatch: scan.summary_mismatch,
+            integrity: scan.integrity.clone(),
         }
     }
 }

@@ -7,7 +7,7 @@ expression: pretty_json(&value)
   "total": 2,
   "scans": [
     {
-      "revision": "9473087b2cb367a73b155074bbb7da9db1e152f759d195f2467cd314669be724",
+      "revision": "3f97e09b0abd39f16ceb13da1d6f042b20fd88eef381f3342768894186a6da78",
       "id": "scan_a",
       "schema_version": 2,
       "username": "alice",
@@ -18,7 +18,7 @@ expression: pretty_json(&value)
       "uncertain": 0
     },
     {
-      "revision": "09b9dbb9cae74dffc7a20dc77c7199accad802555bcfbc658ed4ea6b5596d4e1",
+      "revision": "c56a471bad6be5273eddab5fca6c79c955ba625f3e01ca1e15c4be15db860a69",
       "id": "scan_b",
       "schema_version": 2,
       "username": "bob",

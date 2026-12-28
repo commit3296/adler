@@ -71,6 +71,7 @@ fn avatar_hash_evidence(site: &str, url: &str, value: &str) -> ProfileEvidence {
 
 fn found_profile(site: &str, profile_evidence: Vec<ProfileEvidence>) -> CheckOutcome {
     let mut outcome = CheckOutcome {
+        provenance: None,
         site: site.to_owned(),
         url: format!("https://{}.example/alice", site.to_lowercase()),
         kind: MatchKind::Found,
@@ -83,7 +84,7 @@ fn found_profile(site: &str, profile_evidence: Vec<ProfileEvidence>) -> CheckOut
         transport: Some(TransportTier::Http),
         escalations: 0,
     };
-    outcome.refresh_confidence();
+    outcome.refresh_confidence_for("alice");
     outcome
 }
 
@@ -126,7 +127,7 @@ fn github_found() -> CheckOutcome {
     url.clone_into(&mut outcome.url);
     outcome.transport = Some(TransportTier::Browser);
     outcome.escalations = 1;
-    outcome.refresh_confidence();
+    outcome.refresh_confidence_for("alice");
     outcome
 }
 
@@ -149,7 +150,7 @@ fn gitlab_found() -> CheckOutcome {
         ],
     );
     url.clone_into(&mut outcome.url);
-    outcome.refresh_confidence();
+    outcome.refresh_confidence_for("alice");
     outcome
 }
 
@@ -170,11 +171,13 @@ fn avatar_hash_found(site: &str, url: &str) -> CheckOutcome {
         ],
     );
     url.clone_into(&mut outcome.url);
+    outcome.refresh_confidence_for("alice");
     outcome
 }
 
 fn forum_captcha() -> CheckOutcome {
     let mut outcome = CheckOutcome {
+        provenance: None,
         site: "Forum".to_owned(),
         url: "https://forum.example/u/alice".to_owned(),
         kind: MatchKind::Uncertain,
@@ -187,7 +190,7 @@ fn forum_captcha() -> CheckOutcome {
         transport: Some(TransportTier::Http),
         escalations: 0,
     };
-    outcome.refresh_confidence();
+    outcome.refresh_confidence_for("alice");
     outcome
 }
 

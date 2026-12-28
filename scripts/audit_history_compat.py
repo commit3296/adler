@@ -102,7 +102,7 @@ def observe(binary, root):
             "extension": raw["outcomes"][0].get("extension") == "kept",
             "interpretation": score.get("legacy_score") == 99 and score["score"] == 70
                               and score.get("verification") == "unknown"
-                              and score["label"] == "medium" and score.get("model_version") == 2
+                              and score["label"] == "medium" and score.get("model_version") == 3
                               and all(view["found_accounts"][0]["confidence"] == score
                                       for view in (cli, web)),
         },

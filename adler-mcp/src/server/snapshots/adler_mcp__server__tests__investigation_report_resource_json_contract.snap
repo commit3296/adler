@@ -4,7 +4,7 @@ expression: pretty_json(&parsed)
 ---
 {
   "schema_version": 5,
-  "revision": "76e6cd91ebf71bb33bc68f94930b8cfb1a8fabc44952dcfe6e0ccc07cf72847a",
+  "revision": "1ea9397614172ede9e49373fb6eba15dae8abea113801882ede612c198995162",
   "username": "alice",
   "summary": {
     "total": 2,
@@ -17,7 +17,7 @@ expression: pretty_json(&parsed)
     "identity_clusters": 1,
     "uncertain_identity_clusters": 0,
     "clustered_profiles": 2,
-    "timeline_events": 6,
+    "timeline_events": 3,
     "disabled_sites": 0
   },
   "found_accounts": [
@@ -25,7 +25,7 @@ expression: pretty_json(&parsed)
       "site": "GitHub",
       "url": "https://github.example/alice",
       "confidence": {
-        "model_version": 2,
+        "model_version": 3,
         "verification": "unknown",
         "origin": "unknown",
         "score": 90,
@@ -122,7 +122,7 @@ expression: pretty_json(&parsed)
       "site": "GitLab",
       "url": "https://gitlab.example/alice",
       "confidence": {
-        "model_version": 2,
+        "model_version": 3,
         "verification": "unknown",
         "origin": "unknown",
         "score": 85,
@@ -189,7 +189,7 @@ expression: pretty_json(&parsed)
       "site": "GitHub",
       "url": "https://github.example/alice",
       "confidence": {
-        "model_version": 2,
+        "model_version": 3,
         "verification": "unknown",
         "origin": "unknown",
         "score": 90,
@@ -286,7 +286,7 @@ expression: pretty_json(&parsed)
       "site": "GitLab",
       "url": "https://gitlab.example/alice",
       "confidence": {
-        "model_version": 2,
+        "model_version": 3,
         "verification": "unknown",
         "origin": "unknown",
         "score": 85,
@@ -481,7 +481,7 @@ expression: pretty_json(&parsed)
             }
           ],
           "confidence": {
-            "model_version": 2,
+            "model_version": 3,
             "verification": "unknown",
             "origin": "unknown",
             "score": 90,
@@ -538,7 +538,7 @@ expression: pretty_json(&parsed)
             }
           ],
           "confidence": {
-            "model_version": 2,
+            "model_version": 3,
             "verification": "unknown",
             "origin": "unknown",
             "score": 85,
@@ -601,27 +601,6 @@ expression: pretty_json(&parsed)
     {
       "kind": "evidence_changed",
       "site": "GitHub",
-      "scan_id": "previous",
-      "observed_at_ms": 1781192451000,
-      "detail": "found -> found"
-    },
-    {
-      "kind": "evidence_changed",
-      "site": "GitLab",
-      "scan_id": "previous",
-      "observed_at_ms": 1781192451000,
-      "detail": "found -> found"
-    },
-    {
-      "kind": "evidence_changed",
-      "site": "GitHub",
-      "scan_id": "current",
-      "observed_at_ms": 1781196051000,
-      "detail": "found -> found"
-    },
-    {
-      "kind": "evidence_changed",
-      "site": "GitLab",
       "scan_id": "current",
       "observed_at_ms": 1781196051000,
       "detail": "found -> found"

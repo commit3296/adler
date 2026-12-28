@@ -51,5 +51,7 @@ export function scoreContext(score: ConfidenceScore): string {
         score.origin === "reused" ? t("reused") : t("unknownOrigin");
     const model = score.model_version ? `${t("model")} v${score.model_version}` : t("legacyModel");
     const old = score.legacy_score === undefined ? "" : ` · ${t("legacyScore")} ${score.legacy_score} ${t("points")}`;
-    return `${model} · ${origin} · ${t("unknownVerification")}${old}`;
+    const version = score.legacy_model_version;
+    const source = version ? ` · ${t(version > (score.model_version ?? 3) ? "unsupportedSourceModel" : "sourceModel")} v${version}` : "";
+    return `${model} · ${origin} · ${t("unknownVerification")}${old}${source}`;
 }

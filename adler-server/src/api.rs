@@ -86,6 +86,7 @@ mod tests {
 
     fn site(name: &str, base: &str, segment: &str) -> Site {
         Site {
+            bundled: None,
             name: name.into(),
             url: UrlTemplate::new(format!("{base}/{segment}/{{username}}")).unwrap(),
             signals: vec![
@@ -113,6 +114,7 @@ mod tests {
 
     fn outcome(site: &str, kind: MatchKind) -> CheckOutcome {
         CheckOutcome {
+            provenance: None,
             site: site.into(),
             url: format!("https://{site}.example/alice"),
             kind,
@@ -1884,6 +1886,7 @@ mod tests {
         let handle = ScanHandle::new("bob", 2, 16);
         // Match a live result, including the score recomputed on reload.
         let mut carried = adler_core::CheckOutcome {
+            provenance: None,
             site: "A".to_owned(),
             url: "https://a.test/bob".to_owned(),
             kind: adler_core::MatchKind::Found,

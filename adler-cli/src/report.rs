@@ -194,6 +194,7 @@ mod tests {
             enrichment.insert((*k).to_owned(), (*v).to_owned());
         }
         CheckOutcome {
+            provenance: None,
             site: site.into(),
             url: format!("https://{site}.example/u"),
             kind,

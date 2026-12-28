@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::check::{CheckOutcome, MatchKind};
 use crate::confidence::ConfidenceScore;
-use crate::history::{HistoricalScanRef, distinct_prior_scans, profile_evidence_signature};
+use crate::history::{
+    HistoricalScanRef, comparable_prior, distinct_prior_scans, profile_evidence_signature,
+};
 use crate::profile::{ProfileEvidence, ProfileEvidenceKind};
 
 const LINK_THRESHOLD: u8 = 60;
@@ -62,8 +64,11 @@ impl ObservedProfile {
             return None;
         }
 
-        let observed_at_ms = outcome
-            .profile_evidence
+        let evidence: Vec<_> = outcome.usable_evidence(username).cloned().collect();
+        if evidence.is_empty() {
+            return None;
+        }
+        let observed_at_ms = evidence
             .iter()
             .filter_map(|evidence| evidence.source.observed_at_ms)
             .min();
@@ -72,7 +77,7 @@ impl ObservedProfile {
             site: outcome.site.clone(),
             username: username.to_owned(),
             url: outcome.url.clone(),
-            evidence: outcome.profile_evidence.clone(),
+            evidence,
             confidence: outcome.confidence.clone(),
             observed_at_ms,
         })
@@ -141,8 +146,8 @@ pub enum ClusterReason {
 /// equality is never used as a linking signal.
 #[must_use]
 pub fn build_identity_clusters(username: &str, outcomes: &[CheckOutcome]) -> Vec<IdentityCluster> {
-    let mut profiles: Vec<ObservedProfile> = outcomes
-        .iter()
+    let mut profiles: Vec<ObservedProfile> = crate::integrity::decisions(outcomes)
+        .into_values()
         .filter_map(|outcome| ObservedProfile::from_outcome(username, outcome))
         .collect();
 
@@ -164,9 +169,8 @@ pub fn build_identity_clusters_with_history<'a>(
     current: HistoricalScanRef<'a>,
     related_scans: impl IntoIterator<Item = HistoricalScanRef<'a>>,
 ) -> Vec<IdentityCluster> {
-    let mut profiles: Vec<ObservedProfile> = current
-        .outcomes
-        .iter()
+    let mut profiles: Vec<ObservedProfile> = crate::integrity::decisions(current.outcomes)
+        .into_values()
         .filter_map(|outcome| ObservedProfile::from_outcome(current.username, outcome))
         .collect();
 
@@ -427,9 +431,8 @@ fn historical_co_occurrence_pairs<'a>(
     related_scans: impl IntoIterator<Item = HistoricalScanRef<'a>>,
 ) -> BTreeMap<SitePair, usize> {
     let prior_scans = distinct_prior_scans(current, related_scans);
-    let current_found: Vec<&CheckOutcome> = current
-        .outcomes
-        .iter()
+    let current_found: Vec<&CheckOutcome> = crate::integrity::decisions(current.outcomes)
+        .into_values()
         .filter(|outcome| outcome.kind == MatchKind::Found)
         .filter(|outcome| has_identity_evidence(outcome))
         .collect();
@@ -461,56 +464,42 @@ fn stable_pair_history_count(
     let left_signature = profile_evidence_signature(left_current);
     let right_signature = profile_evidence_signature(right_current);
     let mut count = 0;
-
+    let mut seen = BTreeSet::new();
+    for row in [left_current, right_current] {
+        seen.extend(row.confidence.observation_id.as_deref());
+    }
     for scan in prior_scans {
-        let left_previous = scan
-            .outcomes
-            .iter()
-            .find(|outcome| outcome.site == left_current.site);
-        let right_previous = scan
-            .outcomes
-            .iter()
-            .find(|outcome| outcome.site == right_current.site);
-
-        match (left_previous, right_previous) {
-            (Some(left), Some(right))
-                if left.kind == MatchKind::Found
-                    && right.kind == MatchKind::Found
-                    && profile_evidence_signature(left) == left_signature
-                    && profile_evidence_signature(right) == right_signature =>
-            {
-                count += 1;
-            }
-            (Some(left), Some(right))
-                if left.kind == MatchKind::Found && right.kind == MatchKind::Found =>
-            {
-                break;
-            }
-            (Some(outcome), _) if outcome.kind != MatchKind::Found => break,
-            (_, Some(outcome)) if outcome.kind != MatchKind::Found => break,
-            (Some(outcome), None)
-                if outcome.kind == MatchKind::Found
-                    && profile_evidence_signature(outcome) != left_signature =>
-            {
-                break;
-            }
-            (None, Some(outcome))
-                if outcome.kind == MatchKind::Found
-                    && profile_evidence_signature(outcome) != right_signature =>
-            {
-                break;
-            }
-            _ => {}
+        let (Ok(left), Ok(right)) = (
+            comparable_prior(scan.outcomes, left_current),
+            comparable_prior(scan.outcomes, right_current),
+        ) else {
+            break;
+        };
+        if left.is_some_and(|o| profile_evidence_signature(o) != left_signature)
+            || right.is_some_and(|o| profile_evidence_signature(o) != right_signature)
+        {
+            break;
+        }
+        if let (Some(a), Some(b)) = (left, right) {
+            let fresh_a = a
+                .confidence
+                .observation_id
+                .as_deref()
+                .is_none_or(|id| seen.insert(id));
+            let fresh_b = b
+                .confidence
+                .observation_id
+                .as_deref()
+                .is_none_or(|id| seen.insert(id));
+            count += usize::from(fresh_a && fresh_b);
         }
     }
-
     count
 }
 
 fn has_identity_evidence(outcome: &CheckOutcome) -> bool {
     outcome
-        .profile_evidence
-        .iter()
+        .usable_evidence("")
         .any(|evidence| evidence.kind != ProfileEvidenceKind::Username)
 }
 
@@ -705,6 +694,7 @@ mod tests {
             .map(|(field, value)| ProfileEvidence::from_enrichment(site, &url, field, value))
             .collect();
         let mut outcome = CheckOutcome {
+            provenance: None,
             site: site.to_owned(),
             url,
             kind: MatchKind::Found,
@@ -732,6 +722,14 @@ mod tests {
             created_at_ms,
             outcomes,
         }
+    }
+
+    #[test]
+    fn copies_and_unattributed_facts_cannot_create_links() {
+        let a = found("One", &[("website", "https://example.invalid/")]);
+        let mut b = found("Two", &[("website", "https://example.invalid/")]);
+        b.profile_evidence[0].source.site = "Foreign".into();
+        assert!(build_identity_clusters("alice", &[a.clone(), a, b]).is_empty());
     }
 
     #[test]

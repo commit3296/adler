@@ -380,6 +380,7 @@ mod tests {
 
     fn outcome(site: &str, kind: MatchKind) -> CheckOutcome {
         CheckOutcome {
+            provenance: None,
             site: site.into(),
             url: format!("https://{site}.example/u"),
             kind,

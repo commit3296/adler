@@ -29,6 +29,9 @@ export type UncertainReason =
     | "scheduler_closed"
     | "browser_budget"
     | "username_not_allowed"
+    | "unsupported_constraint"
+    | "plaintext_blocked"
+    | "invalid_saved_outcome"
     | "geo_unavailable"
     | "session_required"
     | { network: string }
@@ -85,6 +88,7 @@ export interface ConfidenceScore {
     verification?: "unknown";
     observation_id?: string;
     legacy_score?: number;
+    legacy_model_version?: number;
     score: number;
     label: ConfidenceLabel;
     reasons?: Array<
@@ -107,6 +111,7 @@ export interface ConfidenceScore {
 }
 
 export interface CheckOutcome {
+    provenance?: { site_id: string; rule_revision: string };
     site: string;
     url: string;
     kind: MatchKind;
@@ -196,6 +201,7 @@ export interface ReportSummary {
 }
 
 export interface ReportAccount {
+    provenance?: { site_id: string; rule_revision: string };
     site: string;
     url: string;
     confidence: ConfidenceScore;
@@ -208,6 +214,7 @@ export interface ReportAccount {
 }
 
 export interface ReportUncertainAccount {
+    provenance?: { site_id: string; rule_revision: string };
     site: string;
     url: string;
     reason?: UncertainReason;
@@ -266,7 +273,14 @@ export interface ReportLimitation {
     detail?: string;
 }
 
+export interface SavedIntegrity {
+    source_rows: number;
+    definite_sites: number;
+    issues: { kind: string; offsets: number[] }[];
+}
+
 export interface InvestigationReport {
+    integrity?: SavedIntegrity;
     schema_version: number;
     username: string;
     generated_at_ms?: number;
@@ -282,6 +296,7 @@ export interface InvestigationReport {
 }
 
 export interface ScanStorage {
+    integrity?: SavedIntegrity;
     undated?: boolean;
     summary_mismatch?: boolean;
     storage_status?: "saved" | "ephemeral" | "write_failed";

@@ -36,6 +36,7 @@ fn make_outcomes(count: usize) -> Vec<CheckOutcome> {
             enrichment.insert("email".into(), id.1.into());
             enrichment.insert("avatar".into(), id.2.into());
             CheckOutcome {
+                provenance: None,
                 site: format!("Site{i}"),
                 url: format!("https://site{i}.example/u"),
                 kind: MatchKind::Found,

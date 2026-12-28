@@ -559,6 +559,7 @@ mod tests {
 
     fn outcome(name: &str, kind: MatchKind) -> CheckOutcome {
         CheckOutcome {
+            provenance: None,
             site: name.into(),
             url: format!("https://{name}.example/u"),
             kind,

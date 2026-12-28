@@ -112,6 +112,7 @@ export function createScanActions({
                 storage_status: undefined,
                 revision: undefined,
                 undated: undefined,
+                integrity: undefined,
                 summary_mismatch: undefined,
             });
         },
@@ -126,6 +127,7 @@ export function createScanActions({
             set("scan", "revision", undefined);
             set("scan", "storage_status", undefined);
             set("scan", "undated", undefined);
+            set("scan", "integrity", undefined);
             set("scan", "summary_mismatch", undefined);
             set("scan", "siteCount", siteCount);
             set("scan", "outcomes", []);
@@ -177,7 +179,7 @@ export function createScanActions({
         replaceOutcome,
         setRetrying,
         async retrySite(site: string) {
-            if (!store.scan || store.scan.undated || store.ui.retrying[site]) return;
+            if (!store.scan || store.scan.undated || store.scan.integrity || store.ui.retrying[site]) return;
             const scanId = store.scan.id;
             const revision = store.scan.revision;
             const token = viewGeneration;
@@ -188,6 +190,7 @@ export function createScanActions({
                 if (active() && store.scan?.revision === revision) {
                     replaceOutcome(r.outcome);
                     set("scan", "revision", r.revision);
+                    set("scan", "integrity", r.integrity);
                     set("scan", "summary_mismatch", r.summary_mismatch);
                     set("scan", "storage_status", r.storage_status);
                     set("scan", "identityClusters", r.identity_clusters ?? []);
@@ -230,6 +233,7 @@ export function createScanActions({
                     s.revision = storage.revision;
                     s.storage_status = storage.storage_status;
                     s.undated = storage.undated;
+                    s.integrity = storage.integrity;
                     s.summary_mismatch = storage.summary_mismatch;
                     s.summary = summary;
                     s.outcomes = outcomes;

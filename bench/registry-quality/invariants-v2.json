@@ -1,0 +1,351 @@
+{
+  "suite": "invariants-v2",
+  "cases": [
+    {
+      "id": "presentation-original",
+      "checks": [
+        "old_report"
+      ],
+      "consumers": [
+        "cli",
+        "web",
+        "mcp"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#presentation-original",
+      "input_sha256": "6b19cd10faeee33bba7225647a3daf1637bf07edf8228b5ef237aadd16458072",
+      "expected": {
+        "passed": true
+      }
+    },
+    {
+      "id": "presentation-latest",
+      "checks": [
+        "latest_report"
+      ],
+      "consumers": [
+        "cli",
+        "web",
+        "mcp"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#presentation-latest",
+      "input_sha256": "ea00dc6e167416fcd3490344dc93ea47c3f687f571a3bbb9e23afa6b4cd10208",
+      "expected": {
+        "passed": true
+      }
+    },
+    {
+      "id": "filtered-scope",
+      "checks": [
+        "scope"
+      ],
+      "consumers": [
+        "cli"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#filtered-scope",
+      "input_sha256": "ca66b46d26cf9dae92da105cc0865bc01d481d99b78d053fbdfe5b0c1ebf9a95",
+      "expected": {
+        "passed": true
+      }
+    },
+    {
+      "id": "partial-deadline",
+      "checks": [
+        "deadline",
+        "diff",
+        "resumed"
+      ],
+      "consumers": [
+        "cli",
+        "web",
+        "mcp"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#partial-deadline",
+      "input_sha256": "16d11e0668a90d0a497fc1d7f20fbaa0a23ced3af0bad731d1bef082a78fd396",
+      "expected": {
+        "passed": true
+      }
+    },
+    {
+      "id": "explicit-negative",
+      "checks": [
+        "negative"
+      ],
+      "consumers": [
+        "cli"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#explicit-negative",
+      "input_sha256": "6790d596b12fba9152d7a87aaec3f8d5570ee761c1f539bb8eda15dc356ebf31",
+      "expected": {
+        "passed": true
+      }
+    },
+    {
+      "id": "order-by-time",
+      "checks": [
+        "order",
+        "web_history"
+      ],
+      "consumers": [
+        "web",
+        "mcp"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#order-by-time",
+      "input_sha256": "cff9e07d6c20605c124dd313d7a434df4b2ece496db4838db499f1f4b14fdfc5",
+      "expected": {
+        "passed": true
+      }
+    },
+    {
+      "id": "copied-history",
+      "checks": [
+        "copy"
+      ],
+      "consumers": [
+        "cli"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#copied-history",
+      "input_sha256": "79d03daf6b031ad687b08b66e8121b885630083905e7940a4ff598c481ab8779",
+      "expected": {
+        "passed": true
+      }
+    },
+    {
+      "id": "unknown-schema",
+      "checks": [
+        "reject"
+      ],
+      "consumers": [
+        "cli"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#unknown-schema",
+      "input_sha256": "ddbf4eec5a4f449b886a46b3253974b59cf72503d7656752d432597584da5b8a",
+      "expected": {
+        "passed": true
+      }
+    },
+    {
+      "id": "partial-decode",
+      "checks": [
+        "neighbors"
+      ],
+      "consumers": [
+        "cli",
+        "mcp"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#partial-decode",
+      "input_sha256": "d88c23a59ad8fa3d2f78722029397d1b622ceb21cc4988e0b1eb63ad65d121ad",
+      "expected": {
+        "passed": true
+      }
+    },
+    {
+      "id": "preserve-source",
+      "checks": [
+        "read_only"
+      ],
+      "consumers": [
+        "cli",
+        "web",
+        "mcp"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#preserve-source",
+      "input_sha256": "be30ba2124d9707e8b3ac77c5121cebe0f660681057951caeedfc736c0a2afe6",
+      "expected": {
+        "passed": true
+      }
+    },
+    {
+      "id": "repeated-origin",
+      "rust": "history::tests::repeated_ids_are_not_independent_observations",
+      "consumers": [
+        "adler-core"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#repeated-origin",
+      "input_sha256": "43e16fd6f3e698e9ad3ecd92383af7e415da97962d1e57754ff466fdb5159c0f",
+      "expected": {
+        "passed": true
+      }
+    },
+    {
+      "id": "cancel-before-commit",
+      "rust": "scan::tests::cancellation_and_commit_are_mutually_exclusive_before_disk_io",
+      "consumers": [
+        "adler-server"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#cancel-before-commit",
+      "input_sha256": "44d6a2b0c51753b3975e7282ca2c8d92db2210b00b2e08ea33b5dbbf5c6ceba0",
+      "expected": {
+        "passed": true
+      }
+    },
+    {
+      "id": "unknown-freshness",
+      "sites": [
+        {
+          "known_present": "fixture"
+        },
+        {
+          "tags": [
+            "source:wmn"
+          ]
+        }
+      ],
+      "expected": {
+        "freshness_unknown": 2,
+        "source_wmn": 1
+      },
+      "consumers": [
+        "metadata"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#unknown-freshness",
+      "input_sha256": "5229630524d9b8877a907e3dea7f385298cfe1936e1b8f67edb1b4a452b0f471"
+    },
+    {
+      "id": "mirror-without-source",
+      "sites": [
+        {
+          "source": "example",
+          "tags": [
+            "source:"
+          ]
+        }
+      ],
+      "expected": {
+        "source_tag_missing": 1
+      },
+      "consumers": [
+        "metadata"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#mirror-without-source",
+      "input_sha256": "e8da2d005b533a2dcc31ad016ef1cd3f393051bedbddec2b0a46762b484f115f"
+    },
+    {
+      "id": "repeated-source",
+      "sites": [
+        {
+          "tags": [
+            "source:wmn",
+            "source:wmn"
+          ]
+        }
+      ],
+      "expected": {
+        "source_wmn": 1,
+        "source_tag_multiple": 0
+      },
+      "consumers": [
+        "metadata"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#repeated-source",
+      "input_sha256": "25aa80f76b1df5d620cb7ab356e337c4b1d8b20f08b25c642db47ba201f076c0"
+    },
+    {
+      "id": "conflicting-source",
+      "sites": [
+        {
+          "tags": [
+            "source:wmn",
+            "source:maigret"
+          ]
+        }
+      ],
+      "expected": {
+        "source_tag_multiple": 1
+      },
+      "consumers": [
+        "metadata"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#conflicting-source",
+      "input_sha256": "0d2db1748eb50714816c5ce05622844bb260104c98ee51a089d895d12c050943"
+    },
+    {
+      "id": "invalid-disabled",
+      "sites": [
+        {
+          "disabled": "false"
+        }
+      ],
+      "expected": {
+        "error": "invalid_disabled"
+      },
+      "consumers": [
+        "metadata"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#invalid-disabled",
+      "input_sha256": "51eb89b555dae13f6adc03aee69bfb3949392c16f982c0d7e5977322353007f8"
+    },
+    {
+      "id": "invalid-label",
+      "sites": [
+        {
+          "tags": [
+            "source:wmn",
+            null
+          ]
+        }
+      ],
+      "expected": {
+        "error": "invalid_label"
+      },
+      "consumers": [
+        "metadata"
+      ],
+      "parent": null,
+      "variant": null,
+      "reviewed": "2026-12-28",
+      "label_source": "invariants-v1.json#invalid-label",
+      "input_sha256": "0c54dbdc9890a596b7f027ec724e466c086f490b64293afb424f51192a19d3da"
+    }
+  ]
+}

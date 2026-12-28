@@ -86,6 +86,18 @@ fn overview(report: &InvestigationReport, language: Language, out: &mut impl Wri
             summary.timeline_events
         )?;
     }
+    if let Some(audit) = &report.integrity {
+        writeln!(
+            out,
+            "{} {} / {}",
+            tr(
+                "Definite sites / source rows",
+                "Однозначные решения по сайтам / исходные строки"
+            ),
+            audit.definite_sites,
+            audit.source_rows
+        )?;
+    }
     if report.summary_mismatch {
         writeln!(
             out,
@@ -103,6 +115,18 @@ fn overview(report: &InvestigationReport, language: Language, out: &mut impl Wri
             Some(R::RateLimited) => tr("Rate limited", "Превышен лимит запросов"),
             Some(R::Network(_)) => tr("Network error", "Ошибка сети"),
             Some(R::SessionRequired) => tr("Session required", "Требуется сеанс"),
+            Some(R::UnsupportedConstraint) => tr(
+                "Unsupported input rule",
+                "Правило проверки имени не поддерживается",
+            ),
+            Some(R::PlaintextBlocked) => tr(
+                "Plaintext HTTP blocked",
+                "Незашифрованный HTTP заблокирован",
+            ),
+            Some(R::InvalidSavedOutcome) => tr(
+                "Invalid saved outcome",
+                "Некорректный сохранённый результат",
+            ),
             Some(R::UsernameNotAllowed) => tr("Unsupported username", "Имя не поддерживается"),
             Some(R::BrowserFailed(_) | R::BrowserBudget) => {
                 tr("Browser unavailable", "Браузер недоступен")
@@ -219,6 +243,7 @@ mod tests {
     fn found(site: &str, website: &str) -> CheckOutcome {
         let url = format!("https://{}.example/alice", site.to_lowercase());
         let mut outcome = CheckOutcome {
+            provenance: None,
             site: site.to_owned(),
             url: url.clone(),
             kind: MatchKind::Found,
@@ -245,6 +270,7 @@ mod tests {
             request_context: None,
             undated: false,
             summary_mismatch: false,
+            integrity: None,
             site_count: outcomes.len(),
             created_at_ms: 1_781_192_451_000,
             summary: Summary::from_outcomes(&outcomes),

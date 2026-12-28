@@ -49,6 +49,9 @@ pub struct ConfidenceScore {
     /// Original imported heuristic, preserved separately from the projection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legacy_score: Option<u8>,
+    /// Source model for the imported score, including unsupported versions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legacy_model_version: Option<u16>,
     /// 0–100 heuristic points for the site verdict only.
     pub score: u8,
     /// Coarse label for humans and UI badges.
@@ -149,6 +152,7 @@ impl Default for ConfidenceScore {
             origin: ObservationOrigin::Unknown,
             observation_id: None,
             legacy_score: None,
+            legacy_model_version: None,
             score: 0,
             label: ConfidenceLabel::Low,
             reasons: Vec::new(),
@@ -157,6 +161,9 @@ impl Default for ConfidenceScore {
 }
 
 impl ConfidenceScore {
+    /// v3 counts distinct attributable facts and requires explicit username context.
+    pub const MODEL_VERSION: u16 = 3;
+
     /// Human-readable verdict points with separate verification and legacy context.
     #[must_use]
     pub fn display_points(&self) -> String {
@@ -174,8 +181,15 @@ impl ConfidenceScore {
         let legacy = self
             .legacy_score
             .map_or_else(String::new, |n| format!(", legacy score {n} points"));
+        let source = match self.legacy_model_version {
+            Some(2) => ", source model 2".to_owned(),
+            Some(version) if version > Self::MODEL_VERSION => {
+                format!(", unsupported source model {version}")
+            }
+            _ => String::new(),
+        };
         format!(
-            "{label} {} points (verification unknown{origin}{legacy})",
+            "{label} {} points (verification unknown{origin}{legacy}{source})",
             self.score
         )
     }
@@ -255,7 +269,7 @@ impl ConfidenceAccumulator {
     fn finish(mut self) -> ConfidenceScore {
         self.cap_score(100);
         ConfidenceScore {
-            model_version: 2,
+            model_version: ConfidenceScore::MODEL_VERSION,
             score: self.score,
             label: ConfidenceLabel::from_score(self.score),
             reasons: self.reasons,

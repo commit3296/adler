@@ -2,13 +2,21 @@
 //!
 //! Re-running a scan minutes apart should not re-hit every site. The cache
 //! persists `Found` / `NotFound` verdicts keyed by `(site name, username)`
-//! and guarded by:
+//! and guarded by two checks.
 //!
 //! - a **TTL**: entries older than the configured age are ignored (and
 //!   pruned on load), and
-//! - a **site signature**: a deterministic hash of the site's URL template
-//!   and signal list. If the site definition changes, its old cache entries
-//!   no longer match and are treated as misses.
+//! - a **context signature** over the resolved definition, bundled identity,
+//!   username, scoring model and interpretation version. Only eligible public
+//!   observations are reusable. Sessions and private request data bypass caching.
+//!
+//! Library callers should isolate each client policy in its own cache file.
+//! The cache cannot inspect client configuration. Use it only for anonymous
+//! scans with the same transport and interpretation settings. This digest
+//! detects changes and cannot authenticate an untrusted cache file.
+//!
+//! Version 1 had insufficient context. It remains visible to inventory but
+//! reads as empty until the first fresh write replaces it with version 2.
 //!
 //! `Uncertain` outcomes are intentionally never cached — they're transient
 //! (rate limits, network blips) and caching them would freeze a temporary
@@ -22,6 +30,7 @@
 //! handles. Readers see a complete snapshot until they reload.
 
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -29,15 +38,14 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::check::{CheckOutcome, MatchKind};
 use crate::error::Result;
 use crate::site::Site;
 use crate::username::Username;
 
-const CACHE_VERSION: u32 = 1;
-const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
-const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+const CACHE_VERSION: u32 = 2;
 
 type Key = (String, String);
 
@@ -59,16 +67,16 @@ pub struct Cache {
 
 #[derive(Debug, Clone)]
 struct Entry {
-    signature: u64,
+    signature: String,
     stored_at: u64,
     outcome: CheckOutcome,
 }
 
 #[derive(Serialize, Deserialize)]
-struct StoredEntry {
+struct StoredEntry<S = String> {
     site: String,
     username: String,
-    signature: u64,
+    signature: S,
     stored_at: u64,
     outcome: CheckOutcome,
 }
@@ -86,7 +94,17 @@ fn fresh(stored_at: u64, now: u64, ttl: Duration) -> bool {
 }
 
 fn cacheable(site: &str, outcome: &CheckOutcome) -> bool {
-    !site.trim().is_empty() && site == outcome.site && outcome.kind != MatchKind::Uncertain
+    !site.trim().is_empty()
+        && site == outcome.site
+        && outcome.kind != MatchKind::Uncertain
+        && outcome.reason.is_none()
+        && outcome.confidence.origin == crate::ObservationOrigin::Fresh
+        && outcome.confidence.model_version == crate::ConfidenceScore::MODEL_VERSION
+        && outcome
+            .confidence
+            .observation_id
+            .as_deref()
+            .is_some_and(|id| !id.trim().is_empty())
 }
 
 fn read_snapshot(path: &Path, ttl: Duration) -> Result<(HashMap<Key, Entry>, bool)> {
@@ -97,6 +115,9 @@ fn read_snapshot(path: &Path, ttl: Duration) -> Result<(HashMap<Key, Entry>, boo
     };
     // Decode each row separately so a single type error cannot hide its neighbors.
     let file: CacheFile<serde_json::Value> = serde_json::from_slice(&bytes)?;
+    if file.version == 1 {
+        return Ok(Default::default());
+    }
     if file.version != CACHE_VERSION {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "unsupported cache version").into());
     }
@@ -176,6 +197,17 @@ impl Cache {
     /// Validate an inventory candidate without opening a cache or scheduling writes.
     #[must_use]
     pub fn is_snapshot(bytes: &[u8]) -> bool {
+        if serde_json::from_slice::<CacheFile<StoredEntry<u64>>>(bytes).is_ok_and(|file| {
+            file.version == 1
+                && file.entries.iter().all(|entry| {
+                    !entry.site.trim().is_empty()
+                        && entry.site == entry.outcome.site
+                        && entry.outcome.kind != MatchKind::Uncertain
+                        && Username::new(&entry.username).is_ok()
+                })
+        }) {
+            return true;
+        }
         serde_json::from_slice::<CacheFile>(bytes).is_ok_and(|file| {
             file.version == CACHE_VERSION
                 && file.entries.iter().all(|entry| {
@@ -219,23 +251,25 @@ impl Cache {
     pub fn get(&self, site: &Site, username: &Username) -> Option<CheckOutcome> {
         let key = (site.name.clone(), username.as_str().to_owned());
         let entry = self.entries.get(&key)?;
-        if entry.signature != signature(site) {
+        if entry.signature != signature(site, username, &entry.outcome)? {
             return None;
         }
         if !fresh(entry.stored_at, now_unix(), self.ttl) {
             return None;
         }
         let mut outcome = entry.outcome.clone();
-        outcome.refresh_confidence();
+        outcome.refresh_confidence_for(username.as_str());
         outcome.confidence.origin = crate::ObservationOrigin::Reused;
         Some(outcome)
     }
 
-    /// Ignore uncertain outcomes and outcomes belonging to another site.
+    /// Keep fresh, eligible conclusions with a matching site, URL and rule.
+    /// Use the exact site and username supplied to the original check.
+    /// Reused observations cannot extend their own lifetime.
     pub fn put(&mut self, site: &Site, username: &Username, outcome: CheckOutcome) {
-        if !cacheable(&site.name, &outcome) {
+        let Some(signature) = signature(site, username, &outcome) else {
             return;
-        }
+        };
         let key = (site.name.clone(), username.as_str().to_owned());
         self.pending
             .get_mut()
@@ -245,7 +279,7 @@ impl Cache {
         self.entries.insert(
             key,
             Entry {
-                signature: signature(site),
+                signature,
                 stored_at: now_unix(),
                 outcome,
             },
@@ -351,19 +385,54 @@ impl Cache {
     }
 }
 
-/// Deterministic FNV-1a hash of a site's URL template and signal list.
-///
-/// Must be stable across processes, so we cannot use the std `DefaultHasher`
-/// (it's randomly seeded). FNV-1a over the serialized signals + URL is
-/// deterministic and collision-resistant enough for cache invalidation.
-fn signature(site: &Site) -> u64 {
-    let signals = serde_json::to_string(&site.signals).unwrap_or_default();
-    let mut hash = FNV_OFFSET;
-    for byte in site.url.as_str().bytes().chain(signals.bytes()) {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(FNV_PRIME);
+/// Bind the observation to its exact key, rule and interpretation. Hash only
+/// public contexts. A custom site has no bundled identity, but does have a
+/// resolved definition. A modified bundled site loses eligibility entirely.
+fn signature(site: &Site, username: &Username, outcome: &CheckOutcome) -> Option<String> {
+    if site.disabled
+        || site.eligibility_error(username).is_some()
+        || site.access.session.is_some()
+        || !site.access.geo.is_empty()
+        || site.access.ip_type.is_some()
+        || !site.request_headers.is_empty()
+        || site.request_body.is_some()
+        || !cacheable(&site.name, outcome)
+        || outcome.url != site.url_for(username)
+    {
+        return None;
     }
-    hash
+    let url = url::Url::parse(&outcome.url).ok()?;
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || outcome.profile_evidence.iter().any(|fact| {
+            fact.source
+                .access_path
+                .as_ref()
+                .is_some_and(|path| path.authenticated)
+        })
+    {
+        return None;
+    }
+    let source = site.rule_provenance();
+    if source != outcome.provenance.as_ref() || site.bundled.is_some() != source.is_some() {
+        return None;
+    }
+    let context = serde_json::to_vec(&(
+        CACHE_VERSION,
+        env!("CARGO_PKG_VERSION"),
+        cfg!(feature = "impersonate"),
+        crate::ConfidenceScore::MODEL_VERSION,
+        site.definition_digest()?,
+        source,
+        username.as_str(),
+        outcome,
+    ))
+    .ok()?;
+    let mut digest = String::with_capacity(64);
+    for byte in Sha256::digest(context) {
+        write!(&mut digest, "{byte:02x}").ok()?;
+    }
+    Some(digest)
 }
 
 fn now_unix() -> u64 {
@@ -379,6 +448,7 @@ mod tests {
 
     fn site(name: &str) -> Site {
         Site {
+            bundled: None,
             name: name.into(),
             url: UrlTemplate::new("https://example.com/{username}").unwrap(),
             signals: vec![Signal::StatusFound { codes: vec![200] }],
@@ -402,16 +472,26 @@ mod tests {
     }
 
     fn outcome(kind: MatchKind) -> CheckOutcome {
+        outcome_for(kind, "alice")
+    }
+
+    fn outcome_for(kind: MatchKind, name: &str) -> CheckOutcome {
         CheckOutcome {
+            provenance: None,
             site: "Example".into(),
-            url: "https://example.com/alice".into(),
+            url: format!("https://example.com/{name}"),
             kind,
             reason: None,
             elapsed_ms: 5,
             enrichment: std::collections::BTreeMap::new(),
             evidence: Vec::new(),
             profile_evidence: Vec::new(),
-            confidence: crate::ConfidenceScore::default(),
+            confidence: crate::ConfidenceScore {
+                origin: crate::ObservationOrigin::Fresh,
+                observation_id: Some("opaque".into()),
+                model_version: crate::ConfidenceScore::MODEL_VERSION,
+                ..crate::ConfidenceScore::default()
+            },
             transport: None,
             escalations: 0,
         }
@@ -482,7 +562,7 @@ mod tests {
         cache.entries.insert(
             ("Example".into(), "alice".into()),
             Entry {
-                signature: signature(&s),
+                signature: signature(&s, &user, &outcome(MatchKind::Found)).unwrap(),
                 stored_at: now_unix().saturating_sub(10),
                 outcome: outcome(MatchKind::Found),
             },
@@ -521,7 +601,7 @@ mod tests {
             entries: vec![StoredEntry {
                 site: "Example".into(),
                 username: "alice".into(),
-                signature: signature(&site("Example")),
+                signature: String::from("expired"),
                 stored_at: now_unix().saturating_sub(7200),
                 outcome: outcome(MatchKind::Found),
             }],
@@ -564,12 +644,12 @@ mod tests {
         );
         let s = site("Example");
         a.put(&s, &alice, outcome(MatchKind::Found));
-        b.put(&s, &bob, outcome(MatchKind::NotFound));
+        b.put(&s, &bob, outcome_for(MatchKind::NotFound, "bob"));
         a.save().unwrap();
         b.save().unwrap();
         let mut stale = load();
         assert_eq!(stale.len(), 2);
-        stale.put(&s, &bob, outcome(MatchKind::NotFound));
+        stale.put(&s, &bob, outcome_for(MatchKind::NotFound, "bob"));
 
         Cache::clear(&path).unwrap();
         a.save().unwrap();
@@ -578,7 +658,7 @@ mod tests {
         assert!(stale.save().is_err());
         assert!(!path.exists());
         let mut new = load();
-        new.put(&s, &bob, outcome(MatchKind::Found));
+        new.put(&s, &bob, outcome_for(MatchKind::Found, "bob"));
         new.save().unwrap();
         stale.put(&s, &alice, outcome(MatchKind::Found));
         assert!(stale.save().is_err());
@@ -642,7 +722,7 @@ mod tests {
                     cache.put(
                         &site("Example"),
                         &Username::new(name).unwrap(),
-                        outcome(MatchKind::Found),
+                        outcome_for(MatchKind::Found, name),
                     );
                     barrier.wait();
                     cache.save().unwrap();
@@ -689,6 +769,137 @@ mod tests {
     #[test]
     fn signature_is_deterministic() {
         let s = site("Example");
-        assert_eq!(signature(&s), signature(&s));
+        let user = Username::new("alice").unwrap();
+        let row = outcome(MatchKind::Found);
+        assert_eq!(signature(&s, &user, &row), signature(&s, &user, &row));
+    }
+
+    #[test]
+    fn bundled_source_is_required_even_with_identical_custom_definition() {
+        let registry = crate::Registry::default_embedded().unwrap();
+        let user = Username::new("alice").unwrap();
+        let site = registry
+            .sites()
+            .iter()
+            .find(|s| {
+                !s.disabled
+                    && s.eligibility_error(&user).is_none()
+                    && s.access.session.is_none()
+                    && s.request_headers.is_empty()
+                    && s.request_body.is_none()
+            })
+            .unwrap();
+        let mut row = outcome(MatchKind::Found);
+        row.site.clone_from(&site.name);
+        row.url = site.url_for(&user);
+        let mut cache = empty_cache(Duration::from_secs(300));
+        cache.put(site, &user, row.clone());
+        assert!(cache.is_empty());
+        row.provenance = site.rule_provenance().cloned();
+        cache.put(site, &user, row.clone());
+        let hit = cache.get(site, &user).unwrap();
+        assert_eq!(hit.provenance, row.provenance);
+        let imported: Site = serde_json::from_value(serde_json::to_value(site).unwrap()).unwrap();
+        assert!(cache.get(&imported, &user).is_none());
+        let entry = cache.entries.values_mut().next().unwrap();
+        entry
+            .outcome
+            .provenance
+            .as_mut()
+            .unwrap()
+            .rule_revision
+            .push('0');
+        assert!(cache.get(site, &user).is_none());
+    }
+
+    #[test]
+    fn changed_inherited_policy_or_label_does_not_reuse() {
+        let registry = |pattern: &str| {
+            let data = serde_json::json!({
+                "engines":{"E":{"regex_check":pattern,"signals":[{"kind":"status_found","codes":[200]}]}},
+                "sites":[{"name":"Example","url":"https://example.com/{username}","engine":"E"}]
+            });
+            crate::Registry::from_json_str(&data.to_string())
+                .unwrap()
+                .sites()[0]
+                .clone()
+        };
+        let original = registry("^alice$");
+        let user = Username::new("alice").unwrap();
+        let mut cache = empty_cache(Duration::from_secs(300));
+        cache.put(&original, &user, outcome(MatchKind::Found));
+        assert!(cache.get(&original, &user).is_some());
+        for pattern in ["^bob$", "^a"] {
+            assert!(cache.get(&registry(pattern), &user).is_none());
+        }
+        let mut renamed = original;
+        renamed.name = "Renamed".into();
+        assert!(cache.get(&renamed, &user).is_none());
+    }
+
+    #[test]
+    fn context_required_and_private_or_invalid_results_rejected() {
+        let mut cache = empty_cache(Duration::from_secs(300));
+        let mut site = site("Example");
+        let user = Username::new("alice").unwrap();
+        for invalid in ["contradiction", "unknown", "legacy", "misbound", "missing"] {
+            let mut row = outcome(MatchKind::Found);
+            match invalid {
+                "contradiction" => row.reason = Some(crate::UncertainReason::Deadline),
+                "unknown" => row.confidence.model_version = 500,
+                "legacy" => row.confidence.origin = crate::ObservationOrigin::Unknown,
+                "misbound" => row.url = "https://example.com/other".into(),
+                _ => row.confidence.observation_id = None,
+            }
+            cache.put(&site, &user, row);
+        }
+        site.request_headers
+            .insert("Authorization".into(), "secret".into());
+        cache.put(&site, &user, outcome(MatchKind::Found));
+        site.request_headers.clear();
+        site.access.session = Some("private".into());
+        cache.put(&site, &user, outcome(MatchKind::Found));
+        site.access.session = None;
+        site.url = UrlTemplate::new("https://user:secret@example.invalid/{username}").unwrap();
+        let mut row = outcome(MatchKind::Found);
+        row.url = site.url_for(&user);
+        cache.put(&site, &user, row);
+        assert!(cache.is_empty());
+    }
+
+    #[test]
+    fn old_cache_is_inventory_only_until_a_fresh_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.json");
+        let ttl = Duration::from_secs(300);
+        let bytes = serde_json::to_vec(&CacheFile {
+            version: 1,
+            entries: vec![StoredEntry {
+                site: "Example".into(),
+                username: "alice".into(),
+                signature: 42_u64,
+                stored_at: now_unix(),
+                outcome: outcome(MatchKind::Found),
+            }],
+        })
+        .unwrap();
+        fs::write(&path, &bytes).unwrap();
+        assert!(Cache::is_snapshot(&bytes));
+        let mut cache = Cache::load(path.clone(), ttl);
+        assert!(cache.is_empty());
+        cache.save().unwrap();
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        let site = site("Example");
+        let user = Username::new("alice").unwrap();
+        cache.put(&site, &user, outcome(MatchKind::NotFound));
+        cache.save().unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(json["version"], CACHE_VERSION);
+        for context in [serde_json::Value::Null, "stale".into()] {
+            let mut data = json.clone();
+            data["entries"][0]["signature"] = context;
+            fs::write(&path, data.to_string()).unwrap();
+            assert!(Cache::load(path.clone(), ttl).get(&site, &user).is_none());
+        }
     }
 }

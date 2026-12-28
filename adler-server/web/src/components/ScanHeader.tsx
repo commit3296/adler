@@ -120,6 +120,7 @@ export const ScanHeader: Component<Props> = (p) => {
                         >
                             {storageLabel(store.scan?.storage_status)}
                             {store.scan?.undated ? ` · ${t("undated")}` : ""}
+                            {store.scan?.integrity ? ` · ${t("definiteSites")} ${store.scan.integrity.definite_sites} / ${store.scan.integrity.source_rows}` : ""}
                             {store.scan?.summary_mismatch ? ` · ${t("mismatch")}` : ""}
                         </span>
                     </Show>

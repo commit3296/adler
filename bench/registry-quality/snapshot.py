@@ -22,6 +22,13 @@ REPLAY_COMMIT = "87049b581c632a9fe3b59576fb975593b509e74b"
 REPLAY_SHA256 = "3739aaaa71b36630e31eb58a0dfa34b1b3270550f6a82278b09b1e82c692fd1a"
 
 
+RELEASES = {
+    REPLAY_TAG: (REPLAY_COMMIT, REPLAY_SHA256),
+    "v0.20.0": ("72f9beee36b4ce1162c39bd1f0f09349b3608275",
+                "f908b4da3ec30513cecf9a4ab1c58252a0e8a771ec4fc437a20ec841d9da1af8"),
+}
+
+
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -34,7 +41,7 @@ def tagged_source(tag, directory, *, replay=False):
         ["git", "rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}"],
         text=True, cwd=ROOT,
     ).strip()
-    if replay and (tag, commit) != (REPLAY_TAG, REPLAY_COMMIT):
+    if replay and (tag not in RELEASES or commit != RELEASES[tag][0]):
         raise ValueError("historical replay requires the pinned release commit")
     with tempfile.TemporaryFile() as archive:
         subprocess.run(["git", "archive", commit], stdout=archive, cwd=ROOT, check=True)
@@ -106,10 +113,10 @@ def snapshot(source, tag=None, commit=None):
 def replay_release(source, tag, commit):
     # Use the archived Python modules and Rust test unmodified. Only the
     # explicitly pinned release is supported by this invocation protocol.
-    if (tag, commit) != (REPLAY_TAG, REPLAY_COMMIT):
+    if (tag not in RELEASES or commit != RELEASES[tag][0]):
         raise ValueError("unknown replay revision")
     baseline = HERE / "history" / f"{tag}.json"
-    if digest(baseline) != REPLAY_SHA256:
+    if digest(baseline) != RELEASES[tag][1]:
         raise ValueError("historical artifact digest mismatch")
     expected = load(baseline)
     command = [sys.executable, "-I", "-c", r"""
@@ -119,9 +126,13 @@ import snapshot
 report = snapshot.snapshot(pathlib.Path.cwd(), sys.argv[1], sys.argv[2])
 sys.stdout.buffer.write(json.dumps(report, sort_keys=True, indent=2, allow_nan=False).encode() + b"\n")
 """, tag, commit]
+    # The archived validator reads tag objects. Supply only the repository
+    # location, keeping all source paths and build outputs in the archive.
+    git_dir = subprocess.check_output(["git", "rev-parse", "--absolute-git-dir"],
+                                      cwd=ROOT, text=True).strip()
     for _ in range(2):
-        payload = subprocess.check_output(command, cwd=source)
-        if hashlib.sha256(payload).hexdigest() != REPLAY_SHA256:
+        payload = subprocess.check_output(command, cwd=source, env=dict(os.environ, GIT_DIR=git_dir))
+        if hashlib.sha256(payload).hexdigest() != RELEASES[tag][1]:
             raise ValueError("historical replay differs from reviewed artifact")
     return expected
 
@@ -161,7 +172,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--tag", help="measure a trusted release with the checkout harness")
-    mode.add_argument("--replay", choices=[REPLAY_TAG], help="repeat the pinned historical run twice")
+    mode.add_argument("--replay", choices=list(RELEASES), help="repeat the pinned historical run twice")
     parser.add_argument("--receipt", type=Path, help="write a separate provenance record")
     args = parser.parse_args()
     tag = args.tag or args.replay

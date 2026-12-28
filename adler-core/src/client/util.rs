@@ -42,6 +42,7 @@ pub(super) fn origin_and_path(url: &str) -> Option<(String, String)> {
 /// so callers fill only what they have.
 pub(super) fn outcome(site: &str, url: String, started: Instant, kind: MatchKind) -> CheckOutcome {
     CheckOutcome {
+        provenance: None,
         site: site.to_owned(),
         url,
         kind,
@@ -66,6 +67,7 @@ pub(super) fn uncertain(
 ) -> CheckOutcome {
     let confidence = ConfidenceScore::from_parts(MatchKind::Uncertain, Some(&reason), 0, 0);
     CheckOutcome {
+        provenance: None,
         site: site.to_owned(),
         url,
         kind: MatchKind::Uncertain,

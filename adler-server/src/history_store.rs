@@ -93,7 +93,10 @@ pub(crate) fn retention_key_bytes(id: &str, bytes: &[u8]) -> Option<(u64, crate:
     }
     // Strict native deserialization also rejects duplicate fields.
     serde_json::from_slice::<PersistedScan>(bytes).ok()?;
-    let scan = validate(serde_json::from_slice(bytes).ok()?, id).ok()?.scan;
+    let mut scan = validate(serde_json::from_slice(bytes).ok()?, id).ok()?.scan;
+    if adler_core::integrity::normalize(&mut scan.outcomes, false).is_some() {
+        return None;
+    }
     Some((scan.created_at_ms, scan.scan_id))
 }
 
@@ -151,6 +154,16 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
         object
             .entry("summary")
             .or_insert_with(|| json!(crate::Summary::from_outcomes(&[])));
+    }
+    if let Some(rows) = value.get_mut("outcomes").and_then(Value::as_array_mut) {
+        for row in rows {
+            if let Some(reason) = row.get_mut("reason")
+                && !reason.is_null()
+                && serde_json::from_value::<adler_core::UncertainReason>(reason.clone()).is_err()
+            {
+                *reason = json!("invalid_saved_outcome");
+            }
+        }
     }
     let mut scan: PersistedScan =
         serde_json::from_value(value).map_err(|e| invalid(format!("invalid saved scan: {e}")))?;

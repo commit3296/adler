@@ -118,7 +118,7 @@ def audit():
             "default_families": {key: census(group) for key, group in groups.items()}}
 
 
-def rust_gates(cohorts):
+def rust_report(*args):
     """Link the small checker against Cargo's locked artifacts on this host."""
     build = subprocess.check_output(
         ["cargo", "build", "--offline", "--locked", "-p", "adler-core", "--message-format=json"],
@@ -138,7 +138,11 @@ def rust_gates(cohorts):
             "--extern", f"regex={libraries['regex']}",
             "--extern", f"adler_core={libraries['adler_core']}", "-o", str(binary),
         ], check=True)
-        output = subprocess.check_output([binary], text=True)
+        return subprocess.check_output([binary, *args], text=True)
+
+
+def rust_gates(cohorts):
+    output = rust_report()
     result = {}
     keys = ("rows", "gate_declared", "compile_failed", "distinct_invalid_patterns",
             "compiled_with_examples", "rejects_all_declared_examples")

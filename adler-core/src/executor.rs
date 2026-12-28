@@ -189,6 +189,7 @@ where
 
 fn incomplete(site: &Site, username: &Username, reason: UncertainReason) -> CheckOutcome {
     CheckOutcome {
+        provenance: site.rule_provenance().cloned(),
         site: site.name.clone(),
         url: site.url_for(username),
         kind: MatchKind::Uncertain,
@@ -210,6 +211,23 @@ mod tests {
     use crate::test_fixtures::{default_site, test_client_builder};
     use wiremock::matchers::{any, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[test]
+    fn incomplete_bundled_result_preserves_rule_but_has_no_observation() {
+        let registry = crate::Registry::default_embedded().unwrap();
+        let site = &registry.sites()[0];
+        let row = incomplete(
+            site,
+            &Username::new("fixture").unwrap(),
+            UncertainReason::Deadline,
+        );
+        let source = site.rule_provenance().unwrap();
+        assert_eq!(row.provenance.as_ref(), Some(source));
+        assert!(row.confidence.observation_id.is_none());
+        let json = serde_json::to_value(row).unwrap();
+        assert_eq!(json["provenance"]["site_id"], source.site_id);
+        assert_eq!(json["provenance"]["rule_revision"], source.rule_revision);
+    }
 
     /// Test sites are uniformly defined with a Found/NotFound status pair,
     /// matching how production sites.json migrates from Phase 1.

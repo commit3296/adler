@@ -32,6 +32,7 @@ export function useResultExport(): (kind: ExportKind) => void {
                     scan_id: store.scan.id,
                     revision: store.scan.revision,
                     undated: store.scan.undated,
+                    integrity: store.scan.integrity,
                     summary_mismatch: store.scan.summary_mismatch,
                     storage_status: store.scan.storage_status,
                     summary: store.scan.summary,

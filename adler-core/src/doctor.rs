@@ -122,6 +122,14 @@ pub async fn check_site(client: &Client, site: &Site) -> DoctorReport {
             dummy_outcome(&site.name, "skipped: bad absent username")
         }
     };
+    if let Some(
+        reason @ (crate::UncertainReason::UnsupportedConstraint
+        | crate::UncertainReason::PlaintextBlocked
+        | crate::UncertainReason::UsernameNotAllowed),
+    ) = &absent_outcome.reason
+    {
+        issues.push(format!("absent check skipped ({reason})"));
+    }
     if absent_outcome.kind == MatchKind::Found {
         issues.push(format!(
             "nonsense user {nonsense:?} reported Found — detection rule too permissive",
@@ -303,6 +311,11 @@ pub async fn suggest_fix(client: &Client, site: &Site) -> Option<FixSuggestion> 
     let present_user = Username::new(present_name.to_owned()).ok()?;
     let absent_user = Username::new(random_nonsense_username()).ok()?;
 
+    if site.eligibility_error(&present_user).is_some()
+        || site.eligibility_error(&absent_user).is_some()
+    {
+        return None;
+    }
     let present = client
         .fetch_for_doctor(site, &site.url_for(&present_user))
         .await?;
@@ -384,6 +397,7 @@ pub async fn scaffold_site(
     known_present: &str,
 ) -> Result<Option<(Site, String)>> {
     let probe = Site {
+        bundled: None,
         name: name.to_owned(),
         url: UrlTemplate::new(url)?,
         // suggest_fix ignores these; it only needs the url + known_present.
@@ -432,6 +446,7 @@ fn html_title(body: &str) -> Option<String> {
 fn dummy_outcome(site: &str, note: &str) -> CheckOutcome {
     let reason = crate::check::UncertainReason::Other(note.to_owned());
     CheckOutcome {
+        provenance: None,
         site: site.to_owned(),
         url: String::new(),
         kind: MatchKind::Uncertain,
@@ -486,6 +501,9 @@ pub struct ExtractSuggestion {
 pub async fn suggest_extract(client: &Client, site: &Site) -> Option<ExtractSuggestion> {
     let primary = site.known_present.as_ref()?.primary()?;
     let user = Username::new(primary.to_owned()).ok()?;
+    if site.eligibility_error(&user).is_some() {
+        return None;
+    }
     let resp = client.fetch_for_doctor(site, &site.url_for(&user)).await?;
     derive_extractors_from_html(&resp.body).map(|(extractors, rationale)| ExtractSuggestion {
         site: site.name.clone(),
@@ -600,6 +618,37 @@ mod tests {
         ];
         s.known_present = known_present.map(KnownPresent::from);
         s
+    }
+
+    #[tokio::test]
+    async fn skipped_controls_cannot_certify_a_rule() {
+        let server = MockServer::start().await;
+        let mut target = site(&server, "Mock", None);
+        target.regex_check = Some("[".into());
+        assert!(!check_site(&build_client(), &target).await.is_healthy());
+        assert!(server.received_requests().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn plaintext_redirect_stops_before_destination() {
+        let server = MockServer::start().await;
+        let destination = MockServer::start().await;
+        // A regression still reaches only a local fixture.
+        let redirect = destination.uri().replace("127.0.0.1", "localhost") + "/fixture";
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(302).insert_header("Location", redirect.as_str()))
+            .mount(&server)
+            .await;
+        let target = site(&server, "Mock", None);
+        let outcome = build_client()
+            .check(&target, &Username::new("fixture").unwrap())
+            .await;
+        assert_eq!(
+            outcome.reason,
+            Some(crate::UncertainReason::PlaintextBlocked)
+        );
+        assert_eq!(server.received_requests().await.unwrap().len(), 1);
+        assert!(destination.received_requests().await.unwrap().is_empty());
     }
 
     #[tokio::test]
@@ -932,6 +981,7 @@ mod tests {
         let http_server = MockServer::start().await;
         let url_template = format!("{}/{{username}}", http_server.uri());
         let s = Site {
+            bundled: None,
             name: "MockBP".into(),
             url: UrlTemplate::new(url_template).unwrap(),
             signals: vec![Signal::StatusFound { codes: vec![200] }],
@@ -1143,6 +1193,7 @@ mod tests {
     #[test]
     fn default_pool_puts_brand_first_when_derivable() {
         let site = Site {
+            bundled: None,
             name: "GitHub".into(),
             url: UrlTemplate::new("https://www.github.com/{username}").unwrap(),
             signals: vec![Signal::StatusFound { codes: vec![200] }],
@@ -1184,6 +1235,7 @@ mod tests {
         // derivation degenerate to the host itself — still produces
         // a non-empty pool, just without a meaningful brand prefix.
         let site = Site {
+            bundled: None,
             name: "Local".into(),
             url: UrlTemplate::new("http://localhost/{username}").unwrap(),
             signals: vec![Signal::StatusFound { codes: vec![200] }],

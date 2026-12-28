@@ -8,7 +8,7 @@ external requests and cannot estimate live accuracy.
 ## Reproduce CI locally
 
 Use Python 3.11 or later, Git with the release tags and objects for
-v0.16.0 through v0.19.0, and the repository Rust toolchain with cached
+v0.16.0 through v0.20.0, and the repository Rust toolchain with cached
 locked dependencies. Run from the repository root after building the Web UI.
 
 ```sh
@@ -22,21 +22,26 @@ target/debug/adler --list-sites > "$work/default"
 target/debug/adler --list-sites --nsfw > "$work/enabled"
 target/debug/adler --list-sites --no-wmn > "$work/base"
 python3 bench/registry-quality/provenance.py
+python3 bench/registry-quality/review21.py --as-of 2026-12-28
 python3 bench/registry-quality/merge_audit.py --check \
   --listing "$work/default" --enabled-listing "$work/enabled" --base-listing "$work/base"
 q=bench/registry-quality
 python3 "$q/snapshot.py" --receipt "$work/receipt.json" > "$work/current.json"
 python3 "$q/snapshot.py" > "$work/repeat.json"
 cmp "$work/current.json" "$work/repeat.json"
-python3 "$q/compare.py" "$q/history/v0.19.0.json" "$work/current.json" \
+python3 "$q/compare.py" "$q/history/v0.20.0.json" "$work/current.json" \
   --reviewed-inputs "$q/input_review.json"
 python3 "$q/invariants.py" target/debug/adler
 python3 scripts/audit_history_compat.py target/debug/adler --check
+python3 scripts/audit_report_order.py target/debug/adler --check
+python3 scripts/audit_result_integrity.py target/debug/adler --check
 ```
 
 ### Check the invariant suite
 
-The [invariants-v1 manifest](invariants-v1.json) contains 18 scenarios.
+The [v2 manifest](invariants-v2.json) preserves the 18 original scenarios
+from [v1](invariants-v1.json). It pins the denominator, label sources,
+input digests, typed rejections and expected consumers.
 Ten group the 13 assertions from the [saved report probe](../../scripts/audit_saved_reports.py)
 by user-visible behavior. Two invoke exact Rust test names for repeated IDs
 and cancellation. Six feed synthetic registry rows into the metadata reader.
@@ -171,22 +176,23 @@ the reviewed current digests. A mismatched review file is invalid.
 Use a trusted checkout. A matching input hash alone
 does not establish who produced an imported report.
 
-## Replay v0.19.0 with its historical harness
+## Replay v0.20.0 with its historical harness
 
 ```sh
 q=bench/registry-quality
-python3 "$q/snapshot.py" --replay v0.19.0 --receipt replay-receipt.json > replay.json
-cmp replay.json "$q/history/v0.19.0.json"
+python3 "$q/snapshot.py" --replay v0.20.0 --receipt replay-receipt.json > replay.json
+cmp replay.json "$q/history/v0.20.0.json"
 ```
 
-This mode extracts the pinned v0.19.0 commit without replacing the
+The same command supports v0.19.0 by substituting its tag and file name.
+This mode extracts the pinned v0.20.0 commit without replacing the
 historical harness. It runs the archived Python and Rust measurement
 twice in one disposable checkout, comparing each payload byte for byte
-with the [reviewed artifact](history/v0.19.0.json). Cargo runs offline
+with the [reviewed artifact](history/v0.20.0.json). Cargo runs offline
 and needs cached release dependencies. The first run uses a fresh target
 directory. The second can reuse the compilation.
 
-The [recorded receipt](history/receipts/v0.19.0.json) describes the local
+The [recorded receipt](history/receipts/v0.20.0.json) describes the local
 replay environment. Python, Rust, Cargo and target may differ on another
 machine. They remain outside the canonical report. Receipts also identify
 the source and harness commits, script and lockfile digests, default feature

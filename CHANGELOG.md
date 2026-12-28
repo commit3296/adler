@@ -9,6 +9,20 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+### Changed
+- Saved history flags ambiguous and invalid observations. Row totals and
+  distinct definite sites are separated on affected private reports.
+  Replay uses points model 3 and timeline interpretation 2.
+- Bundled observations carry optional rule provenance. Cache v2 checks
+  eligibility before reuse. The first fresh write replaces v1 entries.
+- Remote HTTP templates and unsupported constraints return uncertainty
+  before dispatch. The default catalog keeps 2,205 entries, including
+  645 blocked by these policies. See the [review](docs/v0.21.0-registry-review.md).
+- Rust consumers should update struct literals for optional fields and
+  handle three additional reasons, `invalid_saved_outcome`,
+  `unsupported_constraint` and `plaintext_blocked`. See the
+  [development notes](docs/v0.21.0-alpha.md) for compatibility and limits.
+
 ## [0.20.0](https://github.com/commit3296/adler/compare/v0.19.0...v0.20.0) - 2026-12-28
 
 ### Upgrade notes

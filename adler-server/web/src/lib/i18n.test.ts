@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { chooseLanguage, locale, messages, sites } from "./i18n";
-import { fmtElapsed, scoreLabel } from "./format";
+import { fmtElapsed, scoreContext, scoreLabel } from "./format";
 
 describe("interface language", () => {
     afterEach(() => chooseLanguage("en"));
@@ -18,6 +18,15 @@ describe("interface language", () => {
         expect(sites(1)).toBe("1 site");
         expect(sites(2)).toBe("2 sites");
         expect(fmtElapsed(1250)).toBe("1.3s");
+    });
+
+    it("distinguishes unsupported source models from the current score", () => {
+        const score = { label: "medium" as const, score: 70, model_version: 3, legacy_score: 99, legacy_model_version: 500 };
+        chooseLanguage("en");
+        expect(scoreContext(score)).toContain("Unsupported source model v500");
+        expect(scoreContext({ ...score, legacy_model_version: 2 })).toContain("Source model v2");
+        chooseLanguage("ru");
+        expect(scoreContext(score)).toContain("Неподдерживаемая исходная модель v500");
     });
 
     it("formats Russian plurals, decimal fractions and legacy scores", () => {
