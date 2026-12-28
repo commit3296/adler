@@ -9,6 +9,12 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+## [0.19.0](https://github.com/commit3296/adler/compare/v0.18.0...v0.19.0) - 2026-12-28
+
+### Fixed
+- [**breaking**] preserve saved evidence, cancellation and registry integrity for v0.19.0 ([#230](https://github.com/commit3296/adler/pull/230))
+- support release-plz API checks on source-only checkouts ([#231](https://github.com/commit3296/adler/pull/231))
+
 ### Added
 - A [local Web benchmark](bench/runtime/README.md) compares startup,
   history reads, graceful shutdown, CPU time and peak memory with v0.18.0.
