@@ -71,6 +71,8 @@ check. The final run used a 100 ms timeout per health probe within the
 startup time. Repeat on an isolated host and investigate slow history
 reads before setting a budget or claiming a general speedup.
 
+See the [follow-up dependency comparison](../../docs/v0.19.0-dependencies.md#runtime-comparison) for a second baseline and updated builds.
+
 ## Reproduce
 
 Use Python 3.11 or later on macOS or Linux. Prepare two clean source

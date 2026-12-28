@@ -22,6 +22,19 @@ class PublishedReportTests(unittest.TestCase):
                             data["binaries"]["candidate"]["sha256"])
         self.assertIn(report.table(data), (HERE / "README.md").read_text(encoding="utf-8"))
 
+    def test_dependency_comparison_matches_builds_and_samples(self):
+        data = report.load(HERE / "v0.19.0-dependencies-macos-arm64.json")
+        review = (HERE.parents[1] / "docs" / "v0.19.0-dependencies.md").read_text(encoding="utf-8")
+        self.assertEqual(data["profile"], "release")
+        self.assertEqual((data["samples"], data["warmup"]), (41, 3))
+        self.assertEqual(data["machine"]["arch"], "arm64")
+        for build, revision in (("baseline", "932f6d2d1446"), ("candidate", "36eedf15edc4")):
+            self.assertIn(revision, data["binaries"][build]["version"])
+            self.assertIn(revision, review)
+        self.assertNotEqual(data["binaries"]["baseline"]["sha256"],
+                            data["binaries"]["candidate"]["sha256"])
+        self.assertIn(report.table(data), review)
+
     def test_missing_or_corrupt_samples_are_rejected(self):
         for defect in ("summary", "incomplete", "method", "fixture", "negative", "missing"):
             data = report.load(ARCHIVE)

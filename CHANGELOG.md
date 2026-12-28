@@ -14,6 +14,8 @@ pre-1.0 bump rules.
   history reads, graceful shutdown, CPU time and peak memory with v0.18.0.
 
 ### Fixed
+- Enable TLS on the WebSocket dependency used by chromiumoxide. Previously
+  Cargo enabled TLS on a separate copy, leaving secure connections without it.
 - Bundled registry merges preserve restrictions on overlapping entries
   and canonical targets. Eight additional entries are hidden by default.
   The default list has 2,205 entries. All 2,246 enabled entries remain available.
@@ -30,6 +32,8 @@ pre-1.0 bump rules.
   wake waiters, end event streams and keep partial results out of saved history.
 
 ### Changed
+- Refresh Rust, fuzz, Web and CI dependencies while keeping Rust 1.88
+  and SolidJS 1.x. See the [dependency review](docs/v0.19.0-dependencies.md).
 - The schema and Rust registry loader enforce the same metadata rules
   before merging. Older custom registries may need to remove explicit
   nulls, trim and deduplicate tags or supply reasons for disabled rows.
