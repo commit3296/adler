@@ -159,12 +159,12 @@ mod tests {
                 Disposition::Default | Disposition::Restricted | Disposition::Disabled => {
                     let site = by_name[&entry.name];
                     assert!(retained.insert(&entry.name));
-                    assert!(entry.winner_ids.is_empty());
+                    assert_eq!(entry.winner_ids, Vec::<String>::new());
                     assert_eq!(site.disabled, entry.disposition == Disposition::Disabled);
                     assert_eq!(super::super::is_restricted(site), entry.restricted);
                 }
                 _ => {
-                    assert!(!entry.winner_ids.is_empty());
+                    assert_ne!(entry.winner_ids, Vec::<String>::new());
                     for winner in &entry.winner_ids {
                         let target = ids[winner];
                         assert!(target.id.starts_with("base-"));
