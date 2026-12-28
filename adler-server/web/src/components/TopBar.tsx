@@ -2,12 +2,7 @@ import { Show, type Component } from "solid-js";
 import { actions, store } from "../store";
 import { Icon, IconButton } from "../ui";
 
-export const TopBar: Component = () => {
-    function home() {
-        actions.clearBatch();
-        actions.clearScan();
-        location.hash = "#/";
-    }
+export const TopBar: Component<{ onHome: () => void }> = (props) => {
     return (
         <header class="top-bar">
             <a
@@ -15,7 +10,7 @@ export const TopBar: Component = () => {
                 href="#/"
                 onClick={(e) => {
                     e.preventDefault();
-                    home();
+                    props.onHome();
                 }}
             >
                 ADLER

@@ -29,6 +29,10 @@ export function createCatalogActions({ set, store }: Deps) {
         },
         setHistory(list: ScanListEntry[]) {
             set("history", list);
+            set("historyStale", false);
+        },
+        markHistoryStale() {
+            set("historyStale", true);
         },
         setAccessConfig(a: AccessResponse) {
             set("accessConfig", a);

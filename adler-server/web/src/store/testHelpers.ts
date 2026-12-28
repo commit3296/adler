@@ -59,6 +59,7 @@ export function createTestStore(overrides: StoreOverrides = {}) {
         serverVersion: overrides.serverVersion ?? null,
         batch: overrides.batch ?? null,
         history: overrides.history ?? [],
+        historyStale: false,
         accessConfig: overrides.accessConfig ?? null,
         view: {
             sort: "status",

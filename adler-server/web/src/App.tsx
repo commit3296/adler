@@ -30,14 +30,12 @@ import { useDocumentTitle } from "./hooks/useDocumentTitle";
 import { useHashRouting } from "./hooks/useHashRouting";
 import { useHistoryPolling } from "./hooks/useHistoryPolling";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
-import { useOutcomeBuffer } from "./hooks/useOutcomeBuffer";
 import { useResultExport } from "./hooks/useResultExport";
 import { useScanLifecycle } from "./hooks/useScanLifecycle";
 
 export const App: Component = () => {
-    const onOutcome = useOutcomeBuffer();
     const refreshHistory = useHistoryPolling();
-    const lifecycle = useScanLifecycle(refreshHistory, onOutcome);
+    const lifecycle = useScanLifecycle(refreshHistory);
     const { urlHasView } = useHashRouting(lifecycle);
     const handleExport = useResultExport();
     useKeyboardShortcuts(lifecycle);
@@ -54,7 +52,8 @@ export const App: Component = () => {
             const s = store.scan;
             if (s.status === "running") return `Scanning ${s.username}… — ${base}`;
             if (s.status === "cancelled") return `${s.username} · Cancelled — ${base}`;
-            return `${s.username} · ${s.summary?.found ?? 0} found — ${base}`;
+            if (!s.summary) return `Updates paused — ${base}`;
+            return `${s.username} · ${s.summary.found} found — ${base}`;
         }
         if (store.loading) return `Loading… — ${base}`;
         return `${base} — OSINT username search`;
@@ -134,7 +133,7 @@ export const App: Component = () => {
     return (
         <>
             <IconSprite />
-            <TopBar />
+            <TopBar onHome={lifecycle.goHome} />
             <main>
                 <Show
                     when={!store.notFound}
@@ -164,7 +163,12 @@ export const App: Component = () => {
                             </Show>
                             <Show
                                 when={store.scan || store.diff}
-                                fallback={<ScanSkeleton />}
+                                fallback={
+                                    <Show when={store.batch && !store.batch.running && !store.loading}
+                                        fallback={<ScanSkeleton />}>
+                                        <p role="status">Batch finished. The last item did not start.</p>
+                                    </Show>
+                                }
                             >
                                 <ScanHeader
                                     onRescan={lifecycle.rescan}
@@ -222,6 +226,7 @@ export const App: Component = () => {
             <Footer onAbout={() => actions.setAbout(true)} />
 
             <HistoryDrawer
+                onRefresh={refreshHistory}
                 onOpenScan={lifecycle.openHistoryScan}
                 onStartDiff={lifecycle.startDiff}
             />

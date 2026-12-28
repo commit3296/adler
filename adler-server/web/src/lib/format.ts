@@ -1,5 +1,7 @@
 // Small presentation helpers shared across components.
 
+import type { ConfidenceScore, ScanStorage } from "../types";
+
 /// Human-friendly "X ago" string for a Unix epoch millisecond timestamp.
 export function fmtAgo(ms: number): string {
     const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
@@ -25,4 +27,26 @@ export function displayUrl(raw: string): string {
 
 export function fmtElapsed(ms: number): string {
     return `${(ms / 1000).toFixed(1)}s`;
+}
+
+export function storageLabel(status: ScanStorage["storage_status"]): string {
+    switch (status) {
+        case "saved": return "Saved";
+        case "write_failed": return "Save failed · Export a copy";
+        case "ephemeral": return "Session only";
+        default: return "Save status unknown";
+    }
+}
+
+export function scoreLabel(confidence: ConfidenceScore): string {
+    const label = confidence.label === "verified" ? "legacy" : confidence.label;
+    return `${label} ${confidence.score} pts`;
+}
+
+export function scoreContext(score: ConfidenceScore): string {
+    const origin = score.origin === "fresh" ? "Original observation" :
+        score.origin === "reused" ? "Reused observation" : "Origin unknown";
+    const model = score.model_version ? `Model v${score.model_version}` : "Legacy model";
+    const old = score.legacy_score === undefined ? "" : ` · Legacy score ${score.legacy_score} pts`;
+    return `${model} · ${origin} · Verification unknown${old}`;
 }

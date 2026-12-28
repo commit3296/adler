@@ -36,7 +36,7 @@ const IdentityClusterCard: Component<{ cluster: IdentityCluster }> = (props) => 
         <article class="identity-cluster-card" data-testid="identity-cluster-card">
             <div class="identity-card-top">
                 <span class="identity-id">{props.cluster.id}</span>
-                <span class="identity-confidence">{props.cluster.confidence}%</span>
+                <span class="identity-confidence">{props.cluster.confidence} pts</span>
                 <Show when={props.cluster.uncertain}>
                     <span class="identity-uncertain">uncertain</span>
                 </Show>

@@ -489,6 +489,19 @@ describe("adler-server SSE scan contract", () => {
         vi.unstubAllGlobals();
     });
 
+    it("rejects unreadable terminal snapshots and ignores subsequent events", () => {
+        const onError = vi.fn();
+        const onDone = vi.fn();
+        streamScan("scan_1", { onError, onDone, onOutcome: vi.fn() });
+        const source = instances[0]!;
+        source.emit("done", { outcomes: null });
+        source.emit("done", finishedScan());
+        source.emit("error", {});
+        expect(source.closed).toBe(true);
+        expect(onError).toHaveBeenCalledOnce();
+        expect(onDone).not.toHaveBeenCalled();
+    });
+
     it("closes cancelled streams without fabricating completion", () => {
         const onCancelled = vi.fn();
         const onDone = vi.fn();

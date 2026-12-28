@@ -2,7 +2,7 @@ import { For, Show, createSignal, createUniqueId, type Component } from "solid-j
 import { actions, store } from "../store";
 import type { CheckOutcome } from "../types";
 import { reasonTag } from "../types";
-import { displayUrl } from "../lib/format";
+import { displayUrl, scoreContext, scoreLabel } from "../lib/format";
 import { Icon } from "../ui";
 
 interface Props {
@@ -18,7 +18,7 @@ export const ResultRow: Component<Props> = (props) => {
     const isRetrying = (): boolean => !!store.ui.retrying[props.outcome.site];
     const canRetry = (): boolean =>
         !!store.scan &&
-        store.scan.status === "finished" &&
+        store.scan.status === "finished" && !store.scan.undated &&
         (props.outcome.kind === "uncertain" || props.outcome.kind === "not_found");
 
     function metaText(): string {
@@ -55,12 +55,12 @@ export const ResultRow: Component<Props> = (props) => {
         if (confidence.score === 0 && (!confidence.reasons || confidence.reasons.length === 0)) {
             return null;
         }
-        return `${confidence.label} ${confidence.score}%`;
+        return scoreLabel(confidence);
     }
     function confidenceTitle(): string | undefined {
         const confidence = props.outcome.confidence;
         if (!confidence) return undefined;
-        return `Confidence: ${confidence.label} (${confidence.score}%)`;
+        return `${scoreLabel(confidence)} · Heuristic score · ${scoreContext(confidence)}`;
     }
     function confidenceReasons(): string[] {
         return (props.outcome.confidence?.reasons ?? []).map((reason) => {
@@ -180,7 +180,7 @@ export const ResultRow: Component<Props> = (props) => {
             <div class="meta-cell">
                 <Show when={confidenceChip()}>
                     <span
-                        class={`confidence-chip confidence-${props.outcome.confidence?.label}`}
+                        class={`confidence-chip confidence-${props.outcome.confidence?.label === "verified" ? "legacy" : props.outcome.confidence?.label}`}
                         data-testid="confidence-chip"
                         title={confidenceTitle()}
                     >
@@ -208,6 +208,9 @@ export const ResultRow: Component<Props> = (props) => {
             <Show when={expanded()}>
                 <div id={drawerId} class="evidence" data-testid="evidence-drawer">
                     <Show when={confidenceChip()}>
+                        <div class="evidence-dim">
+                            {scoreContext(props.outcome.confidence!)}
+                        </div>
                         <div>
                             <span class="evidence-label">Confidence</span>{" "}
                             <span class="evidence-dim">{confidenceChip()}</span>

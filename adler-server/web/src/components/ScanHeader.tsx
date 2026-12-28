@@ -1,7 +1,7 @@
 import { Show, createMemo, type Component } from "solid-js";
 import { PRESETS } from "../constants";
 import { actions, store } from "../store";
-import { fmtElapsed } from "../lib/format";
+import { fmtElapsed, storageLabel } from "../lib/format";
 import { Button } from "../ui";
 
 interface Props {
@@ -19,10 +19,10 @@ export const ScanHeader: Component<Props> = (p) => {
     /// the "Compare with previous" affordance.
     const hasPrevious = createMemo<boolean>(() => {
         const cur = store.scan;
-        if (!cur || cur.status !== "finished") return false;
+        if (!cur || cur.undated || cur.status !== "finished") return false;
         return store.history.some(
             (h) =>
-                h.username === cur.username &&
+                !h.undated && h.username === cur.username &&
                 h.scan_id !== cur.id &&
                 h.status === "finished",
         );
@@ -41,7 +41,7 @@ export const ScanHeader: Component<Props> = (p) => {
         if (!store.scan) return "Idle";
         if (store.scan.status === "running") return "Scanning";
         if (store.scan.status === "cancelled") return "Cancelled";
-        if (store.scan.status === "stopped") return "Stopped";
+        if (store.scan.status === "stopped") return "Updates paused";
         return "Done";
     }
 
@@ -105,6 +105,17 @@ export const ScanHeader: Component<Props> = (p) => {
             <div class="right">
                 <div class="status-row">
                     <span class={statePillClass()}>{stateText()}</span>
+                    <Show when={store.scan?.status === "finished"}>
+                        <span
+                            role="status"
+                            class="storage-status"
+                            classList={{ failed: store.scan?.storage_status === "write_failed" }}
+                        >
+                            {storageLabel(store.scan?.storage_status)}
+                            {store.scan?.undated ? " · Date unknown" : ""}
+                            {store.scan?.summary_mismatch ? " · Stored totals differed from rows" : ""}
+                        </span>
+                    </Show>
                     <Show when={store.scan && store.scan.summary && store.scan.summary.found > 0}>
                         <span class="dot-counter found">
                             <strong>{store.scan!.summary!.found}</strong> found
@@ -133,12 +144,12 @@ export const ScanHeader: Component<Props> = (p) => {
                     <div class="scan-actions">
                         <Show when={store.scan!.status === "running"}>
                             <Button variant="ghost" size="sm" danger onClick={p.onStop}>
-                                Stop
+                                Pause updates
                             </Button>
                         </Show>
                         <Show when={store.scan!.status === "stopped"}>
                             <Button variant="secondary" size="sm" onClick={p.onContinue}>
-                                Continue
+                                Resume updates
                             </Button>
                             <Button variant="ghost" size="sm" onClick={p.onRestart}>
                                 Restart

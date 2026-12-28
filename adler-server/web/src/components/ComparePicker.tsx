@@ -20,11 +20,11 @@ interface Props {
 export const ComparePicker: Component<Props> = (p) => {
     const candidates = createMemo<ScanListEntry[]>(() => {
         const cur = store.scan;
-        if (!cur || cur.status !== "finished") return [];
+        if (!cur || cur.undated || cur.status !== "finished") return [];
         return store.history
             .filter(
                 (h) =>
-                    h.username === cur.username &&
+                    !h.undated && h.username === cur.username &&
                     h.scan_id !== cur.id &&
                     h.status === "finished",
             )

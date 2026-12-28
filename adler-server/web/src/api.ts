@@ -83,11 +83,11 @@ export const api = {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(body),
         }),
-    retrySite: (id: string, site: string) =>
+    retrySite: (id: string, site: string, revision?: string) =>
         request<RetryResponse>(`/api/scan/${id}/retry`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ site }),
+            body: JSON.stringify({ site, revision }),
         }),
     refilterScan: (id: string, body: RefilterBody) =>
         request<RefilterResponse>(`/api/scan/${id}/refilter`, {
@@ -109,30 +109,54 @@ export interface SseHandlers {
 /// function that detaches the source.
 export function streamScan(id: string, h: SseHandlers): () => void {
     const src = new EventSource(`/api/scan/${id}/stream`);
+    let closed = false;
+    function close() {
+        closed = true;
+        src.close();
+    }
+    function error() {
+        if (closed) return;
+        close();
+        h.onError?.();
+    }
     src.addEventListener("start", (ev) => {
+        if (closed) return;
         try {
             h.onStart?.(JSON.parse((ev as MessageEvent).data));
         } catch {
-            /* ignore parse errors — the stream is still useful */
+            // The start event is informational.
         }
     });
     src.addEventListener("outcome", (ev) => {
+        if (closed) return;
         try {
             h.onOutcome(JSON.parse((ev as MessageEvent).data));
-        } catch {}
+        } catch {
+            // The terminal snapshot supplies the authoritative rows.
+        }
     });
     src.addEventListener("done", (ev) => {
+        if (closed) return;
+        let data: FinishedScan;
         try {
-            h.onDone(JSON.parse((ev as MessageEvent).data));
-        } catch {}
-        src.close();
+            data = JSON.parse((ev as MessageEvent).data);
+            if (!Array.isArray(data.outcomes) || !data.summary ||
+                ![data.summary.found, data.summary.uncertain, data.summary.not_found,
+                    data.elapsed_ms].every(Number.isFinite) ||
+                !data.outcomes.every((row) => typeof row?.site === "string")) {
+                return error();
+            }
+        } catch {
+            return error();
+        }
+        close();
+        h.onDone(data);
     });
     src.addEventListener("cancelled", () => {
-        src.close();
+        if (closed) return;
+        close();
         h.onCancelled?.();
     });
-    src.addEventListener("error", () => {
-        h.onError?.();
-    });
-    return () => src.close();
+    src.addEventListener("error", error);
+    return close;
 }

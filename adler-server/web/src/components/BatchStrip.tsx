@@ -12,7 +12,7 @@ function titleFor(e: BatchEntry): string {
         case "running":
             return "Scanning…";
         case "done":
-            return `${e.found} found`;
+            return e.storage_status === "write_failed" ? "Save failed" : `${e.found} found`;
         case "error":
             return "Scan failed";
     }
@@ -58,6 +58,9 @@ export const BatchStrip: Component<Props> = (p) => {
                                 <span class="bc-user">@{e.username}</span>
                                 <Show when={e.status === "done"}>
                                     <span class="bc-found">{e.found}</span>
+                                    <Show when={e.storage_status === "write_failed"}>
+                                        <span role="alert">Save failed</span>
+                                    </Show>
                                 </Show>
                                 <Show when={e.status === "running"}>
                                     <span class="bc-spin" aria-hidden="true" />

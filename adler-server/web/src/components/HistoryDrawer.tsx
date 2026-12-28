@@ -1,10 +1,11 @@
 import { For, Show, createMemo, createSignal, type Component } from "solid-js";
 import { actions, store } from "../store";
-import { fmtAgo } from "../lib/format";
+import { fmtAgo, storageLabel } from "../lib/format";
 import type { ScanListEntry } from "../types";
 import { Modal, SearchInput } from "../ui";
 
 interface Props {
+    onRefresh: () => void;
     onOpenScan: (id: string) => void;
     onStartDiff: (aId: string, bId: string) => void;
 }
@@ -36,6 +37,10 @@ export const HistoryDrawer: Component<Props> = (p) => {
                 </Show>
                 <span class="sep">·</span>
                 <span class="nf">of {total.toLocaleString()} sites</span>
+                <Show when={h.storage_status}>
+                    <span class="sep">·</span>
+                    <span>{storageLabel(h.storage_status)}</span>
+                </Show>
             </>
         );
     }
@@ -80,12 +85,18 @@ export const HistoryDrawer: Component<Props> = (p) => {
                 </div>
             }
         >
+            <Show when={store.historyStale}>
+                <p role="status">
+                    History unavailable. This list may be outdated.{" "}
+                    <button type="button" onClick={p.onRefresh}>Retry</button>
+                </p>
+            </Show>
             <Show
                 when={filtered().length > 0}
                 fallback={
                     <div class="history-empty">
                         <Show
-                            when={query().length > 0}
+                            when={query().length > 0 || store.historyStale}
                             fallback={
                                 <>
                                     No scans yet
@@ -93,7 +104,7 @@ export const HistoryDrawer: Component<Props> = (p) => {
                                 </>
                             }
                         >
-                            Nothing matches "{query()}"
+                            {store.historyStale ? "No cached entries" : `Nothing matches "${query()}"`}
                         </Show>
                     </div>
                 }
@@ -108,7 +119,7 @@ export const HistoryDrawer: Component<Props> = (p) => {
                         >
                             <div class="h-top">
                                 <span class="h-user">@{h.username}</span>
-                                <span class="h-time">{fmtAgo(h.started_at_ms)}</span>
+                                <span class="h-time">{h.undated ? "Date unknown" : fmtAgo(h.started_at_ms)}</span>
                             </div>
                             <div class="h-summary">{summaryText(h)}</div>
                             <div class="h-actions">

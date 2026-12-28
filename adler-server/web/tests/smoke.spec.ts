@@ -333,11 +333,11 @@ test("routed finished scan renders confidence, evidence, and clusters", async ({
 }) => {
     await page.goto("/#/scan/finished123");
 
-    const high = page.getByTestId("confidence-chip").filter({ hasText: "high 85%" });
+    const high = page.getByTestId("confidence-chip").filter({ hasText: "high 85 pts" });
     const medium = page
         .getByTestId("confidence-chip")
-        .filter({ hasText: "medium 65%" });
-    const low = page.getByTestId("confidence-chip").filter({ hasText: "low 15%" });
+        .filter({ hasText: "medium 65 pts" });
+    const low = page.getByTestId("confidence-chip").filter({ hasText: "low 15 pts" });
 
     await expect(high).toBeVisible();
     await expect(high).toHaveClass(/confidence-high/);
@@ -363,7 +363,7 @@ test("routed finished scan renders confidence, evidence, and clusters", async ({
     await expect(panel).toBeVisible();
     const card = panel.getByTestId("identity-cluster-card");
     await expect(card).toContainText("identity-0001");
-    await expect(card).toContainText("90%");
+    await expect(card).toContainText("90 pts");
     await expect(card).toContainText("uncertain");
     await expect(card).toContainText("external link: https://alice.dev");
     await expect(card.getByRole("link", { name: /GitHub/ })).toHaveAttribute(
@@ -468,4 +468,27 @@ test("long translated labels fit a narrow result row", async ({ page }) => {
     await expect(row.getByRole("button", { name: `Add ${tag} filter` })).toBeVisible();
     expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth &&
         el.getBoundingClientRect().right <= window.innerWidth)).toBe(true);
+});
+
+test("shows storage failures, unknown dates and legacy scores without implying verification", async ({ page }) => {
+    await page.route("/api/scan/legacy", (route) => route.fulfill({ json: {
+        status: "finished", username: "fixture", site_count: 1,
+        revision: "rev1", storage_status: "write_failed", undated: true, summary_mismatch: true,
+        summary: { found: 1, uncertain: 0, not_found: 0 }, elapsed_ms: 10,
+        outcomes: [{
+            site: "Example", kind: "found", url: "https://example.invalid/fixture",
+            elapsed_ms: 10, confidence: { label: "verified", score: 90 },
+        }],
+    } }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/#/scan/legacy");
+    const status = page.locator(".scan-header [role=status]");
+    await expect(status).toContainText("Save failed");
+    await expect(status).toContainText("Date unknown");
+    await expect(status).toContainText("Stored totals differed");
+    const chip = page.getByTestId("confidence-chip");
+    await expect(chip).toHaveText("legacy 90 pts");
+    await expect(chip).toHaveAttribute("title", /Verification unknown/);
+    expect(await status.evaluate(el => el.getBoundingClientRect().right <= window.innerWidth)).toBe(true);
+    await expect(chip).not.toHaveAttribute("title", /verified|%/i);
 });

@@ -324,6 +324,12 @@
             align-items: center;
             font-size: 0.82rem;
         }
+        .storage-status {
+            color: var(--fg-dim);
+            max-width: min(26ch, 78vw);
+            white-space: normal;
+        }
+        .storage-status.failed { color: var(--amber-text); }
         .state-pill {
             display: inline-flex;
             align-items: center;

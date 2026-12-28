@@ -4,10 +4,9 @@ import { createHashRouteHandler } from "./useHashRouting";
 
 function lifecycle() {
     return {
-        closeStream: vi.fn(),
+        leaveView: vi.fn(),
         loadScan: vi.fn(),
         startDiff: vi.fn(),
-        stopElapsedTimer: vi.fn(),
     };
 }
 
@@ -33,7 +32,7 @@ describe("createHashRouteHandler", () => {
         handler();
 
         expect(lc.loadScan).toHaveBeenCalledWith("scan1");
-        expect(lc.closeStream).not.toHaveBeenCalled();
+        expect(lc.leaveView).not.toHaveBeenCalled();
     });
 
     it("starts diff routes unless already showing that diff", () => {
@@ -66,8 +65,7 @@ describe("createHashRouteHandler", () => {
 
         handler();
 
-        expect(lc.closeStream).toHaveBeenCalled();
-        expect(lc.stopElapsedTimer).toHaveBeenCalled();
+        expect(lc.leaveView).toHaveBeenCalled();
         expect(act.clearBatch).toHaveBeenCalled();
         expect(act.clearScan).toHaveBeenCalled();
     });
