@@ -1,0 +1,346 @@
+{
+  "suite": "saved-order-v1",
+  "version": "adler 0.20.0",
+  "cases": [
+    {
+      "prior_found": false,
+      "distinct_labels": false,
+      "kinds": [
+        "found",
+        "found"
+      ],
+      "counts": [
+        2,
+        0,
+        0
+      ],
+      "mismatch": false,
+      "events": [
+        [
+          "Example",
+          "added_found"
+        ]
+      ]
+    },
+    {
+      "prior_found": false,
+      "distinct_labels": false,
+      "kinds": [
+        "found",
+        "not_found"
+      ],
+      "counts": [
+        1,
+        1,
+        0
+      ],
+      "mismatch": false,
+      "events": []
+    },
+    {
+      "prior_found": false,
+      "distinct_labels": false,
+      "kinds": [
+        "found",
+        "uncertain"
+      ],
+      "counts": [
+        1,
+        0,
+        1
+      ],
+      "mismatch": false,
+      "events": []
+    },
+    {
+      "prior_found": false,
+      "distinct_labels": false,
+      "kinds": [
+        "not_found",
+        "found"
+      ],
+      "counts": [
+        1,
+        1,
+        0
+      ],
+      "mismatch": false,
+      "events": [
+        [
+          "Example",
+          "added_found"
+        ]
+      ]
+    },
+    {
+      "prior_found": false,
+      "distinct_labels": false,
+      "kinds": [
+        "not_found",
+        "not_found"
+      ],
+      "counts": [
+        0,
+        2,
+        0
+      ],
+      "mismatch": false,
+      "events": []
+    },
+    {
+      "prior_found": false,
+      "distinct_labels": false,
+      "kinds": [
+        "not_found",
+        "uncertain"
+      ],
+      "counts": [
+        0,
+        1,
+        1
+      ],
+      "mismatch": false,
+      "events": []
+    },
+    {
+      "prior_found": false,
+      "distinct_labels": false,
+      "kinds": [
+        "uncertain",
+        "found"
+      ],
+      "counts": [
+        1,
+        0,
+        1
+      ],
+      "mismatch": false,
+      "events": [
+        [
+          "Example",
+          "added_found"
+        ]
+      ]
+    },
+    {
+      "prior_found": false,
+      "distinct_labels": false,
+      "kinds": [
+        "uncertain",
+        "not_found"
+      ],
+      "counts": [
+        0,
+        1,
+        1
+      ],
+      "mismatch": false,
+      "events": []
+    },
+    {
+      "prior_found": false,
+      "distinct_labels": false,
+      "kinds": [
+        "uncertain",
+        "uncertain"
+      ],
+      "counts": [
+        0,
+        0,
+        2
+      ],
+      "mismatch": false,
+      "events": []
+    },
+    {
+      "prior_found": true,
+      "distinct_labels": false,
+      "kinds": [
+        "found",
+        "found"
+      ],
+      "counts": [
+        2,
+        0,
+        0
+      ],
+      "mismatch": false,
+      "events": []
+    },
+    {
+      "prior_found": true,
+      "distinct_labels": false,
+      "kinds": [
+        "found",
+        "not_found"
+      ],
+      "counts": [
+        1,
+        1,
+        0
+      ],
+      "mismatch": false,
+      "events": [
+        [
+          "Example",
+          "removed_found"
+        ]
+      ]
+    },
+    {
+      "prior_found": true,
+      "distinct_labels": false,
+      "kinds": [
+        "found",
+        "uncertain"
+      ],
+      "counts": [
+        1,
+        0,
+        1
+      ],
+      "mismatch": false,
+      "events": []
+    },
+    {
+      "prior_found": true,
+      "distinct_labels": false,
+      "kinds": [
+        "not_found",
+        "found"
+      ],
+      "counts": [
+        1,
+        1,
+        0
+      ],
+      "mismatch": false,
+      "events": []
+    },
+    {
+      "prior_found": true,
+      "distinct_labels": false,
+      "kinds": [
+        "not_found",
+        "not_found"
+      ],
+      "counts": [
+        0,
+        2,
+        0
+      ],
+      "mismatch": false,
+      "events": [
+        [
+          "Example",
+          "removed_found"
+        ]
+      ]
+    },
+    {
+      "prior_found": true,
+      "distinct_labels": false,
+      "kinds": [
+        "not_found",
+        "uncertain"
+      ],
+      "counts": [
+        0,
+        1,
+        1
+      ],
+      "mismatch": false,
+      "events": []
+    },
+    {
+      "prior_found": true,
+      "distinct_labels": false,
+      "kinds": [
+        "uncertain",
+        "found"
+      ],
+      "counts": [
+        1,
+        0,
+        1
+      ],
+      "mismatch": false,
+      "events": []
+    },
+    {
+      "prior_found": true,
+      "distinct_labels": false,
+      "kinds": [
+        "uncertain",
+        "not_found"
+      ],
+      "counts": [
+        0,
+        1,
+        1
+      ],
+      "mismatch": false,
+      "events": [
+        [
+          "Example",
+          "removed_found"
+        ]
+      ]
+    },
+    {
+      "prior_found": true,
+      "distinct_labels": false,
+      "kinds": [
+        "uncertain",
+        "uncertain"
+      ],
+      "counts": [
+        0,
+        0,
+        2
+      ],
+      "mismatch": false,
+      "events": []
+    },
+    {
+      "prior_found": false,
+      "distinct_labels": true,
+      "kinds": [
+        "found",
+        "not_found"
+      ],
+      "counts": [
+        1,
+        1,
+        0
+      ],
+      "mismatch": false,
+      "events": [
+        [
+          "found",
+          "added_found"
+        ]
+      ]
+    },
+    {
+      "prior_found": false,
+      "distinct_labels": true,
+      "kinds": [
+        "not_found",
+        "found"
+      ],
+      "counts": [
+        1,
+        1,
+        0
+      ],
+      "mismatch": false,
+      "events": [
+        [
+          "found",
+          "added_found"
+        ]
+      ]
+    }
+  ]
+}
