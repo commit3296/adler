@@ -220,6 +220,7 @@ impl AdlerMcp {
                 _ => ResourceError::Io(e),
             })?;
         let mut scan = record.scan;
+        value["execution"] = serde_json::to_value(scan.execution()).map_err(ResourceError::Json)?;
         value["revision"] = serde_json::Value::String(scan.revision());
         let related_scans = history_store::read_history(self.scans_dir.as_ref())
             .map_err(ResourceError::Io)?
@@ -256,16 +257,25 @@ impl AdlerMcp {
                 .and_then(serde_json::Value::as_array_mut)
             {
                 for (row, interpreted) in rows.iter_mut().zip(&scan.outcomes) {
+                    if let Some(fields) = row.as_object_mut() {
+                        fields.remove("adler_reason_v1");
+                    }
+                    if let Some(reason) = &interpreted.reason {
+                        row["kind"] =
+                            serde_json::to_value(interpreted.kind).map_err(ResourceError::Json)?;
+                        row["reason"] =
+                            serde_json::to_value(reason).map_err(ResourceError::Json)?;
+                    }
                     if matches!(
                         interpreted.reason,
-                        Some(adler_core::UncertainReason::InvalidSavedOutcome)
-                    ) {
-                        row["kind"] = serde_json::json!("uncertain");
-                        row["reason"] = serde_json::json!("invalid_saved_outcome");
-                        if let Some(fields) = row.as_object_mut() {
-                            for key in ["enrichment", "evidence", "profile_evidence"] {
-                                fields.remove(key);
-                            }
+                        Some(
+                            adler_core::UncertainReason::InvalidSavedOutcome
+                                | adler_core::UncertainReason::UnknownHistorical(_)
+                        )
+                    ) && let Some(fields) = row.as_object_mut()
+                    {
+                        for key in ["enrichment", "evidence", "profile_evidence"] {
+                            fields.remove(key);
                         }
                     }
                     row["confidence"] = serde_json::to_value(&interpreted.confidence)

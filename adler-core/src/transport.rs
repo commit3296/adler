@@ -220,14 +220,8 @@ impl BrowserFetcher {
 #[async_trait]
 impl Fetcher for BrowserFetcher {
     async fn fetch(&self, req: &FetchRequest<'_>) -> Result<FetchResponse, FetchError> {
-        let parsed = match url::Url::parse(req.url) {
-            Ok(u) => u,
-            Err(err) => {
-                return Err(FetchError(UncertainReason::Other(format!(
-                    "invalid url: {err}"
-                ))));
-            }
-        };
+        let parsed =
+            url::Url::parse(req.url).map_err(|_| FetchError(UncertainReason::InvalidInput))?;
         match self
             .backend
             .fetch(&parsed, req.headers, BROWSER_TIMEOUT)

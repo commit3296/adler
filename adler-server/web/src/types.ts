@@ -19,6 +19,9 @@ export interface SitesResponse {
 }
 
 export type UncertainReason =
+    | "inconclusive_evidence"
+    | "invalid_input"
+    | { unknown_historical: unknown }
     | "rate_limited"
     | "cloudflare_challenge"
     | "cloudfront_challenge"
@@ -295,10 +298,29 @@ export interface InvestigationReport {
     limitations?: ReportLimitation[];
 }
 
+export interface Execution {
+    selected: number;
+    excluded: number | null;
+    completed: number;
+    unresolved: number;
+    cancelled: number;
+    unreturned: number;
+    status: "running" | "finished" | "interrupted" | "incomplete";
+}
+
+// Older streams may send only {} on cancellation.
+export interface CancelledScan {
+    execution?: Execution;
+    partial?: CheckOutcome[];
+    elapsed_ms?: number;
+}
+
 export interface ScanStorage {
+    execution?: Execution;
     integrity?: SavedIntegrity;
     undated?: boolean;
     summary_mismatch?: boolean;
+    history_unavailable?: boolean;
     storage_status?: "saved" | "ephemeral" | "write_failed";
     revision?: string;
 }
@@ -313,6 +335,7 @@ export interface FinishedScan extends ScanStorage {
 export type ScanSnapshot =
     | {
           status: "running" | "cancelled";
+          execution?: Execution;
           username: string;
           site_count: number;
           elapsed_ms: number;
@@ -410,7 +433,7 @@ export interface RefilterResponse {
 /// Helper: extract the reason "tag" regardless of whether it arrived
 /// as a bare string (unit variant) or an externally-tagged object.
 export function reasonTag(r: UncertainReason | undefined): string | undefined {
-    if (r === undefined) return undefined;
+    if (r == null) return undefined;
     if (typeof r === "string") return r;
     return Object.keys(r)[0];
 }

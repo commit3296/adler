@@ -327,6 +327,9 @@ const fn default_schema_version() -> u16 {
 /// scope.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScanRequestContext {
+    /// Startup catalog size including parked entries, unknown on older scans.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_size: Option<usize>,
     /// Username supplied by the operator.
     pub username: String,
     /// Previous scan id when this scan was created by refiltering.
@@ -900,7 +903,17 @@ async fn write_scan(dir: &Path, mut scan: PersistedScan, create: bool) -> Result
         std::fs::create_dir_all(&dir)?;
         let _lock = crate::commit::lock(&dir)?;
         scan.refresh_derived_fields();
-        crate::commit::publish(&dir, &scan.scan_id, &scan, create)
+        if crate::history_store::needs_fallback(&scan) {
+            let mut document = serde_json::to_value(&scan)?;
+            if let Some(rows) = document["outcomes"].as_array_mut() {
+                for row in rows {
+                    crate::history_store::encode_reason(row);
+                }
+            }
+            crate::commit::publish(&dir, &scan.scan_id, &document, create)
+        } else {
+            crate::commit::publish(&dir, &scan.scan_id, &scan, create)
+        }
     })
     .await
     .map_err(|e| Error::Persist(std::io::Error::other(e)))?
@@ -1630,6 +1643,7 @@ mod tests {
     async fn save_roundtrips_request_context() {
         let tmp = TempDir::new().unwrap();
         let context = ScanRequestContext {
+            catalog_size: Some(12),
             username: "alice".into(),
             derived_from: Some(ScanId::from("previous".to_owned())),
             only: vec!["Git".into()],

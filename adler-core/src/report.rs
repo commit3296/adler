@@ -648,7 +648,10 @@ fn push_uncertain_limitations(outcome: &CheckOutcome, limitations: &mut Vec<Repo
         | UncertainReason::Network(_)
         | UncertainReason::PlaintextBlocked
         | UncertainReason::BodyRead(_) => Some(ReportLimitationKind::TransportBlocked),
-        UncertainReason::RobotsDisallowed
+        UncertainReason::InconclusiveEvidence
+        | UncertainReason::InvalidInput
+        | UncertainReason::UnknownHistorical(_)
+        | UncertainReason::RobotsDisallowed
         | UncertainReason::Deadline
         | UncertainReason::SchedulerClosed
         | UncertainReason::UnsupportedConstraint

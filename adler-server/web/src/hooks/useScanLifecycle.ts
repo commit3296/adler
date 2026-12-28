@@ -66,10 +66,11 @@ export function useScanLifecycle(refreshHistory: RefreshHistory) {
         try {
             close = streamScan(id, {
                 onOutcome: buffer.push,
-                onCancelled: () => {
+                onCancelled: (data) => {
                     if (!current()) return;
-                    disconnect(true);
-                    actions.markCancelled(id);
+                    // Old servers sent {}. In that case keep the buffered rows.
+                    disconnect(!data?.partial);
+                    actions.markCancelled(id, data?.elapsed_ms, data);
                     settle(null);
                     void refreshHistory();
                 },
@@ -201,10 +202,10 @@ export function useScanLifecycle(refreshHistory: RefreshHistory) {
             if (data.status === "finished") {
                 actions.finishScan(data.summary, data.outcomes, data.elapsed_ms, data.identity_clusters, data);
             } else {
-                actions.appendOutcomes(data.partial);
                 if (data.status === "cancelled") {
-                    actions.markCancelled(id, data.elapsed_ms);
+                    actions.markCancelled(id, data.elapsed_ms, data);
                 } else {
+                    actions.appendOutcomes(data.partial);
                     attach(id);
                 }
             }

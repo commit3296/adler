@@ -31,7 +31,9 @@ def audit(previous, candidate, root):
                               "--report-format", "json"))
 
     versions = [run(b, "--version").splitlines()[0] for b in (previous, candidate)]
-    if versions[0] != "adler 0.19.0" or not versions[1].startswith("adler 0.20.0"):
+    modern = versions[0] == "adler 0.20.0"
+    if not ((modern and versions[1].startswith(("adler 0.20.0", "adler 0.21.0")))
+            or (versions[0] == "adler 0.19.0" and versions[1].startswith("adler 0.20.0"))):
         raise ValueError(versions)
     history = root / "originals"
     history.mkdir()
@@ -48,10 +50,14 @@ def audit(previous, candidate, root):
     keys = [Path(name).stem for name in before]
     original = [report(previous, history, key) for key in keys]
     upgraded = [report(candidate, history, key) for key in keys]
+    if modern:
+        for reports, model in ((original, 2), (upgraded, 3)):
+            if any(r["found_accounts"][0]["confidence"]["model_version"] != model for r in reports):
+                raise RuntimeError("unexpected model in rollback pair")
     if before != inventory(history) or not all(r.get("revision") for r in upgraded):
         raise RuntimeError("upgrade changed originals or omitted a revision")
     if original != [report(previous, history, key) for key in keys] or before != inventory(history):
-        raise RuntimeError("rollback changed saved files or v0.19.0 reports")
+        raise RuntimeError("rollback changed saved files or previous reports")
 
     key = run_fixture(candidate, root, ephemeral=False)
     saved = root / "history"
@@ -65,8 +71,24 @@ def audit(previous, candidate, root):
             raise RuntimeError(f"saved outcome changed on read: {summary}")
     if saved_before != inventory(saved):
         raise RuntimeError("read changed new history")
-    return dict(versions=versions, original_sha256=before, unchanged=True,
-                new_schema=5, new_record_reopened=True)
+    result = dict(versions=versions, original_sha256=before, unchanged=True,
+                  new_schema=5, new_record_reopened=True)
+    if modern:
+        isolated = root / "unsupported"
+        isolated.mkdir()
+        test_id = run_fixture(candidate, isolated, ephemeral=False, constraint="[")
+        folder = isolated / "history"
+        before_retry = inventory(folder)
+        for binary, expected in [(previous, {"other": "unsupported_constraint"}),
+                                 (candidate, "unsupported_constraint")]:
+            view = report(binary, folder, test_id)
+            if (view["summary"]["uncertain"] != 1 or
+                    view["uncertain_accounts"][0]["reason"] != expected):
+                raise RuntimeError("rollback lost typed reason or issued a definite verdict")
+        if before_retry != inventory(folder):
+            raise RuntimeError("rollback modified typed outcome")
+        result.update(typed_reason_round_trip=True, models=[2, 3])
+    return result
 
 
 if __name__ == "__main__":

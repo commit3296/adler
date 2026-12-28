@@ -165,6 +165,8 @@ jobs:
           python3 scripts/audit_report_order.py target/debug/adler --check
           python3 scripts/audit_result_integrity.py target/debug/adler --check
           python3 scripts/audit_history_compat.py target/debug/adler --check
+          python3 scripts/audit_parity.py target/debug/adler > "$RUNNER_TEMP/stage07.json"
+          cmp docs/evidence/v0.21.0/stage07/candidate.json "$RUNNER_TEMP/stage07.json"
           python3 scripts/audit_ephemeral.py target/debug/adler
 
       - name: Compare frozen response controls and saved projections

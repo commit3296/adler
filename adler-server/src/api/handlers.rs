@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::convert::Infallible;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -105,9 +106,15 @@ pub(super) async fn list_scans(
                 storage,
             ))
         });
+        let partial_execution = if meta.is_none() {
+            Some(handle.partial_counts().await)
+        } else {
+            None
+        };
         by_id.insert(
             id.clone(),
             ScanListEntry {
+                partial_execution,
                 meta,
                 scan_id: id,
                 username: handle.username().to_owned(),
@@ -119,7 +126,9 @@ pub(super) async fn list_scans(
                 ),
                 status: if finished.is_some() {
                     "finished"
-                } else if handle.is_cancelled() {
+                } else if partial_execution
+                    .is_some_and(|e| e.status == crate::ExecutionStatus::Interrupted)
+                {
                     "cancelled"
                 } else {
                     "running"
@@ -144,7 +153,9 @@ pub(super) async fn list_scans(
             by_id
                 .entry(row.id.clone())
                 .or_insert_with(|| ScanListEntry {
+                    partial_execution: None,
                     meta: Some(SnapshotMeta {
+                        execution: row.execution,
                         revision: row.revision,
                         undated: row.created_at_ms.is_none(),
                         summary_mismatch: row.summary_mismatch,
@@ -430,6 +441,7 @@ fn request_context(
     derived_from: Option<ScanId>,
 ) -> ScanRequestContext {
     ScanRequestContext {
+        catalog_size: Some(catalog.len()),
         username: req.username.clone(),
         derived_from,
         only: req.only.clone(),
@@ -467,30 +479,35 @@ pub(super) async fn get_scan(
         let username = scan.username().to_owned();
         let site_count = scan.site_count();
         let elapsed_ms = u64::try_from(scan.elapsed().as_millis()).unwrap_or(u64::MAX);
-        let partial = scan.live_rows().await;
-        return Ok(Json(if scan.is_cancelled() {
-            ScanSnapshot::Cancelled {
-                username,
-                site_count,
-                elapsed_ms,
-                partial,
-            }
-        } else {
-            ScanSnapshot::Running {
-                username,
-                site_count,
-                elapsed_ms,
-                partial,
-            }
-        }));
+        let (execution, partial) = scan.partial_snapshot().await;
+        return Ok(Json(
+            if execution.status == crate::ExecutionStatus::Interrupted {
+                ScanSnapshot::Cancelled {
+                    username,
+                    site_count,
+                    elapsed_ms,
+                    execution,
+                    partial,
+                }
+            } else {
+                ScanSnapshot::Running {
+                    username,
+                    site_count,
+                    elapsed_ms,
+                    execution,
+                    partial,
+                }
+            },
+        ));
     }
     let (mut ps, storage) = load_current(&state, &scan_id).await?;
     let meta = SnapshotMeta::new(&ps, storage);
-    apply_context(&state, &mut ps, storage).await?;
+    apply_context(state.scans_dir.as_deref(), &mut ps, storage).await?;
     Ok(Json(ScanSnapshot::Finished {
         username: ps.username.clone(),
         site_count: ps.site_count,
         done: Done {
+            history_unavailable: false,
             meta,
             finished: ps.into(),
         },
@@ -672,12 +689,12 @@ async fn load_current(
 }
 
 async fn apply_context(
-    state: &AppState,
+    history_dir: Option<&PathBuf>,
     scan: &mut PersistedScan,
     storage: StorageStatus,
 ) -> Result<(), ApiError> {
     if storage == StorageStatus::Saved
-        && let Some(dir) = &state.scans_dir
+        && let Some(dir) = history_dir
     {
         let history = crate::persist::try_load_all(dir)
             .await
@@ -749,15 +766,16 @@ pub(super) async fn stream_scan(
     let stream: SseStream = if let Some(scan) = state.get_scan(&scan_id).await
         && !scan.is_finished_now()
     {
-        Box::pin(scan_event_stream(scan_id, scan))
+        Box::pin(scan_event_stream(scan_id, scan, state.scans_dir.clone()))
     } else {
         // Pin a single immutable revision before yielding the first row.
         let (mut ps, storage) = load_current(&state, &scan_id).await?;
         let meta = SnapshotMeta::new(&ps, storage);
-        apply_context(&state, &mut ps, storage).await?;
+        apply_context(state.scans_dir.as_deref(), &mut ps, storage).await?;
         Box::pin(persisted_event_stream(
             ps.username.clone(),
             Done {
+                history_unavailable: false,
                 meta,
                 finished: ps.into(),
             },
@@ -787,6 +805,7 @@ fn persisted_event_stream(
 fn scan_event_stream(
     id: ScanId,
     scan: ScanHandle,
+    history_dir: Option<Arc<PathBuf>>,
 ) -> impl Stream<Item = Result<Event, Infallible>> {
     stream! {
         yield Ok(Event::default()
@@ -821,14 +840,21 @@ fn scan_event_stream(
             yield Ok(outcome_event(outcome));
         }
 
-        if let Some((snapshot, storage)) = scan.terminal_snapshot(id) {
-            let done = Done { meta: SnapshotMeta::new(&snapshot, storage), finished: snapshot.into() };
+        if let Some((mut snapshot, storage)) = scan.terminal_snapshot(id) {
+            // Live row events are provisional. Pin the revision before the
+            // same history overlay applied on reconnect and after restart.
+            let meta = SnapshotMeta::new(&snapshot, storage);
+            let history_unavailable = apply_context(history_dir.as_deref(), &mut snapshot, storage).await.is_err();
+            let done = Done { meta, history_unavailable, finished: snapshot.into() };
             yield Ok(Event::default()
                 .event("done")
                 .json_data(&done)
                 .unwrap_or_default());
         } else if scan.is_cancelled() {
-            yield Ok(Event::default().event("cancelled").data("{}"));
+            let (execution, partial) = scan.partial_snapshot().await;
+            yield Ok(Event::default().event("cancelled").json_data(serde_json::json!({
+                "execution": execution, "partial": partial
+            })).unwrap_or_default());
         }
     }
 }
@@ -851,7 +877,7 @@ mod stream_tests {
         let scan = ScanHandle::new("fixture", size, 1);
         let id = ScanId::new();
         let subscribe = || {
-            Sse::new(scan_event_stream(id.clone(), scan.clone()))
+            Sse::new(scan_event_stream(id.clone(), scan.clone(), None))
                 .into_response()
                 .into_body()
                 .into_data_stream()

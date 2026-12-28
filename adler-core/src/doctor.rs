@@ -119,7 +119,7 @@ pub async fn check_site(client: &Client, site: &Site) -> DoctorReport {
             issues.push(format!(
                 "could not build absent-probe username {nonsense:?}: {err}",
             ));
-            dummy_outcome(&site.name, "skipped: bad absent username")
+            invalid_input_outcome(&site.name)
         }
     };
     if let Some(
@@ -443,8 +443,8 @@ fn html_title(body: &str) -> Option<String> {
     Some(title.chars().take(MAX_TITLE_MARKER).collect())
 }
 
-fn dummy_outcome(site: &str, note: &str) -> CheckOutcome {
-    let reason = crate::check::UncertainReason::Other(note.to_owned());
+fn invalid_input_outcome(site: &str) -> CheckOutcome {
+    let reason = crate::check::UncertainReason::InvalidInput;
     CheckOutcome {
         provenance: None,
         site: site.to_owned(),

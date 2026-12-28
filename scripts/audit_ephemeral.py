@@ -10,7 +10,7 @@ import time
 import urllib.request
 
 
-def run_fixture(binary, root, *, ephemeral):
+def run_fixture(binary, root, *, ephemeral, constraint="^nevermatches$"):
     history = root / "history"
     history.mkdir()
     marker = history / "prior.json"
@@ -20,7 +20,7 @@ def run_fixture(binary, root, *, ephemeral):
     sites.write_text(json.dumps({"sites": [{
         "name": "Local", "url": "http://127.0.0.1:1/{username}",
         "signals": [{"kind": "status_found", "codes": [200]}],
-        "regex_check": "^nevermatches$",
+        "regex_check": constraint,
     }]}), encoding="utf-8")
 
     def snapshot():

@@ -57,7 +57,10 @@ fn problem(row: &CheckOutcome) -> Option<IssueKind> {
     {
         Some(IssueKind::InvalidIdentity)
     } else if (row.kind == MatchKind::Uncertain) != row.reason.is_some()
-        || matches!(row.reason, Some(UncertainReason::InvalidSavedOutcome))
+        || matches!(
+            row.reason,
+            Some(UncertainReason::InvalidSavedOutcome | UncertainReason::UnknownHistorical(_))
+        )
     {
         Some(IssueKind::InvalidReason)
     } else {
@@ -110,7 +113,9 @@ pub fn normalize(rows: &mut [CheckOutcome], watch: bool) -> Option<Integrity> {
             for &i in &offsets {
                 let row = &mut rows[i];
                 row.kind = MatchKind::Uncertain;
-                row.reason = Some(UncertainReason::InvalidSavedOutcome);
+                if !matches!(row.reason, Some(UncertainReason::UnknownHistorical(_))) {
+                    row.reason = Some(UncertainReason::InvalidSavedOutcome);
+                }
                 row.enrichment.clear();
                 row.evidence.clear();
                 row.profile_evidence.clear();
@@ -135,4 +140,30 @@ pub fn decisions(rows: &[CheckOutcome]) -> BTreeMap<String, &CheckOutcome> {
                 .then(|| (key, &rows[offsets[0]]))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn unknown_values_survive_as_private_diagnostics_without_a_decision() {
+        let payload = json!({"future": ["privateMarker", 42]});
+        for kind in ["not_found", "found", "uncertain"] {
+            let mut row: CheckOutcome = serde_json::from_value(json!({
+                "site": "Fixture", "url": "https://example.invalid/",
+                "elapsed_ms": 0, "kind": kind,
+                "reason": {"unknown_historical": payload}
+            }))
+            .unwrap();
+            let integrity = normalize(std::slice::from_mut(&mut row), false).unwrap();
+            assert_eq!(integrity.definite_sites, 0);
+            assert_eq!(integrity.issues[0].kind, IssueKind::InvalidReason);
+            assert_eq!(row.kind, MatchKind::Uncertain);
+            let reason = row.reason.as_ref().unwrap();
+            assert_eq!(serde_json::json!(reason)["unknown_historical"], payload);
+            assert!(!reason.to_string().contains("privateMarker"));
+        }
+    }
 }

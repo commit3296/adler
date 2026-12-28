@@ -270,7 +270,7 @@ pub(crate) fn outcome_csv_fields(o: &CheckOutcome) -> Vec<String> {
         kind_label(o.kind).to_owned(),
         o.reason
             .as_ref()
-            .map_or_else(String::new, ToString::to_string),
+            .map_or_else(String::new, |reason| reason.code().to_owned()),
         o.elapsed_ms.to_string(),
         o.evidence.join("; "),
     ]
@@ -489,6 +489,22 @@ mod tests {
         .unwrap();
         let text = String::from_utf8(buf).unwrap();
         assert_eq!(text, "https://GitHub.example/u\n", "{text:?}");
+    }
+
+    #[test]
+    fn csv_uses_machine_tags_without_localization_or_private_detail() {
+        let mut row = outcome("Local", MatchKind::Uncertain);
+        for (reason, code) in [
+            (UncertainReason::Deadline, "deadline"),
+            (
+                UncertainReason::InconclusiveEvidence,
+                "inconclusive_evidence",
+            ),
+            (UncertainReason::Network("private".into()), "network"),
+        ] {
+            row.reason = Some(reason);
+            assert_eq!(outcome_csv_fields(&row)[3], code);
+        }
     }
 
     #[test]

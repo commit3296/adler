@@ -8,6 +8,15 @@ expression: pretty_json(&batch)
     {
       "username": "alice",
       "total_probed": 2,
+      "execution": {
+        "selected": 2,
+        "excluded": 1,
+        "completed": 2,
+        "unresolved": 0,
+        "cancelled": 0,
+        "unreturned": 0,
+        "status": "finished"
+      },
       "summary": {
         "found": 2,
         "not_found": 0,

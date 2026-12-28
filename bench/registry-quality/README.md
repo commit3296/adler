@@ -61,6 +61,18 @@ response controls from 180 saved cases and 40 related variants. Review
 source lineage, eligibility, denominators and every changed reason before
 updating a pinned result. A missing observation or failed run blocks CI.
 
+### Check uncertainty across clients
+
+Run the [stage 07 probe](../../docs/v0.21.0-stage07.md) from the repository
+root. Set `previous` to the path of a v0.20.0 binary for the paired checks.
+
+```sh
+python3 scripts/audit_parity.py target/debug/adler
+python3 scripts/audit_parity.py "$previous" --previous
+python3 scripts/audit_history_compat.py "$previous" --previous
+python3 scripts/audit_rollback.py "$previous" target/debug/adler
+```
+
 ### Check the invariant suite
 
 The [v2 manifest](invariants-v2.json) preserves the 18 original scenarios

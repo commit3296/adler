@@ -40,6 +40,12 @@ impl MatchKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UncertainReason {
+    /// The response yielded no conclusive signal.
+    InconclusiveEvidence,
+    /// Invalid local input prevented a check.
+    InvalidInput,
+    /// A private saved reason the reader cannot interpret. Do not print its payload.
+    UnknownHistorical(serde_json::Value),
     /// HTTP 429, or 503 with a `Retry-After` header.
     RateLimited,
     /// A Cloudflare interstitial / "checking your browser" page.
@@ -90,32 +96,84 @@ pub enum UncertainReason {
     /// rather than sent unauthenticated into a login wall — which reads
     /// the same for an existing and a missing account.
     SessionRequired,
-    /// Any other reason (e.g. a `doctor` pre-flight skip).
+    /// Free-form reason from older readers or external callers.
     Other(String),
+}
+
+impl UncertainReason {
+    /// Stable, detail-free serde tag for tabular exports and integrations.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::InconclusiveEvidence => "inconclusive_evidence",
+            Self::InvalidInput => "invalid_input",
+            Self::UnknownHistorical(_) => "unknown_historical",
+            Self::RateLimited => "rate_limited",
+            Self::CloudflareChallenge => "cloudflare_challenge",
+            Self::CloudfrontChallenge => "cloudfront_challenge",
+            Self::ClientChallenge => "client_challenge",
+            Self::Captcha => "captcha",
+            Self::RobotsDisallowed => "robots_disallowed",
+            Self::Deadline => "deadline",
+            Self::SchedulerClosed => "scheduler_closed",
+            Self::Network(_) => "network",
+            Self::BodyRead(_) => "body_read",
+            Self::BrowserBudget => "browser_budget",
+            Self::UsernameNotAllowed => "username_not_allowed",
+            Self::UnsupportedConstraint => "unsupported_constraint",
+            Self::PlaintextBlocked => "plaintext_blocked",
+            Self::InvalidSavedOutcome => "invalid_saved_outcome",
+            Self::BrowserFailed(_) => "browser_failed",
+            Self::GeoUnavailable => "geo_unavailable",
+            Self::SessionRequired => "session_required",
+            Self::Other(_) => "other",
+        }
+    }
+
+    /// Coarse machine category. An omitted site has no outcome or reason.
+    /// User cancellation is execution state, distinct from a lost worker.
+    #[must_use]
+    pub const fn category(&self) -> &'static str {
+        match self {
+            Self::InconclusiveEvidence => "inconclusive_evidence",
+            Self::InvalidInput | Self::UsernameNotAllowed | Self::UnsupportedConstraint => {
+                "ineligible_input"
+            }
+            Self::Deadline => "deadline",
+            Self::SchedulerClosed => "interrupted",
+            Self::Network(_)
+            | Self::BodyRead(_)
+            | Self::BrowserFailed(_)
+            | Self::BrowserBudget
+            | Self::GeoUnavailable
+            | Self::SessionRequired => "dependency_unavailable",
+            Self::RateLimited
+            | Self::CloudflareChallenge
+            | Self::CloudfrontChallenge
+            | Self::ClientChallenge
+            | Self::Captcha
+            | Self::RobotsDisallowed
+            | Self::PlaintextBlocked => "access_restricted",
+            Self::InvalidSavedOutcome => "invalid_saved_outcome",
+            Self::UnknownHistorical(_) | Self::Other(_) => "unknown",
+        }
+    }
 }
 
 impl fmt::Display for UncertainReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::RateLimited => f.write_str("rate_limited"),
-            Self::CloudflareChallenge => f.write_str("cloudflare_challenge"),
-            Self::CloudfrontChallenge => f.write_str("cloudfront_challenge"),
-            Self::ClientChallenge => f.write_str("client_challenge"),
-            Self::Captcha => f.write_str("captcha"),
-            Self::RobotsDisallowed => f.write_str("robots_disallowed"),
+            Self::InconclusiveEvidence => f.write_str("no conclusive evidence"),
+            Self::UnknownHistorical(_) => f.write_str("unknown historical reason"),
+            Self::InvalidInput => f.write_str("invalid input"),
             Self::Deadline => f.write_str("deadline reached"),
             Self::SchedulerClosed => f.write_str("scheduler closed"),
             Self::Network(detail) => write!(f, "request: {detail}"),
             Self::BodyRead(detail) => write!(f, "body read: {detail}"),
             Self::BrowserBudget => f.write_str("browser_budget_exceeded"),
-            Self::UnsupportedConstraint => f.write_str("unsupported_constraint"),
-            Self::PlaintextBlocked => f.write_str("plaintext_blocked"),
-            Self::InvalidSavedOutcome => f.write_str("invalid_saved_outcome"),
-            Self::UsernameNotAllowed => f.write_str("username_not_allowed"),
             Self::BrowserFailed(detail) => write!(f, "browser: {detail}"),
-            Self::GeoUnavailable => f.write_str("geo_unavailable"),
-            Self::SessionRequired => f.write_str("session_required"),
             Self::Other(detail) => f.write_str(detail),
+            _ => f.write_str(self.code()),
         }
     }
 }
@@ -441,6 +499,44 @@ mod tests {
         );
         assert!(json.contains("\"kind\":\"found\""));
         assert!(json.contains("\"elapsed_ms\":42"));
+    }
+
+    #[test]
+    fn reason_tags_match_serde_and_never_embed_details() {
+        use UncertainReason as R;
+        for (reason, category) in [
+            (R::InconclusiveEvidence, "inconclusive_evidence"),
+            (R::InvalidInput, "ineligible_input"),
+            (R::UsernameNotAllowed, "ineligible_input"),
+            (R::UnsupportedConstraint, "ineligible_input"),
+            (R::Deadline, "deadline"),
+            (R::SchedulerClosed, "interrupted"),
+            (R::RateLimited, "access_restricted"),
+            (R::ClientChallenge, "access_restricted"),
+            (R::CloudfrontChallenge, "access_restricted"),
+            (R::CloudflareChallenge, "access_restricted"),
+            (R::Captcha, "access_restricted"),
+            (R::RobotsDisallowed, "access_restricted"),
+            (R::PlaintextBlocked, "access_restricted"),
+            (R::BrowserBudget, "dependency_unavailable"),
+            (R::BrowserFailed("private".into()), "dependency_unavailable"),
+            (R::Network("private".into()), "dependency_unavailable"),
+            (R::BodyRead("private".into()), "dependency_unavailable"),
+            (R::GeoUnavailable, "dependency_unavailable"),
+            (R::SessionRequired, "dependency_unavailable"),
+            (R::InvalidSavedOutcome, "invalid_saved_outcome"),
+            (
+                R::UnknownHistorical(serde_json::json!({"future": "private"})),
+                "unknown",
+            ),
+            (R::Other("private".into()), "unknown"),
+        ] {
+            let value = serde_json::to_value(&reason).unwrap();
+            assert!(value == reason.code() || value.get(reason.code()).is_some());
+            assert_eq!(reason.category(), category);
+            assert!(!reason.code().contains("private"));
+            assert_eq!(serde_json::from_value::<R>(value).unwrap(), reason);
+        }
     }
 
     #[test]

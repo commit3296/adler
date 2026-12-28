@@ -1,7 +1,39 @@
 import { t, locale } from "./i18n";
 // Small presentation helpers shared across components.
 
-import type { ConfidenceScore, ScanStorage } from "../types";
+import { reasonTag, type ConfidenceScore, type ScanStorage, type UncertainReason } from "../types";
+
+// Raw wire tags and historical payloads stay in exports. A future tag cannot
+// accidentally select a different UI message or expose arbitrary detail text.
+const reasonKeys: Readonly<Record<string, Parameters<typeof t>[0]>> = {
+    inconclusive_evidence: "inconclusiveEvidence",
+    invalid_input: "invalidInput",
+    deadline: "deadlineReached",
+    scheduler_closed: "workerStopped",
+    username_not_allowed: "unsupportedName",
+    unsupported_constraint: "unsupportedRule",
+    plaintext_blocked: "insecureRequest",
+    invalid_saved_outcome: "invalidSaved",
+    unknown_historical: "unknownHistory",
+    rate_limited: "rateLimited",
+    cloudflare_challenge: "challenge",
+    cloudfront_challenge: "challenge",
+    client_challenge: "challenge",
+    captcha: "challenge",
+    robots_disallowed: "robotRules",
+    session_required: "sessionRequired",
+    geo_unavailable: "geoUnavailable",
+    network: "networkError",
+    body_read: "unreadable",
+    browser_budget: "browserBudget",
+    browser_failed: "browserFailed",
+    other: "otherReason",
+};
+
+export function reasonLabel(reason: UncertainReason | undefined): string {
+    const tag = reasonTag(reason);
+    return tag && Object.prototype.hasOwnProperty.call(reasonKeys, tag) ? t(reasonKeys[tag]!) : t("unknownReason");
+}
 
 /// Human-friendly "X ago" string for a Unix epoch millisecond timestamp.
 export function fmtAgo(ms: number): string {

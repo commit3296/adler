@@ -37,7 +37,13 @@ export const HistoryDrawer: Component<Props> = (p) => {
                     <span class="a">{count(h.summary.uncertain)} {t("uncertain")}</span>
                 </Show>
                 <span class="sep">·</span>
-                <span class="nf">{t("of")} {sites(total)}</span>
+                <span class="nf">{h.integrity || (h.execution &&
+                    h.execution.completed + h.execution.unresolved !== total)
+                    ? `${t("sourceRows")} ${count(total)}`
+                    : `${t("of")} ${sites(total)}`}</span>
+                <Show when={h.execution?.status === "incomplete"}>
+                    <span class="a">{t("partialResults")}</span>
+                </Show>
                 <Show when={h.storage_status}>
                     <span class="sep">·</span>
                     <span>{storageLabel(h.storage_status)}</span>

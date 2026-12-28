@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { api } from "../api";
+import { api, ApiClientError } from "../api";
 import type { CheckOutcome, IdentityCluster } from "../types";
 import { createScanActions } from "./scanActions";
 import { createTestStore } from "./testHelpers";
@@ -211,6 +211,22 @@ describe("scanActions", () => {
         expect(toast).not.toHaveBeenCalled();
     });
 
+    it("preserves the revision and totals when a retry conflicts", async () => {
+        const { actions, store, toast } = createActions();
+        actions.beginScan("a", "fixture", 1, filterAtStart);
+        const execution = { selected: 1, excluded: null, completed: 1, unresolved: 0,
+            cancelled: 0, unreturned: 0, status: "finished" as const };
+        actions.finishScan({ found: 0, not_found: 1, uncertain: 0 }, [gitlab], 5, [],
+            { revision: "r1", execution });
+        vi.spyOn(api, "retrySite").mockRejectedValue(new ApiClientError("revision_conflict", "privateMarker"));
+        await actions.retrySite(gitlab.site);
+        expect(api.retrySite).toHaveBeenCalledWith("a", gitlab.site, "r1");
+        expect(store.scan).toMatchObject({ execution, revision: "r1", outcomes: [gitlab] });
+        expect(toast).toHaveBeenCalledWith("This scan changed. Reload before retrying.", "error");
+        actions.rebindScanAfterRefilter("b", 1, filterAtStart);
+        expect(store.scan?.execution).toBeUndefined();
+    });
+
     it("retries a site, updates summary, and clears retrying state", async () => {
         const { actions, store, toast } = createActions();
         vi.spyOn(api, "retrySite").mockResolvedValue({
@@ -218,7 +234,7 @@ describe("scanActions", () => {
         });
 
         actions.beginScan("scan-1", "alice", 2, filterAtStart);
-        actions.appendOutcomes([github, gitlab]);
+        actions.finishScan({ found: 1, not_found: 1, uncertain: 0 }, [github, gitlab], 20);
         await actions.retrySite("GitLab");
 
         expect(api.retrySite).toHaveBeenCalledWith("scan-1", "GitLab", undefined);

@@ -632,3 +632,67 @@ test("critical views have no serious or critical axe violations", async ({ page 
     await expect(page.getByRole("heading", {name: "Page not found"})).toBeVisible();
     await check("error");
 });
+
+for (const [width, language] of [[320, "ru"], [375, "en"]] as const) {
+    test(`uncertainty and execution disclosure at ${width}px in ${language}`, async ({ page }) => {
+        const ru = language === "ru";
+        await page.setViewportSize({ width, height: 844 });
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        const outcomes = [
+            { site: "Inconclusive", reason: "inconclusive_evidence" },
+            { site: "Legacy", reason: { unknown_historical: { future_reason: "privateMarker" } } },
+            { site: "Interrupted", reason: "scheduler_closed" },
+        ].map(row => ({ ...row, url: "https://fixture.invalid", elapsed_ms: 2, kind: "uncertain" }));
+        await page.route("/api/scan/partial", route => route.fulfill({ json: {
+            status: "finished", username: "fixture", site_count: 4, elapsed_ms: 10, outcomes,
+            summary: { found: 0, not_found: 0, uncertain: 3 },
+            execution: { selected: 4, completed: 0, excluded: null, unresolved: 3, unreturned: 1,
+                cancelled: 0, status: "incomplete" },
+        } }));
+        await page.goto("/#/scan/partial");
+        await page.getByRole("combobox").selectOption(language);
+        await expect(page.locator(".status-row")).toContainText(ru ? "Неполные результаты" : "Incomplete results");
+        const toggle = page.locator(".execution summary");
+        await toggle.focus();
+        await page.keyboard.press("Enter");
+        await expect(toggle).toBeFocused();
+        const counts = page.locator(".execution dl");
+        await expect(counts.locator("dd")).toHaveText(["4", ru ? "Неизвестно" : "Unknown", "0", "3", "0", "1"]);
+        await expect(page.locator(".execution p")).toContainText(ru ? "явный отрицательный" : "explicit negative");
+        await page.keyboard.press("Space");
+        await expect(counts).toBeHidden();
+        const rows = page.locator(".result-row");
+        await expect(rows).toHaveCount(3);
+        await expect(rows.filter({ hasText: "Inconclusive" })).toContainText(ru ? "Недостаточно данных" : "Insufficient evidence");
+        await expect(rows.filter({ hasText: "Interrupted" })).toContainText(ru ? "Проверка прервана" : "Check interrupted");
+        const legacy = rows.filter({ hasText: "Legacy" });
+        await legacy.locator(".site-name").press("Enter");
+        await expect(legacy.getByTestId("evidence-drawer")).toContainText(ru ? "Неизвестная причина" : "Unknown historical reason");
+        await expect(page.locator("body")).not.toContainText(/privateMarker|unknown_historical|scheduler_closed|inconclusive_evidence/);
+        expect(await rows.evaluateAll(items => items.every(el => el.scrollWidth <= el.clientWidth &&
+            el.getBoundingClientRect().right <= window.innerWidth))).toBe(true);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
+}
+
+test("saved SSE results warn when history could not be applied", async ({ page }) => {
+    await page.route("/api/scan/warning", route => route.fulfill({ json: {
+        status: "running", username: "fixture", site_count: 1, elapsed_ms: 0, partial: [],
+    } }));
+    const done = {
+        storage_status: "saved", history_unavailable: true, elapsed_ms: 10,
+        summary: { found: 1, uncertain: 0, not_found: 0 },
+        outcomes: [{ site: "Fixture", url: "https://fixture.invalid", elapsed_ms: 10, kind: "found" }],
+    };
+    await page.route("/api/scan/warning/stream", route => route.fulfill({
+        contentType: "text/event-stream", body: `event: done\ndata: ${JSON.stringify(done)}\n\n`,
+    }));
+    await page.setViewportSize({ width: 320, height: 720 });
+    await page.goto("/#/scan/warning");
+    const status = page.locator(".scan-header [role=status]");
+    await expect(status).toContainText("History unavailable. Scores exclude previous scans.");
+    await expect(page.locator(".result-row")).toHaveCount(1);
+    await page.getByRole("combobox").selectOption("ru");
+    await expect(status).toContainText("История недоступна. Оценки не учитывают прошлые проверки.");
+    expect(await status.evaluate(el => el.getBoundingClientRect().right <= window.innerWidth)).toBe(true);
+});

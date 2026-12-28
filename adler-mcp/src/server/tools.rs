@@ -204,6 +204,12 @@ pub struct OutcomeRow {
     /// Free-form reason string when `kind == Uncertain` (rate-limit,
     /// timeout, Cloudflare challenge, …).
     pub reason: Option<String>,
+    /// Stable `snake_case` reason independent of presentation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason_code: Option<String>,
+    /// Coarse uncertainty class, absent for definite outcomes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason_category: Option<String>,
     /// Human-readable detection evidence lines.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub evidence: Vec<String>,
@@ -247,7 +253,12 @@ impl From<&CheckOutcome> for OutcomeRow {
             kind: format!("{:?}", o.kind),
             url: o.url.clone(),
             elapsed_ms: o.elapsed_ms,
-            reason: o.reason.as_ref().map(|r| format!("{r:?}")),
+            reason: o.reason.as_ref().map(|r| match r {
+                adler_core::UncertainReason::UnknownHistorical(_) => r.to_string(),
+                _ => format!("{r:?}"),
+            }),
+            reason_code: o.reason.as_ref().map(|r| r.code().to_owned()),
+            reason_category: o.reason.as_ref().map(|r| r.category().to_owned()),
             evidence: o.evidence.clone(),
             profile_evidence: o.profile_evidence.iter().map(Into::into).collect(),
             confidence: ConfidenceRow::from_score(&o.confidence),
@@ -571,6 +582,39 @@ impl ScanSummary {
     }
 }
 
+/// Execution scope counts distinct sites. The summary counts returned rows.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ExecutionRow {
+    /// Distinct sites selected for this execution.
+    pub selected: usize,
+    /// Catalog sites outside the selection, unknown for legacy imports.
+    pub excluded: Option<usize>,
+    /// Sites with a conclusive decision.
+    pub completed: usize,
+    /// Sites with an uncertain or inconsistent decision.
+    pub unresolved: usize,
+    /// Selected sites without a row when interrupted.
+    pub cancelled: usize,
+    /// Missing rows without recorded cancellation.
+    pub unreturned: usize,
+    /// Execution state independent of any one verdict.
+    pub status: String,
+}
+
+impl From<adler_server::ExecutionCounts> for ExecutionRow {
+    fn from(value: adler_server::ExecutionCounts) -> Self {
+        Self {
+            selected: value.selected,
+            excluded: value.excluded,
+            completed: value.completed,
+            unresolved: value.unresolved,
+            cancelled: value.cancelled,
+            unreturned: value.unreturned,
+            status: serde_string(&value.status),
+        }
+    }
+}
+
 /// Envelope for `scan_username` (also the per-username row inside
 /// [`BatchScanOutput`]).
 #[derive(Debug, Serialize, JsonSchema)]
@@ -579,6 +623,9 @@ pub struct ScanOutput {
     pub username: String,
     /// Number of sites actually probed (after filtering).
     pub total_probed: usize,
+    /// Absent for validation failures before selection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub execution: Option<ExecutionRow>,
     /// Aggregated counts.
     pub summary: ScanSummary,
     /// Per-site outcomes, in registry order.
@@ -593,9 +640,14 @@ impl ScanOutput {
     pub(super) fn from_outcomes(
         username: String,
         total_probed: usize,
+        catalog_size: usize,
         outcomes: &[CheckOutcome],
     ) -> Self {
         let summary = ScanSummary::from_outcomes(outcomes);
+        let execution = Some(
+            adler_server::ExecutionCounts::finished(total_probed, Some(catalog_size), outcomes)
+                .into(),
+        );
         let identity_clusters = build_identity_clusters(&username, outcomes)
             .iter()
             .map(Into::into)
@@ -604,6 +656,7 @@ impl ScanOutput {
         Self {
             username,
             total_probed,
+            execution,
             summary,
             outcomes,
             identity_clusters,
@@ -634,6 +687,8 @@ pub struct DoctorCheckOutput {
 /// One persisted-scan summary row.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ScanHistoryRow {
+    /// Counts recovered from the original request and interpreted rows.
+    pub execution: ExecutionRow,
     /// Content revision before history overlays.
     pub revision: String,
     /// True if the stored summary disagreed with outcomes.
@@ -853,6 +908,7 @@ pub(super) fn read_scan_history(
         .into_iter()
         .take(limit)
         .map(|record| ScanHistoryRow {
+            execution: record.execution.into(),
             revision: record.revision,
             summary_mismatch: record.summary_mismatch,
             id: record.id.to_string(),
@@ -1489,7 +1545,7 @@ mod tests {
             found_with_website("GitHub", "https://alice.dev"),
             found_with_website("GitLab", "https://alice.dev"),
         ];
-        let output = ScanOutput::from_outcomes("alice".to_owned(), 2, &outcomes);
+        let output = ScanOutput::from_outcomes("alice".to_owned(), 2, 3, &outcomes);
 
         assert_eq!(output.summary.found, 2);
         assert_eq!(output.identity_clusters.len(), 1);
@@ -1518,6 +1574,26 @@ mod tests {
     }
 
     #[test]
+    fn unknown_reason_is_opaque_in_tool_and_counts_as_unresolved() {
+        let mut row = found_with_website("Fixture", "https://fixture.invalid");
+        row.kind = MatchKind::Uncertain;
+        row.reason = Some(adler_core::UncertainReason::UnknownHistorical(
+            serde_json::json!({"private":"Marker07"}),
+        ));
+        row.refresh_confidence_for("alice");
+        let output = ScanOutput::from_outcomes("alice".into(), 2, 3, &[row]);
+        let value = serde_json::to_value(output).unwrap();
+        assert_eq!(value["outcomes"][0]["reason_code"], "unknown_historical");
+        assert_eq!(value["outcomes"][0]["reason_category"], "unknown");
+        assert!(!value.to_string().contains("Marker07"));
+        assert_eq!(
+            value["execution"],
+            serde_json::json!({"selected":2,"excluded":1,"completed":0,
+            "unresolved":1,"cancelled":0,"unreturned":1,"status":"incomplete"})
+        );
+    }
+
+    #[test]
     fn outcome_row_json_contract() {
         let outcomes = contract_outcomes();
         let row = OutcomeRow::from(&outcomes[0]);
@@ -1528,7 +1604,7 @@ mod tests {
     #[test]
     fn scan_output_json_contract() {
         let outcomes = contract_outcomes();
-        let output = ScanOutput::from_outcomes("alice".to_owned(), 2, &outcomes);
+        let output = ScanOutput::from_outcomes("alice".to_owned(), 2, 3, &outcomes);
 
         insta::assert_snapshot!(pretty_json(&output));
     }
@@ -1539,10 +1615,11 @@ mod tests {
         let batch = BatchScanOutput {
             total_usernames: 2,
             per_username: vec![
-                ScanOutput::from_outcomes("alice".to_owned(), 2, &outcomes),
+                ScanOutput::from_outcomes("alice".to_owned(), 2, 3, &outcomes),
                 ScanOutput {
                     username: "bad user".to_owned(),
                     total_probed: 0,
+                    execution: None,
                     summary: ScanSummary {
                         error: Some("invalid username: spaces are not allowed".to_owned()),
                         ..Default::default()

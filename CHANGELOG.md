@@ -10,6 +10,12 @@ pre-1.0 bump rules.
 ## [Unreleased]
 
 ### Changed
+- Inconclusive checks now include a reason. Rust consumers should handle
+  `InconclusiveEvidence`, `InvalidInput` and `UnknownHistorical`. CSV uses
+  stable reason codes. MCP scan rows add `reason_code` and `reason_category`.
+- Web and MCP expose distinct-site execution counts. An interrupted scan
+  keeps partial results. Unknown saved reasons remain private diagnostics
+  and cannot support a definite verdict.
 - Saved history flags ambiguous and invalid observations. Row totals and
   distinct definite sites are separated on affected private reports.
   Replay uses points model 3 and timeline interpretation 2.

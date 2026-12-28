@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { chooseLanguage, locale, messages, sites } from "./i18n";
-import { fmtElapsed, scoreContext, scoreLabel } from "./format";
+import { reasonLabel, fmtElapsed, scoreContext, scoreLabel } from "./format";
 
 describe("interface language", () => {
     afterEach(() => chooseLanguage("en"));
@@ -18,6 +18,19 @@ describe("interface language", () => {
         expect(sites(1)).toBe("1 site");
         expect(sites(2)).toBe("2 sites");
         expect(fmtElapsed(1250)).toBe("1.3s");
+    });
+
+    it("localizes reason tags without exposing private details or changing the wire value", () => {
+        const raw = { unknown_historical: { future: "privateMarker" } };
+        expect(reasonLabel(raw)).toBe("Unknown historical reason");
+        expect(reasonLabel({ network: "privateMarker" })).toBe("Network unavailable");
+        expect(reasonLabel("invalid_input")).toBe("Invalid input");
+        expect(reasonLabel("username_not_allowed")).toBe("Username not allowed");
+        expect(reasonLabel(undefined)).toBe("Reason unknown");
+        chooseLanguage("ru");
+        expect(reasonLabel("deadline")).toBe("Истекло время проверки");
+        expect(reasonLabel(raw)).toBe("Неизвестная причина в истории");
+        expect(raw.unknown_historical.future).toBe("privateMarker");
     });
 
     it("distinguishes unsupported source models from the current score", () => {

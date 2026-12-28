@@ -1000,6 +1000,11 @@ mod tests {
         );
         let outcome = build_client().check(&site, &user()).await;
         assert_eq!(outcome.kind, MatchKind::Uncertain);
+        assert_eq!(outcome.reason, Some(UncertainReason::InconclusiveEvidence));
+        assert_eq!(
+            serde_json::json!(&outcome)["reason"],
+            "inconclusive_evidence"
+        );
     }
 
     #[tokio::test]

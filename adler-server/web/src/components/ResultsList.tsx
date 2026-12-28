@@ -57,6 +57,7 @@ export const ResultsList: Component = () => {
         if (store.view.resultsFilter)
             return `${t("noMatches")} "${store.view.resultsFilter}"`;
         if (store.scan.status === "finished") {
+            if (store.scan.execution?.status === "incomplete") return t("partialResults");
             if (store.scan.outcomes.length > 0)
                 return `${t("noAccounts")} ${store.scan.username}. ${sites(nfCount())} · ${t("checked")}.`;
             return t("noChecked");

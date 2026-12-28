@@ -6,6 +6,7 @@
 
 import type {
     AccessResponse,
+    CancelledScan,
     CheckOutcome,
     DisabledSiteSummary,
     FinishedScan,
@@ -101,8 +102,14 @@ export interface SseHandlers {
     onStart?: (data: { username: string }) => void;
     onOutcome: (outcome: CheckOutcome) => void;
     onDone: (finished: FinishedScan) => void;
-    onCancelled?: () => void;
+    onCancelled?: (data?: CancelledScan) => void;
     onError?: () => void;
+}
+
+function validRows(rows: CheckOutcome[]) {
+    return Array.isArray(rows) && rows.every(row =>
+        typeof row?.site === "string" && typeof row.url === "string" &&
+        ["found", "not_found", "uncertain"].includes(row.kind));
 }
 
 /// Subscribe to a scan's Server-Sent Events stream. Returns a `close`
@@ -140,22 +147,30 @@ export function streamScan(id: string, h: SseHandlers): () => void {
         let data: FinishedScan;
         try {
             data = JSON.parse((ev as MessageEvent).data);
-            if (!Array.isArray(data.outcomes) || !data.summary ||
-                ![data.summary.found, data.summary.uncertain, data.summary.not_found,
-                    data.elapsed_ms].every(Number.isFinite) ||
-                !data.outcomes.every((row) => typeof row?.site === "string")) {
-                return error();
-            }
+            if (!validRows(data.outcomes) || !data.summary || !Number.isFinite(data.elapsed_ms)) return error();
+            const counts = { found: 0, uncertain: 0, not_found: 0 };
+            for (const row of data.outcomes) counts[row.kind]++;
+            if (data.summary.found !== counts.found || data.summary.uncertain !== counts.uncertain ||
+                data.summary.not_found !== counts.not_found) return error();
         } catch {
             return error();
         }
         close();
         h.onDone(data);
     });
-    src.addEventListener("cancelled", () => {
+    src.addEventListener("cancelled", (ev) => {
         if (closed) return;
+        let data: CancelledScan;
+        try {
+            data = JSON.parse((ev as MessageEvent).data);
+            if (!data || typeof data !== "object" || Array.isArray(data) ||
+                (data.partial !== undefined && !validRows(data.partial)) ||
+                (data.execution !== undefined && !data.partial)) return error();
+        } catch {
+            return error();
+        }
         close();
-        h.onCancelled?.();
+        h.onCancelled?.(data);
     });
     src.addEventListener("error", error);
     return close;

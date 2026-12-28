@@ -100,6 +100,55 @@ pub(crate) fn retention_key_bytes(id: &str, bytes: &[u8]) -> Option<(u64, crate:
     Some((scan.created_at_ms, scan.scan_id))
 }
 
+/// Older readers understand `other` but reject new reason variants. Only
+/// restore a typed reason when both independent fields agree. In particular,
+/// never reinterpret arbitrary legacy `other` text as a known reason.
+fn compatibility_reason(code: &str) -> bool {
+    matches!(
+        code,
+        "invalid_saved_outcome"
+            | "unsupported_constraint"
+            | "plaintext_blocked"
+            | "inconclusive_evidence"
+            | "invalid_input"
+    )
+}
+
+pub(crate) fn encode_reason(row: &mut Value) {
+    if let Some(code) = row
+        .get("reason")
+        .and_then(Value::as_str)
+        .filter(|code| compatibility_reason(code))
+    {
+        let fallback = json!({"other":code});
+        row["adler_reason_v1"] = row["reason"].take();
+        row["reason"] = fallback;
+    }
+}
+
+pub(crate) fn needs_fallback(scan: &PersistedScan) -> bool {
+    scan.outcomes.iter().any(|row| {
+        row.reason
+            .as_ref()
+            .is_some_and(|r| compatibility_reason(r.code()))
+    })
+}
+
+fn decode_reason(row: &mut Value) {
+    if let Some(code) = row.get("adler_reason_v1").and_then(Value::as_str)
+        && compatibility_reason(code)
+        && row.get("reason") == Some(&json!({"other":code}))
+    {
+        row["reason"] = json!(code);
+    }
+    if let Some(reason) = row.get_mut("reason")
+        && !reason.is_null()
+        && serde_json::from_value::<adler_core::UncertainReason>(reason.clone()).is_err()
+    {
+        *reason = json!({"unknown_historical":reason.take()});
+    }
+}
+
 fn validate(mut value: Value, id: &str) -> io::Result<Record> {
     let schema_version = value
         .get("schema_version")
@@ -157,12 +206,7 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
     }
     if let Some(rows) = value.get_mut("outcomes").and_then(Value::as_array_mut) {
         for row in rows {
-            if let Some(reason) = row.get_mut("reason")
-                && !reason.is_null()
-                && serde_json::from_value::<adler_core::UncertainReason>(reason.clone()).is_err()
-            {
-                *reason = json!("invalid_saved_outcome");
-            }
+            decode_reason(row);
         }
     }
     let mut scan: PersistedScan =
@@ -221,6 +265,8 @@ pub fn saved_report(
 /// Compact, validated history listing entry. No outcomes or evidence are held.
 #[derive(Debug)]
 pub struct Listing {
+    /// Execution totals using the saved scope.
+    pub execution: crate::ExecutionCounts,
     /// Source record ID.
     pub id: crate::ScanId,
     /// Source format, absent for pre-versioned records.
@@ -256,6 +302,7 @@ pub fn read_summaries(dir: &Path, username: Option<&str>) -> io::Result<(Vec<Lis
             return;
         }
         rows.push(Listing {
+            execution: scan.execution(),
             revision: scan.revision(),
             id: scan.scan_id,
             schema_version: record.schema_version,

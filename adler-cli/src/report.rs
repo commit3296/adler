@@ -13,6 +13,7 @@
 use std::fmt::Write as _;
 use std::time::Duration;
 
+use crate::investigation_report::{Language, reason_label};
 use adler_core::{CheckOutcome, CorrelationReport, MatchKind};
 
 const STYLE: &str = "<style>\
@@ -155,9 +156,19 @@ fn push_others(s: &mut String, others: &[&CheckOutcome]) {
             MatchKind::NotFound => "not found",
             _ => "uncertain",
         };
+        let (tag, label) = if o.kind == MatchKind::Uncertain {
+            (
+                o.reason
+                    .as_ref()
+                    .map_or("unknown", adler_core::UncertainReason::code),
+                reason_label(o.reason.as_ref(), Language::En),
+            )
+        } else {
+            ("", "")
+        };
         let _ = writeln!(
             s,
-            "<tr><td>{}</td><td>{verdict}</td><td><a href=\"{}\" rel=\"noopener noreferrer\">{}</a></td></tr>",
+            "<tr><td>{}</td><td>{verdict}</td><td data-reason=\"{tag}\">{label}</td><td><a href=\"{}\" rel=\"noopener noreferrer\">{}</a></td></tr>",
             esc(&o.site),
             esc(&o.url),
             esc(&o.url),
@@ -243,6 +254,15 @@ mod tests {
         let report = adler_core::correlate(&outcomes);
         let html = render_html("alice", &outcomes, Some(&report), Duration::from_secs(1));
         assert!(html.contains("<h2>Correlation</h2>"));
+    }
+
+    #[test]
+    fn uncertain_reason_has_a_machine_tag_and_detail_free_label() {
+        let mut row = outcome("Local", MatchKind::Uncertain, &[]);
+        row.reason = Some(adler_core::UncertainReason::Network("privateMarker".into()));
+        let html = render_html("fixture", &[row], None, Duration::ZERO);
+        assert!(html.contains(r#"data-reason="network">Network error</td>"#));
+        assert!(!html.contains("privateMarker"));
     }
 
     #[test]

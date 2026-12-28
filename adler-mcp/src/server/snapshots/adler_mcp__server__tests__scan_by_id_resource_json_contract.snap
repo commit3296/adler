@@ -289,6 +289,15 @@ expression: pretty_json(&parsed)
       "uncertain": false
     }
   ],
+  "execution": {
+    "selected": 2,
+    "excluded": null,
+    "completed": 2,
+    "unresolved": 0,
+    "cancelled": 0,
+    "unreturned": 0,
+    "status": "finished"
+  },
   "revision": "d4de48d70a18532f850c641f5b92c2e21a21d40e0313f1555e714c2ac6b24268",
   "summary": {
     "found": 2,
