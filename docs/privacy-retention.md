@@ -4,7 +4,7 @@ Adler can run without durable history, but some surfaces persist local
 artifacts so operators can compare scans, build timelines, and let MCP
 clients inspect previous work.
 
-## Local controls in the v0.20 development build
+## Local controls in the v0.20.0 release
 
 - `adler --inventory` reports locations, file counts, sizes, eligible
   candidates and skipped or unreadable files. Paths can contain personal

@@ -9,7 +9,7 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
-## [0.20.0-rc.1](docs/v0.20.0-rc.1.md) — local candidate
+## [0.20.0](https://github.com/commit3296/adler/compare/v0.19.0...v0.20.0) - 2026-12-28
 
 ### Upgrade notes
 - Read the [migration guide](docs/v0.20.0-migration.md) before switching
@@ -578,6 +578,6 @@ Pass `&BTreeMap::new()` from callers that don't need custom headers.
 
 Initial public release.
 
-[Unreleased]: https://github.com/commit3296/adler/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/commit3296/adler/compare/v0.20.0...HEAD
 [0.2.0]: https://github.com/commit3296/adler/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/commit3296/adler/releases/tag/v0.1.0
