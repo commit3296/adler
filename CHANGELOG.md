@@ -9,6 +9,11 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+## [0.21.0](https://github.com/commit3296/adler/compare/v0.20.0...v0.21.0) - 2026-12-28
+
+### Upgrade notes
+- Read the [upgrade guide](https://adler-docs.pages.dev/upgrade-021/) before migrating saved scans or updating API clients.
+
 ### Added
 - An aggregate quality report separates registry coverage, rule validation,
   regression checks, synthetic outcomes and local history performance.
@@ -604,6 +609,6 @@ Pass `&BTreeMap::new()` from callers that don't need custom headers.
 
 Initial public release.
 
-[Unreleased]: https://github.com/commit3296/adler/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/commit3296/adler/compare/v0.21.0...HEAD
 [0.2.0]: https://github.com/commit3296/adler/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/commit3296/adler/releases/tag/v0.1.0
