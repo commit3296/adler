@@ -9,6 +9,10 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+### Added
+- A [local Web benchmark](bench/runtime/README.md) compares startup,
+  history reads, graceful shutdown, CPU time and peak memory with v0.18.0.
+
 ### Fixed
 - Bundled registry merges preserve restrictions on overlapping entries
   and canonical targets. Eight additional entries are hidden by default.

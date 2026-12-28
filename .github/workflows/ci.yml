@@ -103,6 +103,9 @@ jobs:
       - name: cargo test
         run: cargo test --locked --workspace --all-targets
 
+      - name: Verify runtime fixtures and published samples
+        run: python3 -m unittest discover -s bench/runtime
+
       - name: Test offline recommendation metrics
         run: python3 -m unittest discover -s bench/recommendations
 

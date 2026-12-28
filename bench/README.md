@@ -76,6 +76,13 @@ cd bench/
 Re-running is idempotent: each `(tool, user)` pair is only re-run if its
 `results/<tool>/<user>.json` is missing.
 
+## Local runtime measurements
+
+The [Web runtime comparison](runtime/README.md) uses two builds, isolated
+temporary directories and synthetic history. It reports startup, history
+read and shutdown times, process CPU time and peak memory. No external
+sites or live scans are involved.
+
 ## Adler microbenchmarks
 
 The Rust crate also carries Criterion benches for regressions that are too

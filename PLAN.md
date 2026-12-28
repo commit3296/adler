@@ -19,8 +19,9 @@ modern terminal UX, AI-agent-ready surface.
 
 The [v0.19.0 roadmap](docs/v0.19.0-roadmap.md) prioritizes trustworthy
 reports, cancellation, cache integrity, catalog restrictions and test
-quality. Stages 1–6 are implemented locally. Remaining work covers
-schema parity, metadata documentation, performance measurements and release checks.
+quality. All eight implementation stages are complete locally. Review
+the [runtime measurements](bench/runtime/README.md) and finish the
+[release checklist](docs/v0.19.0-roadmap.md#release-checklist) before tagging.
 The [v0.18.0 release](https://github.com/commit3296/adler/releases/tag/v0.18.0)
 is the baseline. Its history fixes covered retained rows and request
 context. The new audit found separate issues with duplicate files and
