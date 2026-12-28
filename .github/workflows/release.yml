@@ -55,16 +55,19 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
-      - name: Check release tag against the CLI version inherited from the workspace
-        if: github.event_name == 'release'
+      - name: Read the workspace CLI version and check the tag for publication
         shell: bash
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           version=$(cargo metadata --format-version 1 --locked --no-deps |
             "$PYTHON" -c 'import json,sys; sys.stdout.write(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]=="adler-cli"))')
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          [[ "$TAG" == "v$version" && "$GITHUB_REF" == "refs/tags/$TAG" ]]
+          if [[ "$GITHUB_EVENT_NAME" == release ]] &&
+             [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$TAG" != "v$version" || "$GITHUB_REF" != "refs/tags/$TAG" ]]; then
+            echo "::error::Expected a stable release tag matching the workspace CLI version and ref."
+            exit 1
+          fi
+          echo "CLI_VERSION=$version" >> "$GITHUB_ENV"
 
       # BoringSSL (via boring-sys2, pulled in by wreq for the
       # `impersonate` feature) compiles from C/C++ at build time and
@@ -121,6 +124,19 @@ jobs:
           cargo build --locked --release --package adler-cli --bin adler --target "$TARGET" "${flags[@]}"
           binary="target/$TARGET/release/adler"
           if [[ "$RUNNER_OS" == Windows ]]; then binary+=.exe; fi
+
+          # Each runner is native to its target. Catch missing runtime libraries
+          # and mismatched binaries before the archive can be uploaded.
+          revision=$(git rev-parse --short=12 HEAD)
+          expected=$(printf 'adler %s\ncommit:   %s\ntarget:   %s\nfeatures: %s' \
+            "$CLI_VERSION" "$revision" "$TARGET" "${FEATURES:-<default>}")
+          actual=$("$binary" --version | tr -d '\r')
+          printf '%s\n' "$actual"
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Unexpected CLI build metadata. Expected:"
+            printf '%s\n' "$expected"
+            exit 1
+          fi
           "$PYTHON" scripts/release_archive.py "$TARGET" "$binary"
 
       - name: Save verified archive for this run
