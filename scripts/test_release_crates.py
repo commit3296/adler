@@ -67,7 +67,13 @@ version = "0.19.0-rc.1"
         crates.verify(self.path, "adler-cli")
 
     def test_candidate(self):
-        self.verify()
+        with patch("builtins.print"):
+            self.verify()
+
+    def test_minimum_rust_version(self):
+        self.files["Cargo.toml"] = self.files["Cargo.toml"].replace("1.88", "1.89")
+        with self.assertRaisesRegex(ValueError, "minimum Rust version"):
+            self.verify()
 
     def test_registry_dependency_behind_candidate(self):
         self.files["Cargo.toml"] = self.files["Cargo.toml"].replace(
@@ -92,6 +98,11 @@ version = "0.19.0-rc.1"
             with self.subTest(old=old), self.assertRaisesRegex(ValueError, "binstall paths"):
                 self.files["Cargo.toml"] = original.replace(old, "wrong")
                 self.verify()
+
+    def test_windows_binstall_override(self):
+        self.files["Cargo.toml"] += 'bin-dir = "adler"\n'
+        with self.assertRaisesRegex(ValueError, "binstall paths"):
+            self.verify()
 
 
 if __name__ == "__main__":
