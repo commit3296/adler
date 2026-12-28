@@ -815,7 +815,7 @@ mod tests {
         other.url.push_str("-variant");
         let gap = diff_found(&first, &[outcome("A", MatchKind::Uncertain), other]);
         assert_eq!((gap.uncertain, gap.omitted), (1, 1));
-        assert!(gap.removed.is_empty());
+        assert_eq!(gap.removed, Vec::<String>::new());
         std::fs::write(&path, serde_json::to_vec(&gap.snapshot).unwrap()).unwrap();
         let resumed = diff_found(&load_watch_snapshot(&path).unwrap(), &first);
         assert!(resumed.added.is_empty() && resumed.removed.is_empty());
