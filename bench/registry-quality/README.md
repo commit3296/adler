@@ -28,6 +28,14 @@ python3 bench/registry-quality/compare.py \
   bench/registry-quality/history/v0.18.0.json "$work/current.json"
 ```
 
+### Review metadata coverage
+
+Run `python3 bench/registry-quality/merge_audit.py --table` to regenerate
+the [current metadata table](../../docs/v0.19.0-registry.md#stage-7-metadata-coverage-unreleased).
+The Python tests compare this table with the bundled data. Update only
+the current section when a denominator changes. The historical release
+audit stays fixed.
+
 ### Review catalog changes
 
 `merge_audit.py` without arguments prints aggregate counts and proposed

@@ -113,7 +113,10 @@ NotFound vote wins over Found, and with no votes the verdict is `Uncertain`.
 The field-level shape is described by [`docs/sites.schema.json`](docs/sites.schema.json)
 and applies to both bundled files. Keep tags unique and trimmed. Set a
 nonblank `disabled_reason` when disabling an entry and remove it when
-re-enabling the entry.
+re-enabling the entry. Omit absent optional metadata fields. Explicit
+`null` is invalid. See the [metadata contract](docs/v0.19.0-registry.md#metadata-compatibility)
+for details. When changing a shared rule, add both passing and failing
+examples to the [common cases](adler-core/tests/fixtures/registry_metadata.json).
 
 Run these local checks from the repository root with the project
 dependencies installed. They do not contact profile sites.
@@ -121,7 +124,8 @@ dependencies installed. They do not contact profile sites.
 ```sh
 npm run validate:sites-schema
 node --test scripts/validate_sites_schema.test.mjs
-cargo test -p adler-core --lib bundled_registry_accounting -- --nocapture
+cargo test --locked -p adler-core --lib registry::tests
+python3 bench/registry-quality/merge_audit.py --table
 ```
 
 The Rust test reports overlaps, disabled entries and the default listing

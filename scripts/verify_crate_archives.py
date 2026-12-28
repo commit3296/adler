@@ -21,7 +21,7 @@ def verify(path: Path, crate: str) -> None:
         for name in ["LICENSE", "LICENSE-CC-BY-SA-4.0", "NOTICE.md", "README.md"]
     }
     if crate == "adler-core":
-        for name in ["data/sites.json", "data/sites_wmn.json"]:
+        for name in ["data/sites.json", "data/sites_wmn.json", "tests/fixtures/registry_metadata.json"]:
             expected[name] = ROOT / crate / name
     if crate == "adler-server":
         dist = ROOT / crate / "web/dist"

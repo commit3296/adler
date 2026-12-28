@@ -171,13 +171,18 @@ impl Registry {
     /// Base names (including disabled ones) and enabled URL templates
     /// retain precedence. An overlapping `nsfw` restriction survives on
     /// every matching base entry, even when the templates disagree.
-    /// Engine and duplicate references are checked after the merge.
+    /// Resolve engines and validate both inputs before dropping overlaps.
+    /// Canonical targets are checked after the merge.
     pub fn default_embedded_with_wmn() -> Result<Self> {
         Self::from_json_str(EMBEDDED_REGISTRY)?
             .merge_supplement(serde_json::from_str(EMBEDDED_WMN_REGISTRY)?)
     }
 
-    fn merge_supplement(mut self, supplement: Self) -> Result<Self> {
+    fn merge_supplement(mut self, mut supplement: Self) -> Result<Self> {
+        // The base has already been validated. Check the entire supplement
+        // before deduplication, including rows that will never be listed.
+        supplement.resolve_engines(&self.engines)?;
+        supplement.validate()?;
         let mut names = HashMap::new();
         // Distinct signatures can legitimately share an enabled template.
         let mut urls: HashMap<String, Vec<usize>> = HashMap::new();
@@ -207,8 +212,7 @@ impl Registry {
                 }
             }
         }
-        self.resolve_engines()?;
-        self.validate()?;
+        self.validate_uniqueness()?;
         self.check_bundled_duplicates()
     }
 
@@ -246,7 +250,7 @@ impl Registry {
     /// `engines` block fails loading with [`Error::InvalidSite`].
     pub fn from_json_str(json: &str) -> Result<Self> {
         let mut registry: Self = serde_json::from_str(json)?;
-        registry.resolve_engines()?;
+        registry.resolve_engines(&BTreeMap::new())?;
         registry.apply_tag_derived_policy();
         registry.validate()?;
         Ok(registry)
@@ -305,7 +309,7 @@ impl Registry {
     /// Per-site fields are authoritative: anything declared
     /// explicitly on a site wins on conflict; only empty / unset
     /// fields are filled from the engine.
-    fn resolve_engines(&mut self) -> Result<()> {
+    fn resolve_engines(&mut self, base: &BTreeMap<String, Engine>) -> Result<()> {
         for (name, engine) in &self.engines {
             engine.validate(name)?;
         }
@@ -313,7 +317,9 @@ impl Registry {
             let Some(name) = &site.engine else {
                 continue;
             };
-            let Some(engine) = self.engines.get(name) else {
+            // Match the precedence of the final engine map even when a
+            // supplement defines a template with the same name.
+            let Some(engine) = base.get(name).or_else(|| self.engines.get(name)) else {
                 return Err(Error::InvalidSite {
                     reason: format!(
                         "site {:?}: references engine {name:?} which is not defined",
@@ -430,6 +436,10 @@ impl Registry {
         for site in &self.sites {
             site.validate()?;
         }
+        self.validate_uniqueness()
+    }
+
+    fn validate_uniqueness(&self) -> Result<()> {
         let mut seen: HashSet<String> = HashSet::new();
         for site in &self.sites {
             let key = site.name.to_lowercase();
@@ -559,6 +569,83 @@ mod tests {
             engines: BTreeMap::new(),
             sites,
         }
+    }
+
+    #[test]
+    fn metadata_matches_shared_schema_cases_and_roundtrips() {
+        let fixtures: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/registry_metadata.json")).unwrap();
+        let mut ids = HashSet::new();
+        for case in fixtures["cases"].as_array().unwrap() {
+            let id = case["id"].as_str().unwrap();
+            assert!(ids.insert(id), "duplicate fixture {id}");
+            let mut site = fixtures["site"].clone();
+            site.as_object_mut()
+                .unwrap()
+                .extend(case["fields"].as_object().unwrap().clone());
+            let input = serde_json::json!({"sites": [site]}).to_string();
+            let result = Registry::from_json_str(&input);
+            let valid = case["valid"].as_bool().unwrap();
+            assert_eq!(result.is_ok(), valid, "{id}: {result:?}");
+
+            // The same row, shadowed by an existing name, must pass the
+            // same checks. Invalid metadata cannot be hidden by a merge.
+            let merged = serde_json::from_str::<Registry>(&input)
+                .map_err(Error::from)
+                .and_then(|supplement| {
+                    fixture_registry(vec![fixture_site("Fixture", "other", &[])])
+                        .merge_supplement(supplement)
+                });
+            assert_eq!(merged.is_ok(), valid, "{id}: {merged:?}");
+            if let Ok(registry) = result {
+                let output = serde_json::json!({"sites": registry.sites()});
+                let row = output["sites"][0].as_object().unwrap();
+                assert!(row.values().all(|v| !v.is_null()), "{id}");
+                for key in ["known_present", "known_absent", "source", "disabled_reason"] {
+                    assert_eq!(row.get(key), site.get(key), "{id}: {key}");
+                }
+                assert_eq!(
+                    output["sites"][0]["popularity"].as_f64(),
+                    site["popularity"].as_f64(),
+                    "{id}"
+                );
+                if site["disabled"] != true {
+                    assert!(!row.contains_key("disabled"), "{id}");
+                }
+                if site["tags"].as_array().is_none_or(Vec::is_empty) {
+                    assert!(!row.contains_key("tags"), "{id}");
+                } else {
+                    assert_eq!(row["tags"], site["tags"], "{id}");
+                }
+                let restored = Registry::from_json_str(&output.to_string()).unwrap();
+                assert_eq!(
+                    output,
+                    serde_json::json!({"sites": restored.sites()}),
+                    "{id}"
+                );
+            }
+        }
+        assert!(!ids.is_empty());
+    }
+
+    #[test]
+    fn discarded_rows_validate_signals_and_can_inherit_base_engines() {
+        let base = Registry::from_json_str(r#"{
+            "engines":{"Shared":{"signals":[{"kind":"status_found","codes":[200]}]}},
+            "sites":[{"name":"Base","url":"https://example.invalid/item/{username}","engine":"Shared"}]
+        }"#).unwrap();
+        let mut alias = fixture_site("Other", "item", &[]);
+        alias.signals.clear();
+        assert!(
+            base.clone()
+                .merge_supplement(fixture_registry(vec![alias.clone()]))
+                .is_err()
+        );
+        alias.engine = Some("Shared".into());
+        let merged = base
+            .merge_supplement(fixture_registry(vec![alias]))
+            .unwrap();
+        assert_eq!(merged.len(), 1);
     }
 
     #[test]
@@ -844,7 +931,7 @@ mod tests {
                   "signals": [{ "kind": "status_found", "codes": [200] }] },
                 { "name": "Parked", "url": "https://parked.example/{username}",
                   "signals": [{ "kind": "status_found", "codes": [200] }],
-                  "disabled": true }
+                  "disabled": true, "disabled_reason": "Retired" }
             ]
         }"#;
         let registry = Registry::from_json_str(json).unwrap();

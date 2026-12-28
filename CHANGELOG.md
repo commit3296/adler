@@ -26,6 +26,10 @@ pre-1.0 bump rules.
   wake waiters, end event streams and keep partial results out of saved history.
 
 ### Changed
+- The schema and Rust registry loader enforce the same metadata rules
+  before merging. Older custom registries may need to remove explicit
+  nulls, trim and deduplicate tags or supply reasons for disabled rows.
+  See [migration notes](docs/v0.19.0-registry.md#metadata-compatibility).
 - Clients should handle the terminal `cancelled` status and SSE event.
   MCP history exposes creation times and a skipped-file count. See the
   [compatibility notes](docs/v0.19.0-roadmap.md#implementation-status-unreleased).

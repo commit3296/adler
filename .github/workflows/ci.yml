@@ -46,6 +46,12 @@ jobs:
           cache: npm
           cache-dependency-path: adler-server/web/package-lock.json
 
+      - name: Validate registry metadata against shared fixtures and both inputs
+        run: |
+          npm ci --ignore-scripts
+          node --test scripts/validate_sites_schema.test.mjs
+          npm run validate:sites-schema
+
       - name: Typecheck adler-web frontend
         working-directory: adler-server/web
         run: |

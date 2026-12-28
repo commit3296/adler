@@ -20,7 +20,7 @@
 //! that string is present, even though the 200 also satisfies a
 //! `StatusFound` signal.
 
-use std::fmt;
+use std::{collections::HashSet, fmt};
 
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +28,38 @@ use crate::access::AccessPolicy;
 use crate::check::MatchKind;
 use crate::error::{Error, Result};
 use crate::username::Username;
+
+// `default` handles omission. A supplied field must contain a value of T,
+// so explicit JSON null cannot silently discard registry metadata.
+fn supplied<'de, D, T>(deserializer: D) -> std::result::Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
+// Include the byte order mark accepted as whitespace by JavaScript as
+// well as Unicode White_Space (which includes U+0085).
+fn trim_metadata(value: &str) -> &str {
+    value.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+}
+
+// JSON Schema treats 1, 1.0 and 1e0 as the same integer. Every u32 is
+// exactly representable as f64. Reject fractional and out-of-range values.
+fn popularity<'de, D>(deserializer: D) -> std::result::Result<Option<u32>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let rank = f64::deserialize(deserializer)?;
+    if !(1.0..=f64::from(u32::MAX)).contains(&rank) || rank.fract() != 0.0 {
+        return Err(serde::de::Error::custom(
+            "popularity must be an integer in 1..=4294967295",
+        ));
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    Ok(Some(rank as u32))
+}
 
 /// One site we can probe for the existence of an account.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -52,11 +84,19 @@ pub struct Site {
     /// `Found`. Listing several is defensive — brand accounts or other
     /// users that the site special-cases (e.g. Instagram's own
     /// `instagram` account) shouldn't false-fail the whole site.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub known_present: Option<KnownPresent>,
     /// Username known to *not* exist on this site (optional). When omitted,
     /// the doctor generates a random nonsense username instead.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub known_absent: Option<String>,
     /// Optional CSS-selector rules for pulling profile fields (name, bio,
     /// avatar, …) out of a `Found` page. Only applied under `--enrich`.
@@ -66,7 +106,7 @@ pub struct Site {
     /// e.g. `"social"`, `"dev"`, `"region:ru"`. Matched by CLI `--tag`.
     /// A site with no tags is universal (included unless a `--tag` filter
     /// excludes it). Conventionally lowercase; `axis:value` is just a naming
-    /// convention, not enforced.
+    /// convention, not enforced. Tags must be trimmed and unique by exact value.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
     /// Extra HTTP headers to send with the probe (e.g.
@@ -147,29 +187,30 @@ pub struct Site {
     /// don't count toward the doctor's tally. Useful for parking
     /// known-broken entries with a reason comment instead of
     /// deleting them outright, so a future contributor can re-enable
-    /// the entry by flipping the flag once they've authored a
-    /// working signature.
+    /// the entry by clearing the flag and its reason.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub disabled: bool,
-    /// Free-form annotation explaining why a [`Site::disabled`] entry
-    /// was parked. The Rust runtime doesn't act on it — the JSON
-    /// loader, scan path and doctor all just look at `disabled` — but
-    /// downstream tooling (`scripts/doctor_aggregate.py`, ad-hoc
-    /// audits) and human maintainers reading `sites.json` directly
-    /// rely on it to tell categories apart at-a-glance:
-    /// `duplicate of <canonical>`, `Honest Limits: …`, `doctor: 3+
-    /// consecutive structural failures`, etc. Optional; only meaningful
-    /// when `disabled` is also `true`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Nonblank reason required only on [`Site::disabled`] entries.
+    /// Bundled registries resolve `duplicate of <canonical>` annotations
+    /// to enabled entries after merging.
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub disabled_reason: Option<String>,
     /// Canonical-source link for mirror-style sites. When a site is
     /// a mirror of another (e.g. Nitter ↔ Twitter, Invidious ↔
     /// `YouTube`), `source` carries the name of the primary site this
     /// one mirrors. Lets future UX surface "Twitter is offline,
     /// here's the same account on Nitter" without hand-curated
-    /// linkage. Empty / `None` for canonical sites and sites with
+    /// linkage. Omit this field for canonical sites and sites with
     /// no known mirror relationship.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub source: Option<String>,
     /// Approximate popularity rank — lower numbers are more popular.
     /// Used by `adler --top N` as a rank ceiling (`popularity <= N`),
@@ -177,7 +218,11 @@ pub struct Site {
     /// not derived from traffic data: the seed set covers well-known
     /// OSINT-relevant sites where most users have accounts. Sites
     /// without a rank are skipped by `--top N`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "popularity",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub popularity: Option<u32>,
     /// Egress requirement for reaching this site — country and/or IP
     /// type the probe must exit from (see [`AccessPolicy`]). Default
@@ -524,28 +569,64 @@ impl Site {
                 "regex_check did not compile; username-gate disabled for this site",
             );
         }
+        self.validate_metadata()
+    }
+
+    fn validate_metadata(&self) -> Result<()> {
+        let invalid = |message: &str| Error::InvalidSite {
+            reason: format!("site {:?}: {message}", self.name),
+        };
         if let Some(kp) = &self.known_present {
             if kp.as_slice().is_empty() {
-                return Err(Error::InvalidSite {
-                    reason: format!("site {:?}: known_present is an empty list", self.name),
-                });
+                return Err(invalid("known_present is an empty list"));
             }
-            for name in kp.as_slice() {
-                if name.trim().is_empty() {
-                    return Err(Error::InvalidSite {
-                        reason: format!(
-                            "site {:?}: known_present contains an empty username",
-                            self.name
-                        ),
-                    });
-                }
+            if kp
+                .as_slice()
+                .iter()
+                .any(|name| trim_metadata(name).is_empty())
+            {
+                return Err(invalid("known_present contains an empty username"));
             }
         }
+        if self
+            .known_absent
+            .as_ref()
+            .is_some_and(|v| trim_metadata(v).is_empty())
+        {
+            return Err(invalid("known_absent is blank"));
+        }
+        if self
+            .source
+            .as_ref()
+            .is_some_and(|v| trim_metadata(v).is_empty())
+        {
+            return Err(invalid("source is blank"));
+        }
+        if self.popularity == Some(0) {
+            return Err(invalid("popularity must be positive"));
+        }
+        if self.disabled != self.disabled_reason.is_some() {
+            return Err(invalid(
+                "disabled_reason must be present exactly when disabled is true",
+            ));
+        }
+        if self
+            .disabled_reason
+            .as_ref()
+            .is_some_and(|v| trim_metadata(v).is_empty())
+        {
+            return Err(invalid("disabled_reason is blank"));
+        }
+        let mut seen = HashSet::with_capacity(self.tags.len());
         for tag in &self.tags {
-            if tag.trim().is_empty() {
-                return Err(Error::InvalidSite {
-                    reason: format!("site {:?}: tag is empty", self.name),
-                });
+            if tag.is_empty()
+                || trim_metadata(tag) != tag
+                || tag.contains(['\r', '\n', '\u{2028}', '\u{2029}'])
+            {
+                return Err(invalid("tag must be nonempty, trimmed and single-line"));
+            }
+            if !seen.insert(tag) {
+                return Err(invalid("duplicate tag"));
             }
         }
         Ok(())

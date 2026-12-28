@@ -32,17 +32,60 @@ def coverage(rows):
     if not rows:
         return {"entries": 0}
     counts = summarize({"sites": rows})
-    keys = ("entries", "tags_missing", "source_tag_missing", "known_present_missing",
-            "known_present_blue_only", "freshness_unknown")
+    keys = ("entries", "tags_missing", "source_tag_missing", "source_tag_multiple",
+            "source_maigret", "source_sherlock", "source_wmn", "source_other",
+            "known_present_missing", "known_present_blue_only", "freshness_unknown")
     tags = [site.get("tags", []) for site in rows]
     ranks = Counter(site["popularity"] for site in rows if "popularity" in site)
+
+    def source_tag(tag):
+        return tag.startswith("source:") and bool(tag[7:].strip())
+
     return {
         **{k: counts[k] for k in keys},
-        "source_tags_only": sum(bool(labels) and all(t.startswith("source:") for t in labels)
-                                for labels in tags),
+        "source_tags_only": sum(bool(labels) and all(map(source_tag, labels)) for labels in tags),
+        "mirror_reference": sum(bool(site.get("source")) for site in rows),
         "ranked": sum(ranks.values()),
         "distinct_ranks": len(ranks),
+        "unranked": len(rows) - sum(ranks.values()),
+        "shared_rank_entries": sum(n for n in ranks.values() if n > 1),
     }
+
+
+def coverage_table(report):
+    """Render the current cohort table, keeping the original release audit intact."""
+    columns = [report[key] for key in ("raw", "enabled", "listed")]
+    labels = {
+        "entries": "Entries",
+        "source_maigret": "Maigret tag only among source labels",
+        "source_wmn": "WhatsMyName tag only among source labels",
+        "source_sherlock": "Sherlock tag only among source labels",
+        "source_other": "Other single source",
+        "source_tag_multiple": "Multiple source labels",
+        "source_tag_missing": "No source label",
+        "mirror_reference": "Mirror reference",
+        "tags_missing": "No tags",
+        "source_tags_only": "Source tags without other tags",
+        "known_present_missing": "No positive example",
+        "known_present_blue_only": "Only the example `blue`",
+        "freshness_unknown": "Unknown verification date",
+        "ranked": "Ranked entries",
+        "unranked": "Unranked entries",
+        "distinct_ranks": "Distinct rank values",
+        "shared_rank_entries": "Entries sharing a rank",
+    }
+    lines = ["| Metadata | Raw | Enabled | Default |", "| --- | ---: | ---: | ---: |"]
+    for key, label in labels.items():
+        cells = []
+        for cohort in columns:
+            count = cohort.get(key, 0)
+            total = cohort["entries"]
+            if key in {"ranked", "source_tag_missing"} and total:
+                cells.append(f"{count:,} ({count / total:.1%})")
+            else:
+                cells.append(f"{count:,}")
+        lines.append("| " + " | ".join([label, *cells]) + " |")
+    return "\n".join(lines)
 
 
 def membership(rows, actual, label):
@@ -155,6 +198,7 @@ if __name__ == "__main__":
     parser.add_argument("--listing", type=Path, help="captured adler --list-sites output")
     parser.add_argument("--enabled-listing", type=Path, help="listing with --nsfw")
     parser.add_argument("--base-listing", type=Path, help="listing with --no-wmn")
+    parser.add_argument("--table", action="store_true", help="print the coverage table as Markdown")
     parser.add_argument("--check", action="store_true", help="require reviewed decisions and listings")
     args = parser.parse_args()
     try:
@@ -165,6 +209,6 @@ if __name__ == "__main__":
                        enabled_names=listing(args.enabled_listing), base_names=listing(args.base_listing))
         if args.check:
             check(report, read_json(REVIEW))
-        print(json.dumps(report, indent=2, sort_keys=True))
+        print(coverage_table(report) if args.table else json.dumps(report, indent=2, sort_keys=True))
     except (KeyError, OSError, TypeError, ValueError) as exc:
         parser.error(str(exc))
