@@ -872,12 +872,15 @@ mod tests {
             [negative.clone(), found.clone()],
         ] {
             let diff = diff_found(previous, &rows);
-            assert!(diff.removed.is_empty());
+            assert_eq!(diff.removed, Vec::<String>::new());
             assert_eq!(diff.uncertain, 1);
             assert_eq!(diff.snapshot.len(), 1);
         }
         negative.provenance.as_mut().unwrap().rule_revision = "two".into();
-        assert!(diff_found(previous, &[negative.clone()]).removed.is_empty());
+        assert_eq!(
+            diff_found(previous, &[negative.clone()]).removed,
+            Vec::<String>::new()
+        );
         negative.kind = MatchKind::Found;
         assert_eq!(diff_found(previous, &[negative]).snapshot.len(), 1);
     }
