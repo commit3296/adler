@@ -55,8 +55,9 @@ in the [changelog](CHANGELOG.md) before publishing.
 
 The [first v0.20.0 implementation cycle](docs/v0.20.0-alpha.md) covers
 01–05 and 07. The [second cycle](docs/v0.20.0-beta.md) adds 06 and 08–10.
-Repeat runtime controls before signing off on stage 09. The storage
-experiment and release checks remain open.
+Stage 11 [defers the SQLite index](docs/v0.20.0-index.md). The
+[release rehearsal](docs/v0.20.0-rc.1.md) tracks stage 12. Repeat the
+stage 09 performance controls on isolated hardware before sign-off.
 
 The [v0.20.0 roadmap](docs/v0.20.0-roadmap.md) starts with reproducible
 failures, consistent saved revisions, explicit save status, Web session

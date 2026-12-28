@@ -9,6 +9,16 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+## [0.20.0-rc.1](docs/v0.20.0-rc.1.md) — local candidate
+
+### Upgrade notes
+- Read the [migration guide](docs/v0.20.0-migration.md) before switching
+  writers. Keep schema 5 history and back up the originals. Rebuild Rust
+  consumers to account for added fields and updated score labels.
+- JSON remains the only shipped history store. The [SQLite trial](docs/v0.20.0-index.md)
+  runs separately. See the [candidate checks](docs/v0.20.0-rc.1.md)
+  for test results and outstanding release work.
+
 ### Changed
 - Saved CLI, Web and MCP reports share a source revision and one interpretation
   of totals and timestamps. Unknown dates are excluded from timelines.
