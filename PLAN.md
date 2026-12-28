@@ -19,8 +19,8 @@ modern terminal UX, AI-agent-ready surface.
 
 The [v0.19.0 roadmap](docs/v0.19.0-roadmap.md) prioritizes trustworthy
 reports, cancellation, cache integrity, catalog restrictions and test
-quality. Stages 1–4 are implemented and awaiting release. The next
-priorities are registry restrictions and measurement integrity.
+quality. Stages 1–6 are implemented locally. Remaining work covers
+schema parity, metadata documentation, performance measurements and release checks.
 The [v0.18.0 release](https://github.com/commit3296/adler/releases/tag/v0.18.0)
 is the baseline. Its history fixes covered retained rows and request
 context. The new audit found separate issues with duplicate files and
@@ -32,7 +32,7 @@ The v0.18.0 workspace contains four crates.
   scoring, identity clusters and investigation reports. The base registry
   has 1,837 enabled and 63 disabled entries. The WhatsMyName supplement
   has 673 enabled and 2 disabled entries. These are pre-merge counts.
-  Removing 264 overlaps leaves 2,246 enabled entries. Default filters list 2,213.
+  Removing 264 overlaps leaves 2,246 enabled entries. Default filters list 2,213 in v0.18.0 and 2,205 in development.
   See [registry health baselines](docs/registry-health-baselines.md)
   for dated measurements and their limitations.
 - **`adler-cli`** provides the `adler` executable, registry diagnostics,

@@ -24,7 +24,7 @@ public profiles in the CLI or web UI, inspect evidence behind uncertain
 results and export reports. Integrations include a Rust library, an HTTP
 API and a Model Context Protocol (MCP) server.
 
-Adler v0.18.0 lists 2,213 [registry entries](#site-registry) by default.
+The development build lists 2,205 [registry entries](#site-registry) by default.
 Availability varies by site. A matching username alone
 cannot establish who owns a profile.
 
@@ -68,8 +68,10 @@ gets stored and how to handle scan ids, evidence, clusters, and report files.
 
 ## Detection rate
 
-In v0.18.0, 2,246 entries remain enabled after merging the registries.
-The default filter lists 2,213 of them. These counts describe
+After merging the registries, 2,246 entries remain enabled.
+The default filter lists 2,205 of them, down from 2,213 in v0.18.0.
+[Eight additional restrictions](docs/v0.19.0-registry.md#stage-5-decisions-unreleased)
+account for the change. These counts describe
 the registry configuration. They cannot tell you how many sites will return
 a conclusive result or how often the result will be correct.
 
@@ -394,7 +396,7 @@ page. The complete API reference is on
 The base registry (`adler-core/data/sites.json`) contains 1,900 entries
 under MIT. The WhatsMyName file contains 675 entries under CC BY-SA 4.0.
 The loader skips 264 overlapping entries and excludes 65 disabled entries
-from listings. The default filter also hides 33 entries tagged `nsfw`.
+from listings. The default filter also hides 41 entries tagged `nsfw`.
 Pass `--no-wmn` to use the base registry alone.
 Detections are imported
 **unverified** — `adler --doctor` validates every signal, `--doctor

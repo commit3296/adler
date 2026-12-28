@@ -1,20 +1,19 @@
-"""Offline aggregate audit of the bundled v0.18 merge policy.
-
-Run schema validation first. Use the Rust loader accounting test as the
-authority if either its merge or default filter changes.
-"""
+"""Audit bundled restrictions, overlap decisions and actual CLI membership offline."""
 
 import argparse
 from collections import Counter, defaultdict
+import hashlib
 import json
 from pathlib import Path
 
 from compare import unique_keys
 from metadata import DATA, FILES, summarize
 
+REVIEW = Path(__file__).with_name("merge_review.json")
+
 
 def restricted(site):
-    return any(tag.lower() == "nsfw" for tag in site.get("tags", []))
+    return any(tag.strip().lower() == "nsfw" for tag in site.get("tags", []))
 
 
 def by_name(rows):
@@ -22,6 +21,11 @@ def by_name(rows):
     if len(index) != len(rows):
         raise ValueError("ambiguous case-insensitive registry names")
     return index
+
+
+def fingerprint(items):
+    data = json.dumps(sorted(items), ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
 def coverage(rows):
@@ -41,18 +45,25 @@ def coverage(rows):
     }
 
 
-def audit(base, supplement, listed_names=None):
-    """Measure input metadata without exporting names, URLs or example values."""
+def membership(rows, actual, label):
+    expected = sorted(site["name"] for site in rows)
+    if actual is not None and sorted(actual) != expected:
+        raise ValueError(f"{label} listing differs from the loader output")
+    return {"entries": len(expected), "names_sha256": fingerprint(expected)}
+
+
+def audit(base, supplement, listed_names=None, *, enabled_names=None, base_names=None):
+    """Check the raw labels independently, so a runtime fallback cannot hide a lost tag."""
     by_name(supplement)
     names = by_name(base)
-    # The loader reserves disabled names but only claims enabled URLs.
     urls = defaultdict(list)
     for site in base:
         if not site.get("disabled"):
             urls[site["url"]].append(site)
     merged = list(base)
     overlaps = Counter(name_only=0, url_only=0, both=0)
-    disabled_winners = 0
+    shadows, decisions = [], []
+    inherited = set()
     conflicts = Counter(same_template=0, different_template=0)
     for site in supplement:
         match = names.get(site["name"].lower())
@@ -60,52 +71,100 @@ def audit(base, supplement, listed_names=None):
         if match is None and not matches:
             merged.append(site)
             continue
-        if match is not None:
-            overlaps["both" if matches else "name_only"] += 1
-            disabled_winners += bool(match.get("disabled")) and not site.get("disabled")
-            winners = [match]
-        else:
-            overlaps["url_only"] += 1
-            winners = matches
-        if not site.get("disabled") and restricted(site):
-            visible = [w for w in winners if not w.get("disabled") and not restricted(w)]
-            if visible:
-                same = any(w["url"] == site["url"] for w in visible)
+        reason = ("both" if matches else "name_only") if match else "url_only"
+        overlaps[reason] += 1
+        if match and match.get("disabled") and not site.get("disabled"):
+            shadows.append((site["name"], match["name"], match.get("disabled_reason", "")))
+        # A name and URL can select different rows. Check both independently.
+        winners = by_name([match] if match else [])
+        winners.update(by_name(matches))
+        for winner in winners.values():
+            same = winner["url"] == site["url"]
+            decisions.append((site["name"], winner["name"], site["url"], winner["url"], reason, same,
+                              restricted(site), restricted(winner)))
+            if restricted(site):
+                inherited.add(winner["name"])
+            if restricted(site) and not winner.get("disabled") and not restricted(winner):
                 conflicts["same_template" if same else "different_template"] += 1
 
+    by_name(merged)
     enabled = [site for site in merged if not site.get("disabled")]
     active_names = by_name(enabled)
-    listed = [site for site in enabled if not restricted(site)]
-    if listed_names is not None and sorted(listed_names) != sorted(s["name"] for s in listed):
-        raise ValueError("default listing differs from the loader output")
-    references = [
-        site["disabled_reason"].removeprefix("duplicate of ").strip().lower()
-        for site in merged if site.get("disabled") and
-        site.get("disabled_reason", "").startswith("duplicate of ")
-    ]
+    listed = [s for s in enabled if not restricted(s)]
+    base_listed = [s for s in base if not s.get("disabled") and not restricted(s)]
+    references = []
+    for site in merged:
+        reason = site.get("disabled_reason", "").strip()
+        if not site.get("disabled"):
+            continue
+        prefix = "duplicate of"
+        if not reason.lower().startswith(prefix):
+            continue
+        suffix = reason[len(prefix):]
+        if suffix and not suffix[0].isspace():
+            continue
+        target = active_names.get(suffix.strip().lower())
+        if target is None:
+            raise ValueError("duplicate annotation has no enabled canonical target")
+        if (restricted(site) or site["name"] in inherited) and not restricted(target):
+            raise ValueError("canonical target loses a duplicate's restriction")
+        references.append((site["name"], target["name"]))
     return {
         "raw": coverage(base + supplement),
         "overlaps": dict(overlaps),
-        "enabled_lost_to_disabled_name": disabled_winners,
+        "enabled_lost_to_disabled_name": len(shadows),
         "restricted_lost_to_visible_base": dict(conflicts),
         "merged": len(merged),
         "disabled": len(merged) - len(enabled),
         "duplicate_references": len(references),
-        "unresolved_duplicate_references": sum(key not in active_names for key in references),
         "enabled": coverage(enabled),
         "listed": coverage(listed),
+        "review": {
+            "default": membership(listed, listed_names, "default"),
+            "enabled": membership(enabled, enabled_names, "opt-in"),
+            "base_default": membership(base_listed, base_names, "base"),
+            "disabled_sha256": fingerprint((s["name"], s.get("disabled_reason", ""))
+                                           for s in merged if s.get("disabled")),
+            "overlaps_sha256": fingerprint(decisions),
+            "disabled_winners_sha256": fingerprint(shadows),
+            "duplicate_targets_sha256": fingerprint(references),
+        },
     }
+
+
+def check(report, reviewed):
+    if any(report["restricted_lost_to_visible_base"].values()):
+        raise ValueError("restricted supplement lost to visible base")
+    if report["raw"]["entries"] != report["merged"] + sum(report["overlaps"].values()):
+        raise ValueError("unaccounted registry rows")
+    if reviewed != report["review"]:
+        raise ValueError("catalog membership or merge decisions changed; review merge_review.json")
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+
+
+def listing(path):
+    return path.read_text(encoding="utf-8").splitlines() if path else None
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=DATA)
-    parser.add_argument("--listing", type=Path, help="compare with captured adler --list-sites output")
+    parser.add_argument("--listing", type=Path, help="captured adler --list-sites output")
+    parser.add_argument("--enabled-listing", type=Path, help="listing with --nsfw")
+    parser.add_argument("--base-listing", type=Path, help="listing with --no-wmn")
+    parser.add_argument("--check", action="store_true", help="require reviewed decisions and listings")
     args = parser.parse_args()
     try:
-        inputs = [json.loads((args.data_dir / name).read_text(encoding="utf-8"),
-                             object_pairs_hook=unique_keys)["sites"] for name in FILES]
-        names = args.listing.read_text(encoding="utf-8").splitlines() if args.listing else None
-        print(json.dumps(audit(*inputs, listed_names=names), indent=2, sort_keys=True))
+        if args.check and not all((args.listing, args.enabled_listing, args.base_listing)):
+            parser.error("--check requires all three listings")
+        inputs = [read_json(args.data_dir / name)["sites"] for name in FILES]
+        report = audit(*inputs, listed_names=listing(args.listing),
+                       enabled_names=listing(args.enabled_listing), base_names=listing(args.base_listing))
+        if args.check:
+            check(report, read_json(REVIEW))
+        print(json.dumps(report, indent=2, sort_keys=True))
     except (KeyError, OSError, TypeError, ValueError) as exc:
         parser.error(str(exc))

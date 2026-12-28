@@ -215,7 +215,7 @@ def main() -> int:
         analyze_script = BENCH_DIR / "analyze.py"
         if analyze_script.exists():
             print("\nRunning analyzer ...")
-            subprocess.run([sys.executable, str(analyze_script)], check=False)
+            return subprocess.run([sys.executable, str(analyze_script)], check=False).returncode
         else:
             print("\n(analyze.py missing — skipping report)")
 

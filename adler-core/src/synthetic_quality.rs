@@ -15,19 +15,19 @@ enum Truth {
 // Keep labels independent of the observed votes. Change the suite identifier
 // if any inputs change so cross-version comparisons can reject mixed cohorts.
 const SUITE: &str = "votes-v1";
-const CASES: &[(Truth, &[SignalVerdict])] = &[
-    (Truth::Present, &[Found]),
-    (Truth::Present, &[Found, Found]),
-    (Truth::Present, &[Ambiguous, Found]),
-    (Truth::Present, &[Found, NotFound]),
-    (Truth::Present, &[Ambiguous, Ambiguous]),
-    (Truth::Present, &[]),
-    (Truth::Absent, &[NotFound]),
-    (Truth::Absent, &[NotFound, Ambiguous]),
-    (Truth::Absent, &[NotFound, Found]),
-    (Truth::Absent, &[Found]),
-    (Truth::Absent, &[Ambiguous]),
-    (Truth::Absent, &[]),
+const CASES: &[(&str, Truth, &[SignalVerdict])] = &[
+    ("present-01", Truth::Present, &[Found]),
+    ("present-02", Truth::Present, &[Found, Found]),
+    ("present-03", Truth::Present, &[Ambiguous, Found]),
+    ("present-04", Truth::Present, &[Found, NotFound]),
+    ("present-05", Truth::Present, &[Ambiguous, Ambiguous]),
+    ("present-06", Truth::Present, &[]),
+    ("absent-01", Truth::Absent, &[NotFound]),
+    ("absent-02", Truth::Absent, &[NotFound, Ambiguous]),
+    ("absent-03", Truth::Absent, &[NotFound, Found]),
+    ("absent-04", Truth::Absent, &[Found]),
+    ("absent-05", Truth::Absent, &[Ambiguous]),
+    ("absent-06", Truth::Absent, &[]),
 ];
 
 fn ratio(n: u32, d: u32) -> Option<f64> {
@@ -63,11 +63,19 @@ fn score(outcomes: impl IntoIterator<Item = (Truth, MatchKind)>) -> Value {
 
 #[test]
 fn synthetic_vote_report() {
-    let result = score(
-        CASES
-            .iter()
-            .map(|&(truth, votes)| (truth, aggregate(votes.iter().copied()))),
-    );
+    let mut cases = Vec::new();
+    let mut ids = std::collections::BTreeSet::new();
+    let mut result = score(CASES.iter().map(|&(id, truth, votes)| {
+        assert!(ids.insert(id), "duplicate fixture {id}");
+        let expected = match truth {
+            Truth::Present => MatchKind::Found,
+            Truth::Absent => MatchKind::NotFound,
+        };
+        let observed = aggregate(votes.iter().copied());
+        cases.push(json!({"id": id, "expected": expected, "observed": observed}));
+        (truth, observed)
+    }));
+    result["cases"] = Value::Array(cases);
     println!("QUALITY_JSON={result}");
     assert_eq!(result["total"], CASES.len());
 }

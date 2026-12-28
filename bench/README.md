@@ -13,21 +13,41 @@ datacenter IP, country, network conditions) for one number to mean much.
 
 For each tool we run the same `(username, site-list)` job and compare the
 tool's verdicts against a small **ground-truth** dataset of
-`(username, site, expected)` triples. The dataset is derived from Adler's
-registry `known_present` field — authoritative "this username exists on this
-site" pairs we keep validated with `adler --doctor` — plus a handful of
-**synthetic-nonsense** usernames known not to exist anywhere.
+`(username, site, expected)` triples. Positive labels come from registry
+`known_present` examples and negative labels use generated usernames.
+These are assumptions for this dataset. Neither source guarantees an
+independent or current ground truth.
 
-Metrics:
+## Scoring saved results offline
 
-- **Recall** — true positives / (true positives + false negatives).
-  *Did the tool find the accounts we know exist?*
-- **Precision** — true positives / (true positives + false positives).
-  *When the tool said Found, was it right?*
-- **Wall-clock** — end-to-end seconds per `(tool, username)` invocation.
-- **Uncertain rate** *(Adler only)* — fraction of cases where Adler reports
-  `Uncertain(reason)` rather than a binary verdict. The other tools don't
-  have this concept; for them every case lands as found or notfound.
+Run `python3 bench/analyze.py` from the repository root to read existing
+normalized results without invoking tools. Run the synthetic tests with
+`python3 -m unittest discover -s bench -p 'test_analyze.py'`.
+
+Every tool starts with the same labelled cohort. Each labelled case contributes once
+to TP, FN, FP, TN, Uncertain or Missing. Uncertain means an explicit
+abstention. Missing covers absent runs, omitted sites, null verdicts and
+failed runs. The Errors column counts affected cases within Missing.
+An unrecorded tool has every case missing.
+
+| Metric | Calculation |
+| --- | --- |
+| Decision coverage | Binary decisions divided by all labelled cases, also shown within each class |
+| Decided recall | TP / (TP + FN) |
+| Precision | TP / (TP + FP) |
+| Decided false positive rate (FPR) | FP / (TN + FP) |
+| Mean wall time | One sample per successful timed run with a non-null verdict on at least one labelled pair |
+
+A dash marks an undefined rate or unavailable timing. In particular, a
+tool can have 100% precision and no decided negatives. Its decided FPR
+is then undefined. Compare coverage alongside every rate.
+
+Invalid labels, malformed normalized files, duplicate cases, duplicate
+JSON keys and repeated results for one tool and user fail analysis with
+exit code 2. Fix the reported input before relying on the report. An
+input error leaves any previous report in place. If there are no matching
+verdicts at all, analysis writes the missing counts and also exits 2.
+Raw files ending in `.raw.json` are outside the normalized dataset.
 
 ## What this is NOT
 
@@ -109,14 +129,10 @@ bench/
 
 ## Honest limits
 
-- The dataset is small by ML standards — roughly 20 usernames × 30 sites =
-  600 labeled cases. Confidence intervals are wide; the report prints `n =`
-  per row so this is obvious.
-- Ground truth is derived from Adler's own `known_present`. That's a bias
-  toward Adler in the sense that we picked sites where we already verified
-  the username exists. We mitigate by running the **same** `(user, site)`
-  pairs through every tool: if a tool fails to find a known-present account,
-  that's a real recall miss, not measurement bias.
+- The report gives the actual number of labelled cases in the input file.
+  This small, deliberately selected dataset cannot estimate accuracy across
+  the registry. Using the same pairs for each tool leaves selection bias
+  from Adler's own examples in place.
 - All tools share the network conditions of the machine that runs the
   harness. A US residential IP gives different numbers than a Frankfurt
   datacenter IP. We do not normalize for this — record your scan source in
@@ -130,5 +146,5 @@ bench/
 
 Run the harness on your machine, attach the resulting `RESULTS.md` plus a
 note of your scan source (residential / datacenter / country / approximate
-RTT) when discussing numbers in issues or pull requests. The harness prints
-all four into `RESULTS.md`'s header so it travels with the data.
+RTT) when discussing numbers in issues or pull requests.
+Add this context manually when sharing results.

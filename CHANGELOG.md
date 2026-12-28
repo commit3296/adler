@@ -10,6 +10,12 @@ pre-1.0 bump rules.
 ## [Unreleased]
 
 ### Fixed
+- Bundled registry merges preserve restrictions on overlapping entries
+  and canonical targets. Eight additional entries are hidden by default.
+  The default list has 2,205 entries. All 2,246 enabled entries remain available.
+- Offline scoring rejects malformed and duplicate cases and reports missing
+  results, class coverage and timing support. CI compares each synthetic
+  verdict against the reviewed v0.18.0 baseline and verifies report inputs.
 - CLI, Web and MCP validate saved history consistently. Duplicate scan IDs
   cannot increase confidence. Invalid neighbors no longer hide valid results.
 - Saved reports stop at the selected scan. Diffs, timelines and watch mode

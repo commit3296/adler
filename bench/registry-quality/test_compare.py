@@ -1,27 +1,42 @@
-"""Offline comparisons use invented counts and no registry records."""
+"""Offline comparisons use synthetic outcomes and local source fingerprints."""
 
+import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 
-from compare import compare, load
+from compare import ROOT, compare, load
 from metadata import FIELDS, FILES
+
+
+VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+INPUTS = {name: hashlib.sha256((ROOT / "adler-core/data" / name).read_bytes()).hexdigest()
+          for name in FILES}
 
 
 def report(**counts):
     row = dict.fromkeys(FIELDS, 0)
     row.update(entries=1, source_tag_missing=1, freshness_unknown=1, known_present_missing=1)
     return {
-        "version": "fixture",
+        "version": f"v{VERSION} (working tree)",
+        "release_commit": None,
+        "input_sha256": INPUTS.copy(),
         "suite_sha256": "a" * 64,
         "metadata_script_sha256": "c" * 64,
         "metadata": {"schema_version": 1, "files": {f: row.copy() for f in FILES},
                      "totals": {key: value * len(FILES) for key, value in row.items()}},
-        "synthetic": dict({"tp": 8, "tn": 8, "fp": 1, "fn": 1,
-                           "uncertain_positive": 1, "uncertain_negative": 1}, **counts),
+        "synthetic": dict({"tp": 3, "tn": 3, "fp": 1, "fn": 1,
+                           "uncertain_positive": 2, "uncertain_negative": 2}, **counts),
+        "cases": [
+            {"id": f"{label}-{index:02}", "expected": expected, "observed": observed}
+            for label, expected, error in (("present", "found", "not_found"),
+                                           ("absent", "not_found", "found"))
+            for index, observed in enumerate([expected] * 3 + [error, "uncertain", "uncertain"], 1)
+        ],
     }
 
 
@@ -36,18 +51,20 @@ class ComparisonTests(unittest.TestCase):
         result = compare(report(), report())
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["synthetic_changes"], {})
-        result = compare(report(), report(tp=10, fn=0, uncertain_positive=0))
-        self.assertEqual(result["status"], "ok")
+        improved = report(tp=4, fn=0)
+        improved["cases"][3]["observed"] = "found"
+        result = compare(report(), improved)
+        self.assertEqual(result["status"], "review_required")
         self.assertEqual(result["synthetic_changes"]["fn"]["delta"], -1)
-        self.assertEqual(result["class_sizes"], {"positive": 10, "negative": 10})
+        self.assertEqual(result["class_sizes"], {"positive": 6, "negative": 6})
 
     def test_each_regression_blocks_independently(self):
         # Aggregate error and abstention totals can hide opposite class trends.
         for changes, key in [
-            (dict(fp=2, tn=7, fn=0, tp=9), "fp"),
-            (dict(fn=2, tp=7, fp=0, tn=9), "fn"),
-            (dict(uncertain_positive=2, fn=0), "uncertain_positive"),
-            (dict(uncertain_negative=2, fp=0), "uncertain_negative"),
+            (dict(fp=2, tn=2, fn=0, tp=4), "fp"),
+            (dict(fn=2, tp=2, fp=0, tn=4), "fn"),
+            (dict(uncertain_positive=3, fn=0), "uncertain_positive"),
+            (dict(uncertain_negative=3, fp=0), "uncertain_negative"),
         ]:
             with self.subTest(key=key):
                 result = compare(report(), report(**changes))
@@ -55,7 +72,7 @@ class ComparisonTests(unittest.TestCase):
                 self.assertEqual(result["regressions"], [key])
 
     def test_equal_total_different_class_sizes(self):
-        result = compare(report(), report(fp=2, tp=7))
+        result = compare(report(), report(fp=2, tp=2))
         self.assertEqual(result["status"], "incomparable")
         self.assertEqual(len(result["reasons"]), 2)
         self.assertNotIn("synthetic_changes", result)
@@ -97,14 +114,79 @@ class ComparisonTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         load(path)
 
+    def test_changed_case_ids_survive_equal_counts(self):
+        current = report()
+        a, b = current["cases"][0], current["cases"][3]
+        a["observed"], b["observed"] = b["observed"], a["observed"]
+        current["cases"].reverse()
+        result = compare(report(), current)
+        self.assertEqual(result["status"], "review_required")
+        self.assertEqual(result["synthetic_changes"], {})
+        self.assertEqual(result["case_changes"], {
+            "present-01": {"before": "found", "after": "not_found"},
+            "present-04": {"before": "not_found", "after": "found"},
+        })
+
+    def test_bad_cases_and_category_partitions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.json"
+            for key, value in [("expected", "not_found"), ("observed", "not_found"),
+                               ("observed", "invalid"), ("observed", None),
+                               ("id", "absent-02"), ("id", "unexpected")]:
+                bad = report()
+                bad["cases"][0][key] = value
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    path.write_text(json.dumps(bad))
+                    load(path)
+            missing = report(tp=2)
+            missing["cases"].pop(0)
+            path.write_text(json.dumps(missing))
+            with self.assertRaisesRegex(ValueError, "present-01"):
+                load(path)
+            for key in ("source_other", "disabled_other", "known_present_other", "source_extra"):
+                bad = report()
+                bad["metadata"]["files"][FILES[0]][key] = 1
+                bad["metadata"]["totals"][key] = 1
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, "categories"):
+                    path.write_text(json.dumps(bad))
+                    load(path)
+
+    def test_tagged_inputs_require_exact_commit_and_digests(self):
+        history = Path(__file__).with_name("history")
+        before, after = (load(history / f"v{tag}.json") for tag in ("0.16.0", "0.17.0"))
+        delta = compare(before, after)
+        self.assertEqual(delta["status"], "ok")
+        self.assertEqual(set(delta["changed_inputs"]), set(FILES))
+        self.assertEqual(compare(after, report())["status"], "incomparable")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.json"
+            for bad in [dict(after, release_commit="0" * 40), dict(after, release_commit=None),
+                        dict(after, input_sha256={}), dict(report(), release_commit="1" * 40),
+                        {k: v for k, v in after.items() if k != "release_commit"},
+                        {k: v for k, v in after.items() if k != "input_sha256"},
+                        {k: v for k, v in report().items() if k != "cases"}] + [
+                        dict(after, input_sha256={**after["input_sha256"], name: "1" * 64})
+                        for name in FILES]:
+                with self.subTest(version=bad["version"]), self.assertRaises(ValueError):
+                    path.write_text(json.dumps(bad))
+                    load(path)
+
     def test_cli_exit_codes_and_json(self):
         with tempfile.TemporaryDirectory() as directory:
             baseline = Path(directory) / "baseline.json"
             current = Path(directory) / "current.json"
             baseline.write_text(json.dumps(report()), encoding="utf-8")
+            regression = report(tn=2, fp=2)
+            regression["cases"][6]["observed"] = "found"
+            swapped = report()
+            swapped["cases"][0]["observed"] = "not_found"
+            swapped["cases"][3]["observed"] = "found"
             for data, code, status in [
                 (report(), 0, "ok"),
-                (report(tn=7, fp=2), 1, "regression"),
+                (regression, 1, "regression"),
+                (swapped, 1, "review_required"),
+                (dict(report(), release_commit="0" * 40), 2, "invalid"),
+                (dict(report(), input_sha256={}), 2, "invalid"),
                 (None, 2, "invalid"),
                 (dict(report(), suite_sha256="b" * 64), 3, "incomparable"),
                 (dict(report(), metadata_script_sha256="d" * 64), 3, "incomparable"),
