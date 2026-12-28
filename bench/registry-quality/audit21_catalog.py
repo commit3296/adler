@@ -3,9 +3,7 @@ import argparse
 from collections import Counter, defaultdict
 from datetime import date
 import json
-from pathlib import Path
 import subprocess
-import tempfile
 
 from metadata import DATA, FILES, labels
 from provenance import LEDGERS, read_json, run
@@ -119,26 +117,12 @@ def audit():
 
 
 def rust_report(*args):
-    """Link the small checker against Cargo's locked artifacts on this host."""
-    build = subprocess.check_output(
-        ["cargo", "build", "--offline", "--locked", "-p", "adler-core", "--message-format=json"],
+    """Let Cargo resolve the locked dependency graph and artifact paths."""
+    return subprocess.check_output(
+        ["cargo", "run", "--offline", "--locked", "--quiet", "-p", "adler-core",
+         "--example", "audit21_gates", "--", *args],
         cwd=DATA.parents[1], text=True,
     )
-    libraries = {}
-    for line in build.splitlines():
-        artifact = json.loads(line)
-        name = artifact.get("target", {}).get("name")
-        if name in {"regex", "adler_core"} and artifact["reason"] == "compiler-artifact":
-            libraries[name] = next(Path(f) for f in artifact["filenames"] if f.endswith(".rlib"))
-    with tempfile.TemporaryDirectory() as temp:
-        binary = Path(temp) / "audit21_gates"
-        subprocess.run([
-            "rustc", "--edition=2024", str(Path(__file__).with_name("audit21_gates.rs")),
-            "-L", f"dependency={libraries['regex'].parent}",
-            "--extern", f"regex={libraries['regex']}",
-            "--extern", f"adler_core={libraries['adler_core']}", "-o", str(binary),
-        ], check=True)
-        return subprocess.check_output([binary, *args], text=True)
 
 
 def rust_gates(cohorts):

@@ -1,4 +1,4 @@
-// Offline census using the release's registry loader and regex dependency.
+//! Offline census using the release's registry loader and regex dependency.
 use adler_core::{Registry, SiteFilter};
 use regex::Regex;
 use std::collections::HashSet;
@@ -51,14 +51,8 @@ fn review() {
     };
     let synthetic = Username::new("fixture").unwrap();
     for (source, raw) in [
-        (
-            Source::Base,
-            include_str!("../../adler-core/data/sites.json"),
-        ),
-        (
-            Source::WhatsMyName,
-            include_str!("../../adler-core/data/sites_wmn.json"),
-        ),
+        (Source::Base, include_str!("../data/sites.json")),
+        (Source::WhatsMyName, include_str!("../data/sites_wmn.json")),
     ] {
         let registry = Registry::from_json_str(raw).unwrap();
         let ledger = Ledger::bundled(source).unwrap();
@@ -72,22 +66,22 @@ fn review() {
             }
         }
         for (site, row) in registry.sites().iter().zip(ledger.rows) {
-            assert!(site.name == row.name);
-            let state = match &site.regex_check {
-                None => "none",
-                Some(pattern) => match Regex::new(pattern) {
-                    Ok(re) if !pattern.trim().is_empty() => {
-                        if site.known_present.as_ref().is_some_and(|examples| {
-                            !examples.as_slice().iter().any(|value| re.is_match(value))
-                        }) {
-                            "conflict"
-                        } else {
-                            "compiled"
+            assert_eq!(site.name, row.name);
+            let state =
+                site.regex_check
+                    .as_ref()
+                    .map_or("none", |pattern| match Regex::new(pattern) {
+                        Ok(re) if !pattern.trim().is_empty() => {
+                            if site.known_present.as_ref().is_some_and(|examples| {
+                                !examples.as_slice().iter().any(|value| re.is_match(value))
+                            }) {
+                                "conflict"
+                            } else {
+                                "compiled"
+                            }
                         }
-                    }
-                    _ => "unsupported",
-                },
-            };
+                        _ => "unsupported",
+                    });
             assert_eq!(
                 site.eligibility_error(&synthetic) == Some(UncertainReason::UnsupportedConstraint),
                 state == "unsupported"
