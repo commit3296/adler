@@ -263,3 +263,44 @@ a sample value establishes verification. See the
 [measurement review](../../docs/v0.19.0-measurement.md) for denominators
 and the [legacy scoring contract](../README.md#scoring-saved-results-offline)
 for missing results, abstentions, timing and cohort coverage.
+
+### Build the aggregate v0.21 report
+
+The [preview](../../docs/evidence/v0.21.0/v0.21.0-preview.json) records
+its exact source revision. Use Python 3.11+ from the repository root.
+All inputs are local. The command rejects dirty report inputs. Redirect
+the output outside the checkout.
+
+```sh
+python3 bench/registry-quality/quality09.py --check
+rev=$(python3 -c 'import json; print(json.load(open("docs/evidence/v0.21.0/v0.21.0-preview.json"))["revision"])')
+tmp=$(mktemp -d)
+git clone --quiet --local . "$tmp/source"
+git -C "$tmp/source" checkout --quiet --detach "$rev"
+python3 "$tmp/source/bench/registry-quality/quality09.py" --preview > "$tmp/preview.json"
+cmp docs/evidence/v0.21.0/v0.21.0-preview.json "$tmp/preview.json"
+```
+
+For the stable download use a clean checkout at the actual `v0.21.0`
+tag, with the workspace version already updated. Run the following in
+that checkout after the tag exists.
+
+```sh
+tmp=$(mktemp -d)
+PYTHONHASHSEED=1 python3 bench/registry-quality/quality09.py --release > "$tmp/v0.21.0.json"
+PYTHONHASHSEED=2 python3 bench/registry-quality/quality09.py --release > "$tmp/repeat.json"
+cmp "$tmp/v0.21.0.json" "$tmp/repeat.json"
+shasum -a 256 "$tmp/v0.21.0.json" "$tmp/repeat.json"
+```
+
+The generator refuses release mode if the workspace version or tag target
+differs. Keep the preview archive immutable. Copy the new bytes to the
+documentation repository, update its version and digest checks and remove
+the pending-tag notice before publication. Run `npm run build` and
+`npm run check:quality` there.
+
+Each receipt is SHA-256 over its section without `receipt`, serialized as
+compact UTF-8 JSON in insertion order. The download includes hashes of
+the source files. The receipt binds the titles, notes, metrics and source
+digests. It changes when wording changes. Fixture equality is a separate
+requirement for comparing like populations. Do not combine cohort sizes.

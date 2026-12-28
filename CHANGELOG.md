@@ -9,6 +9,10 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+### Added
+- An aggregate quality report separates registry coverage, rule validation,
+  regression checks, synthetic outcomes and local history performance.
+
 ### Changed
 - History lists and reports can use up to three additional reader threads
   across requests. They retain the existing JSON format and revision rules.

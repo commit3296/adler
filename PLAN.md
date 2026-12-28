@@ -60,7 +60,8 @@ response controls and saved-history comparisons. [Stage 07](docs/v0.21.0-stage07
 checks uncertainty reasons and execution counts across clients.
 [Stage 08](docs/v0.21.0-stage08.md) adds paired history measurements.
 The [reader optimization](docs/v0.21.0-history-optimization.md) keeps
-the performance budget open until dedicated-host verification. Stage 09 covers the quality report.
+the performance budget open until dedicated-host verification. [Stage 09](docs/v0.21.0-stage09.md) generates the aggregate quality preview.
+Stage 10 covers release rehearsal and the tag-based rebuild.
 
 The [v0.20.0 plan](docs/v0.20.0-roadmap.md) and
 [index experiment](docs/v0.20.0-index.md) remain historical references.
