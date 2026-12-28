@@ -167,6 +167,11 @@ jobs:
           python3 scripts/audit_history_compat.py target/debug/adler --check
           python3 scripts/audit_ephemeral.py target/debug/adler
 
+      - name: Compare frozen response controls and saved projections
+        run: |
+          python3 bench/registry-quality/lab06.py > "$RUNNER_TEMP/stage06.json"
+          cmp docs/evidence/v0.21.0/stage06.json "$RUNNER_TEMP/stage06.json"
+
       - name: MCP stdio and HTTP probes
         env:
           ADLER_BIN: target/debug/adler

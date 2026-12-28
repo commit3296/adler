@@ -37,6 +37,30 @@ python3 scripts/audit_report_order.py target/debug/adler --check
 python3 scripts/audit_result_integrity.py target/debug/adler --check
 ```
 
+### Reproduce the stage 06 comparison
+
+Use a default host build with the Web assets already built. The commands
+require the local v0.20.0 tag and cached Cargo dependencies. Run the
+historical replay when reviewing the baseline. It builds in a temporary
+directory and verifies all frozen observations. CI runs the candidate
+and compares the full JSON including every paired transition.
+
+```sh
+(
+  set -e
+  report=$(mktemp)
+  trap 'rm -f "$report"' EXIT
+  python3 bench/registry-quality/lab06.py --replay
+  python3 bench/registry-quality/lab06.py > "$report"
+  cmp docs/evidence/v0.21.0/stage06.json "$report"
+)
+```
+
+The [stage 06 report](../../docs/v0.21.0-stage06.md) separates 30 decoded
+response controls from 180 saved cases and 40 related variants. Review
+source lineage, eligibility, denominators and every changed reason before
+updating a pinned result. A missing observation or failed run blocks CI.
+
 ### Check the invariant suite
 
 The [v2 manifest](invariants-v2.json) preserves the 18 original scenarios
