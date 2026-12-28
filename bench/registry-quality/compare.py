@@ -91,7 +91,7 @@ def git_bytes(*args):
 
 def validate_provenance(data):
     version = data["version"]
-    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?: \(working tree\))?", version):
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:(?:-rc\.[1-9][0-9]*)? \(working tree\))?", version):
         raise ValueError("expected a release tag or working tree version")
     inputs = data.get("input_sha256")
     if not isinstance(inputs, dict) or set(inputs) != set(FILES):

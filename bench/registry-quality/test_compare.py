@@ -8,8 +8,9 @@ import sys
 import tempfile
 import tomllib
 import unittest
+from unittest.mock import patch
 
-from compare import ROOT, compare, load
+from compare import ROOT, compare, load, validate_provenance
 from metadata import FIELDS, FILES
 
 
@@ -41,6 +42,21 @@ def report(**counts):
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_candidate_is_only_valid_as_the_matching_working_tree(self):
+        with tempfile.TemporaryDirectory() as temp, patch("compare.ROOT", Path(temp)):
+            root = Path(temp)
+            (root / "Cargo.toml").write_text('[workspace.package]\nversion = "0.19.0-rc.1"\n')
+            data = root / "adler-core/data"
+            data.mkdir(parents=True)
+            for name in FILES:
+                (data / name).write_bytes((ROOT / "adler-core/data" / name).read_bytes())
+            candidate = dict(report(), version="v0.19.0-rc.1 (working tree)")
+            validate_provenance(candidate)
+            with self.assertRaisesRegex(ValueError, "disagrees with Cargo.toml"):
+                validate_provenance(dict(candidate, version="v0.19.0-rc.2 (working tree)"))
+            with self.assertRaisesRegex(ValueError, "expected a release tag"):
+                validate_provenance(dict(candidate, version="v0.19.0-rc.1"))
+
     def test_changed_audit_has_no_metadata_delta(self):
         current = dict(report(), metadata_script_sha256="d" * 64)
         result = compare(report(), current)
