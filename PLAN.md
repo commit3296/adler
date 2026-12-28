@@ -17,23 +17,19 @@ modern terminal UX, AI-agent-ready surface.
 
 ## Now
 
-The [v0.19.0 roadmap](docs/v0.19.0-roadmap.md) prioritizes trustworthy
-reports, cancellation, cache integrity, catalog restrictions and test
-quality. All eight implementation stages are complete locally. Review
-the [runtime measurements](bench/runtime/README.md) and finish the
-[release checklist](docs/v0.19.0-roadmap.md#release-checklist) before tagging.
-The [v0.18.0 release](https://github.com/commit3296/adler/releases/tag/v0.18.0)
-is the baseline. Its history fixes covered retained rows and request
-context. The new audit found separate issues with duplicate files and
-incomplete observations.
+The [v0.19.0 release](https://github.com/commit3296/adler/releases/tag/v0.19.0)
+aligns saved history across clients, handles cancellation and shared
+cache writes, and preserves registry restrictions. See the
+[release checklist](docs/v0.19.0-roadmap.md#release-checklist) and
+[platform rehearsal](docs/v0.19.0-rc.1.md).
 
-The v0.18.0 workspace contains four crates.
+The v0.19.0 workspace contains four crates.
 
 - **`adler-core`** owns the registry, scan engine, evidence, confidence
   scoring, identity clusters and investigation reports. The base registry
   has 1,837 enabled and 63 disabled entries. The WhatsMyName supplement
   has 673 enabled and 2 disabled entries. These are pre-merge counts.
-  Removing 264 overlaps leaves 2,246 enabled entries. Default filters list 2,213 in v0.18.0 and 2,205 in development.
+  Removing 264 overlaps leaves 2,246 enabled entries. Default filters list 2,213 in v0.18.0 and 2,205 in v0.19.0.
   See [registry health baselines](docs/registry-health-baselines.md)
   for dated measurements and their limitations.
 - **`adler-cli`** provides the `adler` executable, registry diagnostics,
@@ -57,12 +53,11 @@ in the [changelog](CHANGELOG.md) before publishing.
 
 ## Next
 
-1. Make one saved observation count once across CLI, Web and MCP.
-2. Ensure cancellation terminates work and cache clears survive stale writes.
-3. Distinguish a missing observation from an explicit negative verdict.
-4. Review conflicting registry restrictions and account for every labelled
-   test case. Follow the [acceptance checks](docs/v0.19.0-roadmap.md#implementation-order)
-   before expanding the registry or adding features.
+1. Investigate the slowest history reads and startup outliers in the
+   [runtime measurements](docs/v0.19.0-dependencies.md#runtime-comparison).
+2. Review missing registry attribution and freshness data before
+   expanding the catalog. Keep synthetic verdicts separate from estimates
+   of live accuracy.
 
 Keep the [registry reliability](docs/registry-reliability-roadmap.md)
 and [identity graph](docs/identity-graph-roadmap.md) plans for follow-up.
@@ -141,3 +136,5 @@ the per-commit detail.
   browser profiles and schema 5 for scan history and reports.
 - **v0.18** — consistent history and reports, keyboard controls and
   verified release archives.
+- **v0.19** — saved evidence, cancellation, cache coordination,
+  registry validation and case-level quality comparisons.

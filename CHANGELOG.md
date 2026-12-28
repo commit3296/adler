@@ -11,15 +11,18 @@ pre-1.0 bump rules.
 
 ## [0.19.0](https://github.com/commit3296/adler/compare/v0.18.0...v0.19.0) - 2026-12-28
 
-### Fixed
-- [**breaking**] preserve saved evidence, cancellation and registry integrity for v0.19.0 ([#230](https://github.com/commit3296/adler/pull/230))
-- support release-plz API checks on source-only checkouts ([#231](https://github.com/commit3296/adler/pull/231))
+### Breaking changes and upgrade notes
+- Update clients to handle terminal cancellation and HTTP 429. Upgrade
+  all processes sharing a cache together. Keep existing schema 5 history.
+  Review custom registry metadata before upgrading.
 
 ### Added
-- A [local Web benchmark](bench/runtime/README.md) compares startup,
+- A [local Web benchmark](https://github.com/commit3296/adler/blob/v0.19.0/bench/runtime/README.md) compares startup,
   history reads, graceful shutdown, CPU time and peak memory with v0.18.0.
 
 ### Fixed
+- Support API documentation checks in a source-only checkout without
+  requiring generated Web files. Release builds still embed the frontend.
 - Enable TLS on the WebSocket dependency used by chromiumoxide. Previously
   Cargo enabled TLS on a separate copy, leaving secure connections without it.
 - Bundled registry merges preserve restrictions on overlapping entries
@@ -39,14 +42,14 @@ pre-1.0 bump rules.
 
 ### Changed
 - Refresh Rust, fuzz, Web and CI dependencies while keeping Rust 1.88
-  and SolidJS 1.x. See the [dependency review](docs/v0.19.0-dependencies.md).
+  and SolidJS 1.x. See the [dependency review](https://github.com/commit3296/adler/blob/v0.19.0/docs/v0.19.0-dependencies.md).
 - The schema and Rust registry loader enforce the same metadata rules
   before merging. Older custom registries may need to remove explicit
   nulls, trim and deduplicate tags or supply reasons for disabled rows.
-  See [migration notes](docs/v0.19.0-registry.md#metadata-compatibility).
+  See [migration notes](https://github.com/commit3296/adler/blob/v0.19.0/docs/v0.19.0-registry.md#metadata-compatibility).
 - Clients should handle the terminal `cancelled` status and SSE event.
   MCP history exposes creation times and a skipped-file count. See the
-  [compatibility notes](docs/v0.19.0-roadmap.md#implementation-status-unreleased).
+  [compatibility notes](https://github.com/commit3296/adler/blob/v0.19.0/docs/v0.19.0-roadmap.md#implementation-status-unreleased).
 
 ## [0.18.0](https://github.com/commit3296/adler/compare/v0.17.0...v0.18.0) - 2026-12-27
 
@@ -541,6 +544,6 @@ Pass `&BTreeMap::new()` from callers that don't need custom headers.
 
 Initial public release.
 
-[Unreleased]: https://github.com/commit3296/adler/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/commit3296/adler/compare/v0.19.0...HEAD
 [0.2.0]: https://github.com/commit3296/adler/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/commit3296/adler/releases/tag/v0.1.0

@@ -79,7 +79,7 @@ The [offline quality checks](bench/registry-quality/) compare metadata
 completeness and synthetic verdicts across releases. The
 [quality report](https://adler-docs.pages.dev/quality/) explains the results.
 
-The [registry health checks](https://github.com/commit3296/adler/blob/v0.18.0/docs/registry-health-baselines.md)
+The [registry health checks](https://github.com/commit3296/adler/blob/v0.19.0/docs/registry-health-baselines.md)
 use sample accounts. To interpret a test, check the date, sample size and
 number of uncertain outcomes before drawing conclusions about coverage.
 
@@ -132,7 +132,7 @@ transparency log). The signature (`.sig`) and certificate (`.pem`) are
 uploaded alongside each archive on the release page.
 
 ```bash
-TAG=v0.18.0                                  # or whichever release
+TAG=v0.19.0                                  # or whichever release
 ARCHIVE=adler-x86_64-unknown-linux-gnu.tar.gz
 
 # Pull the archive + its signature + certificate from the release.
@@ -381,7 +381,7 @@ own runtime.
 
 ```toml
 [dependencies]
-adler-core = "0.18"
+adler-core = "0.19"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
