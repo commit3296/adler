@@ -24,11 +24,15 @@ impl PersistedScan {
     /// Opaque to clients. Excludes unrelated extensions of the source JSON.
     #[must_use]
     pub fn revision(&self) -> String {
-        use std::fmt::Write;
-        let bytes = serde_json::to_vec(self).expect("scan fields serialize to JSON");
+        // Reserve once for typical rows. Never size this from a declared
+        // site_count, which can be arbitrarily large in imported history.
+        let mut bytes = Vec::with_capacity(256 + 384 * self.outcomes.len().min(128));
+        serde_json::to_writer(&mut bytes, self).expect("scan fields serialize to JSON");
         let mut revision = String::with_capacity(64);
+        let hex = b"0123456789abcdef";
         for byte in Sha256::digest(bytes) {
-            write!(revision, "{byte:02x}").expect("writing to a string cannot fail");
+            revision.push(char::from(hex[usize::from(byte >> 4)]));
+            revision.push(char::from(hex[usize::from(byte & 15)]));
         }
         revision
     }
@@ -150,6 +154,7 @@ pub(crate) async fn retry(
 mod tests {
     use super::*;
     use crate::persist;
+    use std::fmt::Write;
     use std::fs;
     use tempfile::TempDir;
 
@@ -165,6 +170,23 @@ mod tests {
         })).unwrap();
         scan.refresh_derived_fields();
         scan
+    }
+
+    #[test]
+    fn revision_matches_original_json_bytes_across_buffer_sizes() {
+        let mut scan = fixture();
+        scan.site_count = usize::MAX;
+        scan.username = "ä\n\"".into();
+        let row = scan.outcomes[0].clone();
+        for count in [0, 1, 32, 128, 260] {
+            scan.outcomes.resize(count, row.clone());
+            let digest = Sha256::digest(serde_json::to_vec(&scan).unwrap());
+            let mut expected = String::new();
+            for byte in digest {
+                write!(expected, "{byte:02x}").unwrap();
+            }
+            assert_eq!(scan.revision(), expected);
+        }
     }
 
     #[tokio::test]

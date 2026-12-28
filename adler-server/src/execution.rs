@@ -1,8 +1,6 @@
 //! Accounting is separate from row verdicts. A filtered site is never
 //! an absent profile, and cancellation cannot manufacture result rows.
-use std::collections::HashSet;
-
-use adler_core::{CheckOutcome, MatchKind, integrity};
+use adler_core::{CheckOutcome, integrity};
 use serde::{Deserialize, Serialize};
 
 use crate::PersistedScan;
@@ -59,17 +57,19 @@ impl ExecutionCounts {
         requested: usize,
         catalog_size: Option<usize>,
         outcomes: &[CheckOutcome],
+        status: ExecutionStatus,
+    ) -> Self {
+        let (received, completed) = integrity::decision_counts(outcomes);
+        Self::from_counts(requested, catalog_size, received, completed, status)
+    }
+
+    fn from_counts(
+        requested: usize,
+        catalog_size: Option<usize>,
+        received: usize,
+        completed: usize,
         mut status: ExecutionStatus,
     ) -> Self {
-        let received = outcomes
-            .iter()
-            .map(integrity::identity)
-            .collect::<HashSet<_>>()
-            .len();
-        let completed = integrity::decisions(outcomes)
-            .values()
-            .filter(|row| row.kind != MatchKind::Uncertain)
-            .count();
         // Underdeclared legacy scopes must not truncate distinct results.
         let selected = requested.max(received);
         let excluded = catalog_size.and_then(|size| size.checked_sub(selected));
@@ -97,6 +97,24 @@ impl ExecutionCounts {
 }
 
 impl PersistedScan {
+    /// Only for fresh history projections after normalization and recounting.
+    /// Every repeated or invalid site has an integrity diagnostic. On clean
+    /// input the recomputed row summary is already a distinct-site summary.
+    pub(crate) fn validated_execution(&self) -> ExecutionCounts {
+        if self.integrity.is_some() {
+            return self.execution();
+        }
+        ExecutionCounts::from_counts(
+            self.site_count,
+            self.request_context
+                .as_ref()
+                .and_then(|scope| scope.catalog_size),
+            self.outcomes.len(),
+            self.summary.found + self.summary.not_found,
+            ExecutionStatus::Finished,
+        )
+    }
+
     /// Recompute execution counts from source scope and interpreted rows.
     #[must_use]
     pub fn execution(&self) -> ExecutionCounts {
@@ -137,6 +155,29 @@ mod tests {
                 (result.completed, result.unresolved, result.excluded),
                 (0, 1, None)
             );
+        }
+    }
+
+    #[test]
+    fn fresh_projection_matches_full_count_even_when_stored_totals_lie() {
+        let found = row("a", "found");
+        let mut unknown = row("b", "uncertain");
+        unknown.reason = Some(adler_core::UncertainReason::Deadline);
+        for outcomes in [
+            vec![],
+            vec![found.clone(), unknown, row("c", "not_found")],
+            vec![found.clone(), found.clone()],
+            vec![found, row("a", "not_found")],
+            vec![row(" ", "found"), row("b", "uncertain")],
+        ] {
+            let value = serde_json::json!({
+                "schema_version":5, "scan_id":"fixture", "created_at_ms":1, "elapsed_ms":1,
+                "username":"fixture", "site_count":3, "outcomes":outcomes,
+                "summary":{"found":999,"not_found":999,"uncertain":999}
+            });
+            let scan = crate::history_store::decode(value, "fixture").unwrap().scan;
+            assert!(scan.summary_mismatch);
+            assert_eq!(scan.validated_execution(), scan.execution());
         }
     }
 

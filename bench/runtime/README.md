@@ -143,3 +143,35 @@ checkpoint path and output `retry.json`. Add `--retry retry.json` to the
 budget command to include that round. It must match the original build
 hashes, machine, fixtures, isolation and sampling plan. The original error
 remains a blocker. No partial samples enter the paired comparisons.
+
+### Comparing the optimized reader with stage 08
+
+Build the pre-optimization executable from `bc2b7a5` with the same
+release profile, target and feature set. Add `--before "$ADLER_STAGE08"`
+to the read command above. This rotates four builds and checks SHA-256
+of the complete response bytes for each route across the two candidate
+builds, including warmups and repeated requests. A mismatch fails the
+round. The earlier releases have different JSON contracts and are checked
+on shared fields only.
+
+The new runner splits connection setup, request send and response headers
+in failure records. Successful samples report connection setup within
+`headers_ms`. The serial phase profiler disables helper threads so that
+all clocks run on the profiling thread. Use HTTP measurements for the
+end-to-end effect of concurrency. See the
+[follow-up measurements](../../docs/v0.21.0-history-optimization.md).
+
+For a separate view of repeated reads over established connections, run
+
+```sh
+python3 bench/runtime/steady08.py --before "$ADLER_STAGE08" \
+  --candidate target/release/adler > steady.json
+```
+
+Each round starts one server per build and opens one HTTP connection
+per server. Automatic reconnects are disabled. The client alternates
+the leading build and measures each request through receipt of the last
+byte before validating responses. Keep this diagnostic separate from
+the fresh-connection budget. The `before_diagnostics` field of the main
+budget compares only rounds where both candidate builds completed every
+trial. An older release failure still disqualifies the full round.

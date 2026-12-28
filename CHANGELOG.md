@@ -10,6 +10,8 @@ pre-1.0 bump rules.
 ## [Unreleased]
 
 ### Changed
+- History lists and reports can use up to three additional reader threads
+  across requests. They retain the existing JSON format and revision rules.
 - Inconclusive checks now include a reason. Rust consumers should handle
   `InconclusiveEvidence`, `InvalidInput` and `UnknownHistorical`. CSV uses
   stable reason codes. MCP scan rows add `reason_code` and `reason_category`.

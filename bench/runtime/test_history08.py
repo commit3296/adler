@@ -102,3 +102,24 @@ class HistoryTests(unittest.TestCase):
             for summary in summaries.values():
                 self.assertEqual(summary["total_ms"]["median"], 3)
                 self.assertEqual(summary["count"], 3)
+
+    def test_before_arm_is_distinct_and_balanced(self):
+        binaries = builds()
+        binaries["before"] = dict(binaries["candidate"], sha256="stage08")
+        h.check_builds(binaries)
+        orders = [h.order(i, tuple(binaries)) for i in range(8)]
+        self.assertEqual(len(set(orders)), 8)
+        for column in zip(*orders):
+            for name in binaries:
+                self.assertEqual(column.count(name), 2)
+        binaries["before"]["sha256"] = binaries["candidate"]["sha256"]
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            h.check_builds(binaries)
+
+    def test_changed_projection_rejected_across_processes_and_modes(self):
+        expected = {}
+        reads = {"cold_list": {"digest": "original"}, "warm_list": {"digest": "original"}}
+        h.verify_projection(expected, "list", reads)
+        for op in reads:
+            with self.assertRaisesRegex(ValueError, op):
+                h.verify_projection(expected, "list", {**reads, op: {"digest": "changed"}})

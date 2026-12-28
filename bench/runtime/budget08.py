@@ -24,6 +24,27 @@ def stats(samples, key):
     return dict(median=median(values), p95=values[38], max=values[-1])
 
 
+def before_diagnostics(campaigns):
+    """Separate two-build comparison. Never used to qualify the release budget."""
+    pairs = []
+    for number, r in enumerate((r for c in campaigns for r in c["rounds"]), 1):
+        if any(f["variant"] in ("before", "candidate") for f in r["failures"]):
+            continue
+        for operation in history08.OPERATIONS:
+            times = {}
+            peak = {}
+            for variant in ("before", "candidate"):
+                raw = r["samples"][variant][operation]
+                require([s["run"] for s in raw] == list(range(4, 45)), "missing or duplicate read")
+                times[variant] = stats(raw, "total_ms")
+                peak[variant] = stats(raw, "peak_rss_bytes")["max"]
+            change = {s: round(100 * (times["candidate"][s] / times["before"][s] - 1), 2)
+                      for s in STATS}
+            pairs.append(dict(round=number, operation=operation, times_ms=times,
+                              change_percent=change, peak_rss_bytes=peak))
+    return pairs
+
+
 def compare(reads, saves, retry=None):
     for data in (reads, saves):
         require((data["samples"], data["warmup"]) == (41, 3), "sample plan mismatch")
@@ -98,7 +119,7 @@ def compare(reads, saves, retry=None):
             for op, ref in (("list", "v19"), ("get", "v20")):
                 name = f"{mode}_{op}"
                 runs = {}
-                for variant in ("v19", "v20", "candidate"):
+                for variant in reads["binaries"]:
                     raw = r["samples"][variant][name]
                     summary = r["summary"][variant][name]
                     require([s["run"] for s in raw] == list(range(4, 45)), "missing or duplicate read")
@@ -109,6 +130,8 @@ def compare(reads, saves, retry=None):
                     runs[variant] = dict(samples=raw, summary=summary,
                                          peak_rss_bytes=summary["peak_rss_bytes"]["max"])
                 add(op, mode, number, ref, [runs[ref], runs["candidate"]], "total_ms")
+    if "before" in reads["binaries"]:
+        result["before_diagnostics"] = before_diagnostics(campaigns)
 
     runs = {(r["round"], r["mode"], r["files"], r["binary"]): r for r in saves["runs"]}
     require(len(runs) == len(saves["runs"]) == 24, "save rounds")

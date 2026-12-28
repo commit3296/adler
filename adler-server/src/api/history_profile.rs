@@ -28,6 +28,12 @@ thread_local! {
     static CLOCK: RefCell<Option<Clock>> = const { RefCell::new(None) };
 }
 
+// Attribution is thread-local. Profile the serial path and measure actual
+// parallel request latency separately through the release loopback runner.
+pub(crate) fn active() -> bool {
+    CLOCK.with_borrow(Option::is_some)
+}
+
 pub(crate) fn begin(next: &'static str) {
     CLOCK.with_borrow_mut(|slot| {
         if let Some(clock) = slot {
@@ -130,7 +136,7 @@ async fn history_phases() {
         "{}",
         json!({
             "fixture_sha256":hash, "warmup":warmup, "samples":samples.len(),
-            "kind":"in_process_warm", "phases":stats, "samples_ns":samples,
+            "kind":"in_process_warm", "workers":1, "phases":stats, "samples_ns":samples,
         })
     );
 }

@@ -139,13 +139,17 @@ pub enum ClusterReason {
     HistoricalCoOccurrence,
 }
 
-/// Build deterministic identity clusters from scan outcomes.
-///
-/// Only `Found` outcomes with structured `profile_evidence` are considered.
-/// The supplied `username` is copied into each observed profile, but username
-/// equality is never used as a linking signal.
-#[must_use]
-pub fn build_identity_clusters(username: &str, outcomes: &[CheckOutcome]) -> Vec<IdentityCluster> {
+fn observed_profiles(username: &str, outcomes: &[CheckOutcome]) -> Vec<ObservedProfile> {
+    // Without two potential members no group can form. If a group is
+    // possible, pass ALL rows to decisions so conflicts remain visible.
+    if outcomes
+        .iter()
+        .filter(|row| row.kind.is_found() && !row.profile_evidence.is_empty())
+        .nth(1)
+        .is_none()
+    {
+        return Vec::new();
+    }
     let mut profiles: Vec<ObservedProfile> = crate::integrity::decisions(outcomes)
         .into_values()
         .filter_map(|outcome| ObservedProfile::from_outcome(username, outcome))
@@ -157,6 +161,17 @@ pub fn build_identity_clusters(username: &str, outcomes: &[CheckOutcome]) -> Vec
             .then_with(|| left.url.cmp(&right.url))
     });
 
+    profiles
+}
+
+/// Build deterministic identity clusters from scan outcomes.
+///
+/// Only `Found` outcomes with structured `profile_evidence` are considered.
+/// The supplied `username` is copied into each observed profile, but username
+/// equality is never used as a linking signal.
+#[must_use]
+pub fn build_identity_clusters(username: &str, outcomes: &[CheckOutcome]) -> Vec<IdentityCluster> {
+    let profiles = observed_profiles(username, outcomes);
     cluster_observed_profiles(&profiles, &BTreeMap::new())
 }
 
@@ -169,17 +184,10 @@ pub fn build_identity_clusters_with_history<'a>(
     current: HistoricalScanRef<'a>,
     related_scans: impl IntoIterator<Item = HistoricalScanRef<'a>>,
 ) -> Vec<IdentityCluster> {
-    let mut profiles: Vec<ObservedProfile> = crate::integrity::decisions(current.outcomes)
-        .into_values()
-        .filter_map(|outcome| ObservedProfile::from_outcome(current.username, outcome))
-        .collect();
-
-    profiles.sort_by(|left, right| {
-        left.site
-            .cmp(&right.site)
-            .then_with(|| left.url.cmp(&right.url))
-    });
-
+    let profiles = observed_profiles(current.username, current.outcomes);
+    if profiles.len() < 2 {
+        return Vec::new();
+    }
     let historical_pairs = historical_co_occurrence_pairs(current, related_scans);
     cluster_observed_profiles(&profiles, &historical_pairs)
 }
@@ -722,6 +730,31 @@ mod tests {
             created_at_ms,
             outcomes,
         }
+    }
+
+    #[test]
+    fn clustering_requires_two_distinct_uncontested_profiles() {
+        let shared = [("website", "https://example.invalid/")];
+        let a = found("One", &shared);
+        let b = found("Two", &shared);
+        let empty = found("One", &[]);
+        let prior = [a.clone(), b.clone()];
+        let history = [
+            historical_scan("older", 1, &prior),
+            historical_scan("old", 2, &prior),
+        ];
+        for rows in [
+            vec![b.clone(), empty.clone()],
+            vec![a.clone(), a.clone()],
+            vec![a, b, empty],
+        ] {
+            assert!(build_identity_clusters("alice", &rows).is_empty());
+            assert!(
+                build_identity_clusters_with_history(historical_scan("current", 3, &rows), history)
+                    .is_empty()
+            );
+        }
+        assert_eq!(build_identity_clusters("alice", &prior).len(), 1);
     }
 
     #[test]

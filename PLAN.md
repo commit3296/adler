@@ -59,7 +59,8 @@ points model 3 and registry review. [Stage 06](docs/v0.21.0-stage06.md) adds loc
 response controls and saved-history comparisons. [Stage 07](docs/v0.21.0-stage07.md)
 checks uncertainty reasons and execution counts across clients.
 [Stage 08](docs/v0.21.0-stage08.md) adds paired history measurements.
-The performance budget remains open. Stage 09 covers the quality report.
+The [reader optimization](docs/v0.21.0-history-optimization.md) keeps
+the performance budget open until dedicated-host verification. Stage 09 covers the quality report.
 
 The [v0.20.0 plan](docs/v0.20.0-roadmap.md) and
 [index experiment](docs/v0.20.0-index.md) remain historical references.

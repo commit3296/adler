@@ -380,18 +380,7 @@ impl CheckOutcome {
         let mut projected = ConfidenceScore::from_signals(&ConfidenceSignals {
             kind: self.kind,
             reason: self.reason.clone(),
-            signal_evidence_count: self
-                .evidence
-                .iter()
-                .map(|s| {
-                    s.split_whitespace()
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                        .to_lowercase()
-                })
-                .filter(|s| !s.is_empty())
-                .collect::<std::collections::BTreeSet<_>>()
-                .len(),
+            signal_evidence_count: distinct_signal_count(&self.evidence),
             profile_evidence_count,
             username_evidence_count,
             historical_consistency_count,
@@ -419,6 +408,26 @@ impl CheckOutcome {
     }
 }
 
+fn distinct_signal_count(evidence: &[String]) -> usize {
+    match evidence {
+        [] => 0,
+        // A single nonblank description survives normalization and cannot
+        // be a duplicate. Avoid building a normalized string and a tree.
+        [only] => usize::from(!only.trim().is_empty()),
+        many => many
+            .iter()
+            .map(|s| {
+                s.split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .to_lowercase()
+            })
+            .filter(|s| !s.is_empty())
+            .collect::<BTreeSet<_>>()
+            .len(),
+    }
+}
+
 fn fact_key(item: &ProfileEvidence) -> (ProfileEvidenceKind, Option<String>, String) {
     // For typed facts, aliases of the extractor field are the same fact.
     let field = item
@@ -440,6 +449,31 @@ fn is_zero_u8(n: &u8) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn single_signal_count_matches_normalized_duplicates() {
+        assert_eq!(distinct_signal_count(&[]), 0);
+        for text in [
+            "",
+            "  ",
+            "\t\n",
+            "\u{2003}",
+            " HTTP  200 ",
+            "İ",
+            "ß",
+            " a\nb ",
+        ] {
+            let signal = text.to_string();
+            assert_eq!(
+                distinct_signal_count(std::slice::from_ref(&signal)),
+                distinct_signal_count(&[signal.clone(), signal]),
+            );
+        }
+        assert_eq!(
+            distinct_signal_count(&["HTTP 200".into(), "http  200".into(), "Body".into()]),
+            2
+        );
+    }
 
     #[test]
     fn match_kind_serialises_snake_case() {

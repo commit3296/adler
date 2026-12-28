@@ -1,5 +1,6 @@
 """Check list, detail and report agreement for mixed local history. No scans."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -27,6 +28,30 @@ def fixtures(directory):
     write(directory, "opaque", future)
     write(directory, "mismatch", record("wrong", 20))
     (directory / "broken.json").write_bytes(b"{")
+
+
+def concurrent_reads(request, directory, original):
+    # Exercise the multi-worker threshold with competing list and detail
+    # requests. No assumptions about available processors or thread ordering.
+    for n in range(64):
+        key = f"other{n:02}"
+        write(directory, key, dict(record(key, 100 + n), username="other"))
+    expanded = request("scans")
+    require(len(expanded) == len(original) + 64 and expanded[-len(original):] == original,
+            "history expansion")
+    routes = ("scans", "scan/duplicate", "scan/conflict/report")
+    expected = {route: request(route) for route in routes}
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for route, response in zip(routes * 4, pool.map(request, routes * 4), strict=True):
+            require(response == expected[route], "concurrent " + route)
+    # Editing a file without changing its identity must invalidate the
+    # interpreted revision on the next read, including under repeated use.
+    updated = record("other63", 163, kind="not_found")
+    write(directory, "other63", dict(updated, username="other"))
+    newest = request("scans")[0]
+    require(newest["revision"] != expanded[0]["revision"]
+            and newest["revision"] == request("scan/other63")["revision"]
+            and newest["summary"] == updated["summary"], "stale revision")
 
 
 def check(binary, root):
@@ -75,8 +100,11 @@ def check(binary, root):
                     "execution " + key)
             require(row["execution"]["completed"] == int(key not in ("conflict", "opaque")),
                     "distinct decisions " + key)
-    require(snapshot() == original, "source changed")
-    return dict(accepted=len(expected), rejected=index["skipped"], unchanged=True)
+        require(snapshot() == original, "source changed")
+        concurrent_reads(request, directory, rows)
+    require(all((directory / k).read_bytes() == v for k, v in original.items()), "source changed")
+    return dict(accepted=len(expected), rejected=index["skipped"], unchanged=True,
+                concurrent_requests=12, revision_refreshed=True)
 
 
 if __name__ == "__main__":

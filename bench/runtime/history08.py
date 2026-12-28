@@ -1,10 +1,11 @@
-"""Stage 08 read timings for three Adler builds. Only GETs on numeric loopback.
+"""Stage 08 read timings for three or four Adler builds. Only GETs on numeric loopback.
 
 Cold means the first history request after readiness, without flushing the OS
 page cache. Warm repeats it once in the same process on another connection.
 The isolated flag is a host operator's assertion, never inferred from timing.
 """
 import argparse
+import hashlib
 from http.client import HTTPConnection, HTTPException
 import json
 import math
@@ -27,10 +28,11 @@ OPERATIONS = [mode + "_" + route for route in ROUTES for mode in ("cold", "warm"
 METHOD = {
     "cold": "first history request after health check, OS page cache uncontrolled",
     "warm": "second request of the same resource in that process, new connection",
-    "order": "rotate leading variant each run and round, swap trailing pair every three runs",
+    "order": "rotate leading variant each run and round, reverse trailing variants after each cycle",
     "startup_ms": measure.METHOD["startup_ms"] + ", shared by both reads",
     "shutdown_ms": measure.METHOD["shutdown_ms"] + ", shared by both reads",
     "timeout_seconds": measure.TIMEOUT,
+    "connect_ms": "open a new loopback TCP connection, included in headers_ms",
     "headers_ms": "new numeric loopback connection through receipt of HTTP headers",
     "body_ms": "remaining body read after headers, some bytes may already be buffered",
     "total_ms": "request start through last body byte, excludes JSON validation and close",
@@ -45,10 +47,12 @@ def check_builds(binaries):
                            ("candidate", ("0.20.0", "0.21.0", "0.21.0-alpha"))):
         if binaries[name]["version"].splitlines()[0].removeprefix("adler ") not in versions:
             raise ValueError("unexpected version for " + name)
-    for name in ("v20", "candidate"):
+    if "before" in binaries and not binaries["before"]["version"].startswith("adler 0.20.0\n"):
+        raise ValueError("unexpected pre-optimization build")
+    for name in set(binaries) - {"v19"}:
         measure.check_compatible({"baseline": binaries["v19"], "candidate": binaries[name]})
-    if len({b["sha256"] for b in binaries.values()}) != len(VARIANTS):
-        raise ValueError("three distinct binaries required")
+    if len({b["sha256"] for b in binaries.values()}) != len(binaries):
+        raise ValueError("distinct binaries required")
 
 
 def check_response(route, payload):
@@ -68,9 +72,13 @@ def check_response(route, payload):
 def read(port, route, state):
     connection = HTTPConnection("127.0.0.1", port, timeout=measure.TIMEOUT)
     try:
-        state["phase"] = "headers"
+        state["phase"] = "connect"
         start = time.perf_counter_ns()
+        connection.connect()
+        connected = time.perf_counter_ns()
+        state["phase"] = "send"
         connection.request("GET", ROUTES[route], headers={"Connection": "close"})
+        state["phase"] = "headers"
         response = connection.getresponse()
         headers = time.perf_counter_ns()
         if response.status != 200:
@@ -82,7 +90,8 @@ def read(port, route, state):
         connection.close()
     state["phase"] = "validation"
     check_response(route, json.loads(data))
-    return {"total_ms": (end - start) / 1e6, "headers_ms": (headers - start) / 1e6,
+    return {"connect_ms": (connected - start) / 1e6, "digest": hashlib.sha256(data).hexdigest(),
+            "total_ms": (end - start) / 1e6, "headers_ms": (headers - start) / 1e6,
             "body_ms": (end - headers) / 1e6, "bytes": len(data)}
 
 
@@ -124,10 +133,10 @@ def summarize(rows):
     return result
 
 
-def order(index):
-    first = index % len(VARIANTS)
-    seq = VARIANTS[first:] + VARIANTS[:first]
-    return seq if (index // len(VARIANTS)) % 2 == 0 else seq[:1] + seq[:0:-1]
+def order(index, variants=VARIANTS):
+    first = index % len(variants)
+    seq = variants[first:] + variants[:first]
+    return seq if (index // len(variants)) % 2 == 0 else seq[:1] + seq[:0:-1]
 
 
 def checkpoint(path, report):
@@ -137,10 +146,20 @@ def checkpoint(path, report):
         tmp.replace(path)
 
 
+def verify_projection(expected, route, completed):
+    # Identical bytes cover all fields including revisions, execution and
+    # confidence. Exclude the archived releases with older wire contracts.
+    for op in ("cold_" + route, "warm_" + route):
+        digest = completed[op]["digest"]
+        if digest != expected.setdefault(route, digest):
+            raise ValueError("response changed for " + op)
+
+
 def compare(paths, root, args):
     env = {"HOME": str(root), "XDG_CACHE_HOME": str(root), "XDG_CONFIG_HOME": str(root),
            "PATH": os.defpath}
-    binaries = {k: measure.identify(paths[k], env) for k in VARIANTS}
+    variants = VARIANTS + (("before",) if "before" in paths else ())
+    binaries = {k: measure.identify(paths[k], env) for k in variants}
     check_builds(binaries)
     directory = root / "history"
     fixture = measure.write_fixture(directory, FILES)
@@ -150,18 +169,21 @@ def compare(paths, root, args):
                   isolated=args.isolated, machine=measure.machine(), method=METHOD,
                   binaries=binaries, fixture=fixture, rounds=[], complete=False, timeouts=0)
     for number in range(1, args.rounds + 1):
-        samples = {k: {op: [] for op in OPERATIONS} for k in VARIANTS}
+        samples = {k: {op: [] for op in OPERATIONS} for k in variants}
         entry = dict(round=number, samples=samples, failures=[], timeouts=0, complete=False)
         report["rounds"].append(entry)
         for run in range(1, args.samples + args.warmup + 1):
             for route in ROUTES:
-                for k in order(run + number - 2):
+                for k in order(run + number - 2, variants):
                     version = binaries[k]["version"].splitlines()[0].removeprefix("adler ")
                     state = dict(variant=k, run=run, warmup=run <= args.warmup)
                     completed = {}
                     started = time.perf_counter_ns()
                     try:
                         trial(paths[k], version, directory, env, route, state, completed)
+                        if "before" in paths and k in ("before", "candidate"):
+                            state.update(operation=route, phase="parity")
+                            verify_projection(report.setdefault("response_sha256", {}), route, completed)
                     except (OSError, RuntimeError, HTTPException, ValueError, TypeError) as exc:
                         timeout = isinstance(exc, TimeoutError)
                         entry["failures"].append(dict(
@@ -171,6 +193,7 @@ def compare(paths, root, args):
                         report["timeouts"] += int(timeout)
                     if run > args.warmup:
                         for op, values in completed.items():
+                            values.pop("digest", None)
                             samples[k][op].append(dict(run=run, **values))
                     if measure.fingerprint(directory)["fixture_sha256"] != DIGEST:
                         report["invalid"] = dict(state, message="fixture changed during measurement")
@@ -180,7 +203,7 @@ def compare(paths, root, args):
                             for k, group in samples.items()}
         entry["complete"] = not entry["failures"] and all(
             len(rows) == args.samples for group in samples.values() for rows in group.values())
-    if any(measure.identify(paths[k], env) != binaries[k] for k in VARIANTS):
+    if any(measure.identify(paths[k], env) != binaries[k] for k in variants):
         report["invalid"] = "binary changed during measurement"
     else:
         report["complete"] = all(r["complete"] for r in report["rounds"])
@@ -191,6 +214,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in VARIANTS:
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--before", type=Path, help="compare exact responses with stage 08")
     parser.add_argument("--samples", type=int, default=41)
     parser.add_argument("--warmup", type=int, default=3)
     parser.add_argument("--rounds", type=int, default=3)
@@ -200,6 +224,8 @@ def main():
     if args.samples < 1 or args.rounds < 1 or args.warmup < 0:
         parser.error("samples and rounds must be positive, warmup nonnegative")
     paths = {name: getattr(args, name).resolve(strict=True) for name in VARIANTS}
+    if args.before:
+        paths["before"] = args.before.resolve(strict=True)
     if args.checkpoint and args.checkpoint.resolve() in paths.values():
         parser.error("checkpoint must not overwrite an executable")
     with tempfile.TemporaryDirectory() as tmp:
