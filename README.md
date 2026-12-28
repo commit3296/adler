@@ -56,6 +56,8 @@ In the [v0.20 development build](docs/v0.20.0-alpha.md), scores are
 heuristic points for a site verdict. Verification remains unknown even
 at the highest score. Reused results, repeated observations and transport
 changes grant no additional points. A finished scan can be unsaved.
+See the [development guide](docs/v0.20.0-beta.md) for private replay,
+redacted reports and English or Russian overviews.
 Check the [storage status](docs/v0.20.0-storage.md) before closing the server.
 
 `adler --avatar-hash` is an opt-in enrichment step for cases where

@@ -1,4 +1,4 @@
-import { For, type Component } from "solid-js";
+import { createUniqueId, For, type Component } from "solid-js";
 
 export interface TabsOption<T extends string> {
     value: T;
@@ -14,38 +14,22 @@ export interface TabsProps<T extends string> {
     label?: string;
 }
 
-/// Segmented control / tab group. Generic over the option-value type
-/// so consumers get exhaustive type-checking on `onChange`.
-///
-/// ```tsx
-/// <Tabs<"status" | "name" | "time">
-///   value={sort()}
-///   onChange={setSort}
-///   options={[
-///     { value: "status", label: "Status" },
-///     { value: "name",   label: "Name"   },
-///     { value: "time",   label: "Time"   },
-///   ]}
-/// />
-/// ```
-export const Tabs = <T extends string>(p: TabsProps<T>): ReturnType<Component> => (
-    <div
-        class={["ui-tabs", p.class ?? ""].filter(Boolean).join(" ")}
-        role="tablist"
-        aria-label={p.label}
-    >
-        <For each={p.options}>
-            {(opt) => (
-                <button
-                    type="button"
-                    role="tab"
-                    class="ui-tab"
-                    aria-selected={p.value === opt.value}
-                    onClick={() => p.onChange(opt.value)}
-                >
-                    {opt.label}
-                </button>
-            )}
-        </For>
-    </div>
-);
+/// A segmented radio group. Native inputs own arrow keys and tab order.
+export function Tabs<T extends string>(p: TabsProps<T>): ReturnType<Component> {
+    const name = createUniqueId();
+    return (
+        <div class={["ui-tabs", p.class].filter(Boolean).join(" ")}
+             role="radiogroup" aria-label={p.label}>
+            <For each={p.options}>
+                {(opt) => (
+                    <label class="ui-tab">
+                        <input type="radio" name={name} value={opt.value}
+                            checked={p.value === opt.value}
+                            onChange={() => p.onChange(opt.value)} />
+                        {opt.label}
+                    </label>
+                )}
+            </For>
+        </div>
+    );
+}

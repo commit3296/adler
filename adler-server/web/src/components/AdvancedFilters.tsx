@@ -1,3 +1,4 @@
+import { t, category } from "../lib/i18n";
 import { For, Show, createMemo, createSignal, type Component } from "solid-js";
 import { PRESETS } from "../constants";
 import { actions, store } from "../store";
@@ -52,7 +53,7 @@ export const AdvancedFilters: Component<Props> = (p) => {
     const activeChips = createMemo(() => {
         if (store.filter.presetId && store.filter.presetId !== "all") {
             const p = PRESETS.find((x) => x.id === store.filter.presetId);
-            if (p) return [{ kind: "preset" as const, label: p.label }];
+            if (p) return [{ kind: "preset" as const, label: category(p.label) }];
         }
         const out: {
             kind: "tag" | "extag" | "top" | "nsfw" | "egress";
@@ -92,7 +93,7 @@ export const AdvancedFilters: Component<Props> = (p) => {
         <Modal
             open={store.ui.filtersOpen}
             onClose={() => actions.setFilters(false)}
-            title="Advanced filters"
+            title={t("advanced")}
             footer={
                 <>
                     <Button
@@ -102,7 +103,7 @@ export const AdvancedFilters: Component<Props> = (p) => {
                             actions.applyPreset(PRESETS.find((p) => p.id === "quick")!)
                         }
                     >
-                        Reset
+                        {t("reset")}
                     </Button>
                     <Show when={isScanning() && isDivergent()}>
                         <Button
@@ -113,7 +114,7 @@ export const AdvancedFilters: Component<Props> = (p) => {
                                 actions.setFilters(false);
                             }}
                         >
-                            Apply (re-scan)
+                            {t("apply")}
                         </Button>
                     </Show>
                     <Show when={!(isScanning() && isDivergent())}>
@@ -122,7 +123,7 @@ export const AdvancedFilters: Component<Props> = (p) => {
                             size="sm"
                             onClick={() => actions.setFilters(false)}
                         >
-                            Done
+                            {t("done")}
                         </Button>
                     </Show>
                 </>
@@ -140,7 +141,7 @@ export const AdvancedFilters: Component<Props> = (p) => {
             <fieldset class="filters-fieldset">
                 <Show when={activeChips().length > 0}>
                     <div class="active-filters">
-                        <span class="summary-label">Active:</span>
+                        <span class="summary-label">{t("active")}</span>
                         <For each={activeChips()}>
                             {(c) => (
                                 <Chip
@@ -155,9 +156,9 @@ export const AdvancedFilters: Component<Props> = (p) => {
                     </div>
                 </Show>
 
-                <label class="form-label">Tags</label>
+                <label class="form-label" for="search-tags">{t("tags")}</label>
                 <Input
-                    placeholder="Search tags — e.g. forum, region:ru"
+                    id="search-tags" placeholder={t("searchTags")}
                     value={tagSearch()}
                     onInput={(e) => setTagSearch(e.currentTarget.value)}
                 />
@@ -181,13 +182,13 @@ export const AdvancedFilters: Component<Props> = (p) => {
                 </div>
 
                 <label class="form-label" for="top-n">
-                    Top N most popular
+                    {t("popular")}
                 </label>
                 <Input
                     id="top-n"
                     type="number"
                     min="1"
-                    placeholder="Empty to disable · only ~35 sites have a rank"
+                    placeholder={t("noLimit")}
                     value={store.filter.top ?? ""}
                     onInput={(e) => {
                         const v = parseInt(e.currentTarget.value, 10);
@@ -195,14 +196,14 @@ export const AdvancedFilters: Component<Props> = (p) => {
                     }}
                 />
 
-                <label class="form-label">Adult content</label>
+                <label class="form-label">{t("adult")}</label>
                 <label class="checkbox-row">
                     <input
                         type="checkbox"
                         checked={store.filter.nsfw}
                         onChange={(e) => actions.setNsfw(e.currentTarget.checked)}
                     />
-                    Include sites tagged <code>nsfw</code>
+                    {t("include")} <code>nsfw</code>
                 </label>
 
                 <Show when={egresses().length > 0}>

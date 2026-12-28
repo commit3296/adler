@@ -1,4 +1,5 @@
-import type { Component } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show, type Component } from "solid-js";
+import { t } from "../lib/i18n";
 import { actions, store, type GroupBy, type Sort } from "../store";
 import { Icon, IconButton, SearchInput, Tabs } from "../ui";
 
@@ -6,76 +7,92 @@ interface Props {
     onExport: (kind: "json" | "csv" | "urls") => void;
 }
 
-const SORTS: { value: Sort; label: string }[] = [
-    { value: "status", label: "Status" },
-    { value: "name", label: "Name" },
-    { value: "time", label: "Time" },
-];
-
-const GROUPS: { value: GroupBy; label: string }[] = [
-    { value: "category", label: "Group" },
-    { value: "none", label: "Flat" },
-];
-
 export const ResultsToolbar: Component<Props> = (p) => {
-    function showExportMenu(e: MouseEvent) {
-        e.stopPropagation();
-        const btn = e.currentTarget as HTMLElement;
-        const rect = btn.getBoundingClientRect();
-        const menu = document.createElement("div");
-        menu.className = "menu";
-        menu.style.top = `${rect.bottom + 4}px`;
-        menu.style.right = `${window.innerWidth - rect.right}px`;
-        const items: { label: string; act: () => void }[] = [
-            { label: "Copy URLs", act: () => p.onExport("urls") },
-            { label: "Download JSON", act: () => p.onExport("json") },
-            { label: "Download CSV", act: () => p.onExport("csv") },
-        ];
-        for (const it of items) {
-            const b = document.createElement("button");
-            b.className = "menu-item";
-            b.textContent = it.label;
-            b.addEventListener("click", () => {
-                it.act();
-                menu.remove();
-            });
-            menu.appendChild(b);
-        }
-        document.body.appendChild(menu);
-        setTimeout(
-            () =>
-                document.addEventListener("click", () => menu.remove(), { once: true }),
-            0,
-        );
+    const [open, setOpen] = createSignal(false);
+    let wrapper!: HTMLDivElement;
+    let trigger!: HTMLButtonElement;
+
+    function close() {
+        setOpen(false);
+        trigger.focus();
     }
+    function download(kind: Parameters<Props["onExport"]>[0]) {
+        close();
+        p.onExport(kind);
+    }
+    createEffect(() => {
+        // A new view must never inherit an open export menu.
+        void store.scan?.id;
+        void store.scan?.status;
+        setOpen(false);
+    });
+    createEffect(() => {
+        if (!open()) return;
+        const outside = (e: Event) => {
+            if (!wrapper.contains(e.target as Node)) setOpen(false);
+        };
+        function escape(e: KeyboardEvent) {
+            if (e.key !== "Escape") return;
+            e.preventDefault();
+            close();
+        }
+        document.addEventListener("keydown", escape);
+        document.addEventListener("pointerdown", outside);
+        document.addEventListener("focusin", outside);
+        onCleanup(() => {
+            document.removeEventListener("keydown", escape);
+            document.removeEventListener("pointerdown", outside);
+            document.removeEventListener("focusin", outside);
+        });
+    });
 
     return (
         <div class="results-toolbar">
             <Tabs<Sort>
-                label="Sort by"
+                label={t("sortBy")}
                 value={store.view.sort}
                 onChange={actions.setSort}
-                options={SORTS}
+                options={[
+                    { value: "status", label: t("status") },
+                    { value: "name", label: t("name") },
+                    { value: "time", label: t("time") },
+                ]}
             />
             <Tabs<GroupBy>
-                label="Group by"
+                label={t("groupBy")}
                 value={store.view.groupBy}
                 onChange={actions.setGroupBy}
-                options={GROUPS}
+                options={[
+                    { value: "category", label: t("group") },
+                    { value: "none", label: t("flat") },
+                ]}
             />
             <SearchInput
-                placeholder="Search results"
+                placeholder={t("search")}
                 value={store.view.resultsFilter}
                 onInput={actions.setResultsFilter}
             />
-            <IconButton
-                title="Export (x)"
-                label="Export"
-                onClick={showExportMenu}
-                disabled={!store.scan || store.scan.status !== "finished"}
-            >
-                <Icon name="download" />
-            </IconButton>
+            <div class="export-disclosure" ref={wrapper}>
+                <IconButton
+                    ref={trigger}
+                    title={t("export")}
+                    label={t("export")}
+                    aria-expanded={open()}
+                    aria-controls={open() ? "export-options" : undefined}
+                    onClick={() => setOpen(!open())}
+                    disabled={store.scan?.status !== "finished"}
+                >
+                    <Icon name="download" />
+                </IconButton>
+                <Show when={open()}>
+                    <div id="export-options" class="menu">
+                        <p id="export-scope">{t("exportScope")}</p>
+                        <button aria-describedby="export-scope" class="menu-item" onClick={() => download("urls")}>{t("urls")}</button>
+                        <button aria-describedby="export-scope" class="menu-item" onClick={() => download("json")}>{t("download")} JSON</button>
+                        <button aria-describedby="export-scope" class="menu-item" onClick={() => download("csv")}>{t("download")} CSV</button>
+                    </div>
+                </Show>
+            </div>
         </div>
     );
 };

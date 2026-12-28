@@ -17,7 +17,7 @@ function row(site: string) {
     return {
         dataset: { site },
         scrollIntoView: vi.fn(),
-        style: { outline: "", outlineOffset: "" },
+        querySelector: vi.fn(),
     } as unknown as HTMLElement;
 }
 
@@ -103,7 +103,7 @@ describe("createKeyboardHandler", () => {
         handler(keyEvent("j"));
 
         expect(actions.selectSite).toHaveBeenLastCalledWith("GitLab");
-        expect(rows[1]!.style.outline).toBe("2px solid var(--red)");
+        expect(rows[1]!.querySelector).toHaveBeenCalledWith(".site-name");
     });
 
     it("opens and copies the selected outcome URL", async () => {
@@ -142,7 +142,7 @@ describe("createKeyboardHandler", () => {
             },
             clipboard,
             getInput: () => null,
-            getRows: () => [],
+            getRows: () => [row("GitHub")],
             lifecycle: {
                 exitDiff: vi.fn(),
                 isStreaming: vi.fn(() => false),

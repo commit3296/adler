@@ -1,3 +1,4 @@
+import { t, category, count, sites } from "../lib/i18n";
 import { For, Show, createMemo, type Component } from "solid-js";
 import { CATEGORIES, type Category } from "../constants";
 import { actions, store } from "../store";
@@ -44,17 +45,24 @@ export const ResultsList: Component = () => {
         store.scan ? store.scan.outcomes.filter((o) => o.kind === "not_found").length : 0,
     );
 
+    const selectedHidden = createMemo(() => {
+        const selected = store.view.selectedSite;
+        if (!selected) return false;
+        const row = store.scan?.outcomes.find((o) => o.site === selected);
+        return !!row && applyFilterAndSort([row], store.view.resultsFilter, store.view.showNotFound, store.view.sort).length === 0;
+    });
+
     const emptyReason = createMemo(() => {
-        if (!store.scan) return "Loading scan…";
+        if (!store.scan) return t("loadingScan");
         if (store.view.resultsFilter)
-            return `Nothing matches "${store.view.resultsFilter}"`;
+            return `${t("noMatches")} "${store.view.resultsFilter}"`;
         if (store.scan.status === "finished") {
             if (store.scan.outcomes.length > 0)
-                return `No accounts found for ${store.scan.username}. ${nfCount().toLocaleString()} sites checked.`;
-            return "No sites scanned.";
+                return `${t("noAccounts")} ${store.scan.username}. ${sites(nfCount())} · ${t("checked")}.`;
+            return t("noChecked");
         }
-        if (store.scan.status === "cancelled") return "Scan cancelled. Results are incomplete.";
-        return "Waiting for first result…";
+        if (store.scan.status === "cancelled") return t("incomplete");
+        return t("waiting");
     });
 
     /// Did we receive at least one displayable outcome anywhere across
@@ -77,6 +85,7 @@ export const ResultsList: Component = () => {
 
     return (
         <>
+            <div class="selection-message" role="status">{selectedHidden() ? t("selectionHidden") : ""}</div>
             <Show when={store.scan && !hasDisplayable()}>
                 <div class="empty-results">
                     <strong>{emptyReason()}</strong>
@@ -96,18 +105,14 @@ export const ResultsList: Component = () => {
                     </For>
                 </Show>
             </Show>
-            <Show when={store.scan && !store.view.showNotFound && nfCount() > 0}>
+            <Show when={store.scan && nfCount() > 0}>
                 <div class="nf-footer">
-                    <a onClick={() => actions.toggleShowNotFound()}>
-                        {nfCount().toLocaleString()} not_found hidden — show
-                    </a>
-                </div>
-            </Show>
-            <Show when={store.scan && store.view.showNotFound && nfCount() > 0}>
-                <div class="nf-footer">
-                    <a onClick={() => actions.toggleShowNotFound()}>
-                        Hide {nfCount().toLocaleString()} not_found
-                    </a>
+                    <button type="button" aria-pressed={store.view.showNotFound}
+                        onClick={actions.toggleShowNotFound}>
+                        {store.view.showNotFound
+                            ? `${t("hide")} ${count(nfCount())} · ${t("negative")}`
+                            : `${count(nfCount())} ${t("showHidden")}`}
+                    </button>
                 </div>
             </Show>
         </>
@@ -151,15 +156,15 @@ const CategoryBlock: Component<{ cat: Category }> = (p) => {
         <Show when={rows().length > 0}>
             <div class="category-group">
                 <div class="category-head">
-                    <span class="name">{p.cat.label}</span>
+                    <span class="name">{category(p.cat.label)}</span>
                     <span class="stat">
-                        {rows().length} site{rows().length === 1 ? "" : "s"}
+                        {sites(rows().length)}
                     </span>
                     <Show when={foundCount() > 0}>
-                        <span class="stat found">{foundCount()} found</span>
+                        <span class="stat found">{count(foundCount())} {t("found")}</span>
                     </Show>
                     <Show when={uncertainCount() > 0}>
-                        <span class="stat uncertain">{uncertainCount()} uncertain</span>
+                        <span class="stat uncertain">{count(uncertainCount())} {t("uncertain")}</span>
                     </Show>
                 </div>
                 <For each={rows()}>{(o) => <ResultRow outcome={o} />}</For>

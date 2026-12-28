@@ -24,6 +24,12 @@ pre-1.0 bump rules.
   and cancelled subscriptions.
 
 ### Added
+- [Private replay manifests, redacted summaries and EN/RU report views](docs/v0.20.0-beta.md).
+  Inspect local storage with `--inventory` and `--cleanup-preview` or run
+  a session with `--ephemeral`.
+- Track stable registry IDs, aliases and rule revisions for both sources.
+- Bound outstanding work, replay unseen stream rows by cursor and reuse
+  validated history metadata during retention.
 - Pin v0.19.0 quality artifacts, verify metadata against source files
   and check offline invariants independently of synthetic vote labels.
 

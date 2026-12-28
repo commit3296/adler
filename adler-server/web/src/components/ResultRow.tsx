@@ -1,3 +1,4 @@
+import { t, locale, count } from "../lib/i18n";
 import { For, Show, createSignal, createUniqueId, type Component } from "solid-js";
 import { actions, store } from "../store";
 import type { CheckOutcome } from "../types";
@@ -22,9 +23,12 @@ export const ResultRow: Component<Props> = (props) => {
         (props.outcome.kind === "uncertain" || props.outcome.kind === "not_found");
 
     function metaText(): string {
-        const parts = [`${props.outcome.elapsed_ms}ms`];
+        const outcome = props.outcome;
+        const parts = [`${count(outcome.elapsed_ms)}${locale() === "ru" ? " мс" : "ms"}`];
+        if (outcome.kind !== "found") parts.unshift(t(outcome.kind === "not_found" ? "negative" : "uncertain"));
         const reason = reasonTag(props.outcome.reason);
         if (reason) parts.push(reason);
+        else if (outcome.kind === "uncertain") parts.push(t("unknownReason"));
         return parts.join(" · ");
     }
 
@@ -60,10 +64,30 @@ export const ResultRow: Component<Props> = (props) => {
     function confidenceTitle(): string | undefined {
         const confidence = props.outcome.confidence;
         if (!confidence) return undefined;
-        return `${scoreLabel(confidence)} · Heuristic score · ${scoreContext(confidence)}`;
+        return `${scoreLabel(confidence)} · ${t("heuristic")} · ${scoreContext(confidence)}`;
     }
     function confidenceReasons(): string[] {
         return (props.outcome.confidence?.reasons ?? []).map((reason) => {
+            if (locale() === "ru") {
+                const text = {
+                    found_by_signal: "Есть признак присутствия",
+                    not_found_by_signal: "Есть признак отсутствия",
+                    profile_metadata_extracted: "Получено полей профиля",
+                    profile_metadata_rich: "Дополнительные поля профиля",
+                    signal_evidence: "Строк в обосновании",
+                    exact_username_match: "Точных совпадений имени",
+                    historical_consistency: "Похожих записей в истории",
+                    authenticated_access: "Доступ с авторизацией",
+                    browser_transport: "Через браузер",
+                    impersonate_transport: "Режим impersonate",
+                    escalated_transport: "Смена транспорта",
+                    weak_status_only: "Недостаточно данных кроме статуса",
+                    uncertain_outcome: "Нет однозначного ответа",
+                    session_required: "Нужен сеанс",
+                    transport_blocked: "Ошибка доступа",
+                }[reason.kind];
+                return "count" in reason ? `${text} · ${count(reason.count)}` : text;
+            }
             switch (reason.kind) {
                 case "found_by_signal":
                     return "found by detection signal";
@@ -121,6 +145,8 @@ export const ResultRow: Component<Props> = (props) => {
                 props.outcome.kind === "uncertain" ? "uncertain" : ""
             } ${expanded() ? "expanded" : ""}`}
             data-site={props.outcome.site}
+            data-selected={store.view.selectedSite === props.outcome.site || undefined}
+            onFocusIn={() => actions.selectSite(props.outcome.site)}
             onClick={(e) => {
                 if ((e.target as HTMLElement).closest("a, button, .evidence")) return;
                 toggle();
@@ -131,7 +157,7 @@ export const ResultRow: Component<Props> = (props) => {
                 <button
                     type="button"
                     class="site-name"
-                    aria-label={`Details for ${props.outcome.site}`}
+                    aria-label={`${t("details")} ${props.outcome.site}`}
                     aria-expanded={expanded()}
                     aria-controls={expanded() ? drawerId : undefined}
                     onClick={toggle}
@@ -139,19 +165,19 @@ export const ResultRow: Component<Props> = (props) => {
                     {props.outcome.site}
                 </button>
                 <For each={tags().slice(0, 2)}>
-                    {(t) => (
+                    {(tag) => (
                         <button
                             type="button"
                             class="tag-pill"
-                            aria-label={`Add ${t} filter`}
-                            aria-disabled={store.filter.tag.includes(t)}
+                            aria-label={locale() === "ru" ? `Добавить фильтр ${tag}` : `Add ${tag} filter`}
+                            aria-disabled={store.filter.tag.includes(tag)}
                             onClick={() => {
-                                if (store.filter.tag.includes(t)) return;
-                                actions.toggleTag(t);
-                                actions.toast(`Filter added: ${t}`, "success");
+                                if (store.filter.tag.includes(tag)) return;
+                                actions.toggleTag(tag);
+                                actions.toast(`${t("filterAdded")} · ${tag}`, "success");
                             }}
                         >
-                            {t}
+                            {tag}
                         </button>
                     )}
                 </For>
@@ -165,8 +191,8 @@ export const ResultRow: Component<Props> = (props) => {
                     <button
                         type="button"
                         class={`retry-btn ${isRetrying() ? "spinning" : ""}`}
-                        title="Re-probe this site"
-                        aria-label="Retry this site"
+                        title={t("retrySite")}
+                        aria-label={t("retrySite")}
                         disabled={isRetrying()}
                         onClick={(e) => {
                             e.stopPropagation();
@@ -199,7 +225,7 @@ export const ResultRow: Component<Props> = (props) => {
                 <span>{metaText()}</span>
                 <span
                     class="row-chevron"
-                    title={expanded() ? "Collapse" : "Expand for details"}
+                    title={expanded() ? t("collapse") : t("expand")}
                     aria-hidden="true"
                 >
                     <Icon name="chevron-down" />
@@ -212,7 +238,7 @@ export const ResultRow: Component<Props> = (props) => {
                             {scoreContext(props.outcome.confidence!)}
                         </div>
                         <div>
-                            <span class="evidence-label">Confidence</span>{" "}
+                            <span class="evidence-label">{t("confidence")}</span>{" "}
                             <span class="evidence-dim">{confidenceChip()}</span>
                             <Show when={confidenceReasons().length > 0}>
                                 <span class="evidence-dim">
@@ -230,24 +256,24 @@ export const ResultRow: Component<Props> = (props) => {
                             <Show
                                 when={reasonTag(props.outcome.reason)}
                                 fallback={
-                                    <span class="evidence-dim">No additional details.</span>
+                                    <span class="evidence-dim">{t("noDetails")}</span>
                                 }
                             >
-                                <span class="evidence-label">Reason</span>{" "}
+                                <span class="evidence-label">{t("reason")}</span>{" "}
                                 <span class="evidence-dim">
                                     {reasonTag(props.outcome.reason)}
                                 </span>
                             </Show>
                         }
                     >
-                        <span class="evidence-label">Evidence</span>{" "}
+                        <span class="evidence-label">{t("evidence")}</span>{" "}
                         <span class="evidence-dim">
                             {props.outcome.evidence!.map((e) => `· ${e}`).join("   ")}
                         </span>
                     </Show>
                     <Show when={profileEvidenceLines().length > 0}>
                         <div>
-                            <span class="evidence-label">Profile</span>{" "}
+                            <span class="evidence-label">{t("profile")}</span>{" "}
                             <span class="evidence-dim">
                                 {profileEvidenceLines().map((e) => `· ${e}`).join("   ")}
                             </span>
@@ -272,11 +298,11 @@ const CopyButton: Component<{ url: string }> = (p) => {
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1100);
                 } catch {
-                    actions.toast("Copy failed (clipboard blocked)", "error");
+                    actions.toast(t("copyError"), "error");
                 }
             }}
         >
-            {copied() ? "Copied" : "Copy"}
+            {copied() ? t("copied") : t("copy")}
         </button>
     );
 };

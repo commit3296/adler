@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { createSignal, onCleanup } from "solid-js";
 
 import { ApiClientError, api, streamScan } from "../api";
@@ -38,7 +39,7 @@ export function useScanLifecycle(refreshHistory: RefreshHistory) {
 
     function confirmLeaveBatch() {
         return !store.batch?.running ||
-            window.confirm("Leave this batch? Queued items will be dropped. The current scan may continue on the server.");
+            window.confirm(t("leave"));
     }
 
     function attach(id: string) {
@@ -59,7 +60,7 @@ export function useScanLifecycle(refreshHistory: RefreshHistory) {
             if (!current()) return;
             disconnect(true);
             actions.pauseScan();
-            actions.toast("Stream interrupted. Resume updates to reconnect or reload this page.", "error");
+            actions.toast(t("interrupted"), "error");
         }
 
         try {
@@ -105,7 +106,7 @@ export function useScanLifecycle(refreshHistory: RefreshHistory) {
             });
         } catch (err) {
             if (generation !== token) return null;
-            actions.toast(`Scan failed: ${apiErrorMessage(err)}`, "error");
+            actions.toast(`${t("scanFailed")}: ${apiErrorMessage(err)}`, "error");
             actions.setLoading(false);
             return null;
         }
@@ -165,11 +166,11 @@ export function useScanLifecycle(refreshHistory: RefreshHistory) {
             actions.rebindScanAfterRefilter(r.scan_id, r.site_count, filterAtStart);
             history.replaceState(null, "", `#/scan/${r.scan_id}`);
             attach(r.scan_id);
-            actions.toast(`Refiltered — ${r.carried_outcomes} carried over`, "success");
+            actions.toast(`${t("carried")} · ${r.carried_outcomes}`, "success");
             void refreshHistory();
         } catch (err) {
             if (!current()) return;
-            actions.toast(`Refilter failed: ${apiErrorMessage(err)}`, "error");
+            actions.toast(`${t("filterFailed")}: ${apiErrorMessage(err)}`, "error");
             attach(id);
         }
     }
@@ -178,7 +179,7 @@ export function useScanLifecycle(refreshHistory: RefreshHistory) {
         if (!detach || store.scan?.status !== "running") return;
         disconnect(true);
         actions.pauseScan();
-        actions.toast("Updates paused. Work continues on the server.", "info");
+        actions.toast(t("serverContinues"), "info");
     }
 
     function continueScan() {
@@ -212,7 +213,7 @@ export function useScanLifecycle(refreshHistory: RefreshHistory) {
             if (err instanceof ApiClientError && err.code === "scan_not_found") {
                 actions.setNotFound({ kind: "scan", detail: id });
             } else {
-                actions.toast(`Failed to load scan: ${apiErrorMessage(err)}`, "error");
+                actions.toast(`${t("loadFailed")}: ${apiErrorMessage(err)}`, "error");
                 actions.setLoading(false);
                 location.hash = "#/";
             }
@@ -249,7 +250,7 @@ export function useScanLifecycle(refreshHistory: RefreshHistory) {
             if (err instanceof ApiClientError && err.code === "scan_not_found") {
                 actions.setNotFound({ kind: "diff", detail: `${aId} / ${bId}` });
             } else {
-                actions.toast(`Diff failed: ${apiErrorMessage(err)}`, "error");
+                actions.toast(`${t("diffFailed")}: ${apiErrorMessage(err)}`, "error");
                 actions.setLoading(false);
                 location.hash = "#/";
             }

@@ -390,7 +390,7 @@
 
         .primary-btn {
             background: var(--red);
-            color: #fff;
+            color: #000;
             border: none;
             padding: 0.55rem 1.4rem;
             font-family: var(--sans);

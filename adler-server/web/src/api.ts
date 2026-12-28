@@ -73,8 +73,8 @@ export const api = {
     scanDiff: (from: string, to: string) =>
         request<ScanDiff>(`/api/scans/${from}/diff/${to}`),
     scan: (id: string) => request<ScanSnapshot>(`/api/scan/${id}`),
-    reportUrl: (id: string, format: ReportFormat = "json") =>
-        `/api/scan/${encodeURIComponent(id)}/report?format=${format}`,
+    reportUrl: (id: string, format: ReportFormat = "json", redacted = false) =>
+        `/api/scan/${encodeURIComponent(id)}/report?format=${format}${redacted ? "&redacted=true" : ""}`,
     investigationReport: (id: string) =>
         request<InvestigationReport>(api.reportUrl(id, "json")),
     startScan: (body: StartScanBody) =>

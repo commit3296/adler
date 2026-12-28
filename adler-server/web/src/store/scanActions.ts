@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { produce, reconcile, type SetStoreFunction } from "solid-js/store";
 
 import { ApiClientError, api } from "../api";
@@ -35,6 +36,7 @@ export function createScanActions({
     let viewGeneration = 0;
     function resetRetries() {
         ++viewGeneration;
+        set("view", "selectedSite", null);
         set("ui", "retrying", reconcile({}));
     }
 
@@ -200,7 +202,7 @@ export function createScanActions({
             } catch (e) {
                 if (!active()) return;
                 if (e instanceof ApiClientError && e.code === "revision_conflict") {
-                    toast("This scan changed. Reload before retrying.", "error");
+                    toast(t("conflict"), "error");
                     return;
                 }
                 const msg = e instanceof ApiClientError ? e.message : String(e);

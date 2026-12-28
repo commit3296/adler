@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { Show, type Component } from "solid-js";
 import type { NotFoundState } from "../store";
 
@@ -13,21 +14,21 @@ export const NotFound: Component<Props> = (p) => {
     const heading = () => {
         switch (p.nf.kind) {
             case "scan":
-                return "Scan not found";
+                return t("scanMissing");
             case "diff":
-                return "Comparison not found";
+                return t("diffMissing");
             default:
-                return "Page not found";
+                return t("pageMissing");
         }
     };
     const detail = () => {
         switch (p.nf.kind) {
             case "scan":
-                return "No persisted scan with this id. History keeps the most recent 200 scans — older ones are pruned.";
+                return t("scanMissingHint");
             case "diff":
-                return "One or both of the scans in this comparison no longer exist.";
+                return t("diffMissingHint");
             default:
-                return "That address doesn't match any view in Adler.";
+                return t("pageMissingHint");
         }
     };
     return (
@@ -40,7 +41,7 @@ export const NotFound: Component<Props> = (p) => {
                     <code class="nf-ref">{p.nf.detail}</code>
                 </Show>
                 <button class="primary-btn" onClick={() => p.onHome()}>
-                    Back to search
+                    {t("home")}
                 </button>
             </div>
         </section>

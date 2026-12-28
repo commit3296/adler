@@ -4,6 +4,23 @@ Adler can run without durable history, but some surfaces persist local
 artifacts so operators can compare scans, build timelines, and let MCP
 clients inspect previous work.
 
+## Local controls in the v0.20 development build
+
+- `adler --inventory` reports locations, file counts, sizes, eligible
+  candidates and skipped or unreadable files. Paths can contain personal
+  information. An error can leave partial counts.
+- `adler --cleanup-preview history` limits inspection to one scope. Other
+  choices are `cache` and `watch`. Both inventory and preview are read-only.
+- `adler --web --ephemeral` ignores saved history and keeps new scans in
+  memory. One-shot and batch scans also accept `--ephemeral`. This disables
+  the result cache and browser backends. Watch, audit logs, doctor and MCP
+  cannot run in this mode. Existing files remain on disk. Network requests,
+  shell history, external logs, browser preferences and explicit exports
+  remain outside this protection.
+- [Private replay manifests](v0.20.0-beta.md) and exports live wherever
+  you save them. Manage them separately. The Web redaction checkbox applies
+  only to report downloads. Row exports contain identifiers.
+
 ## What is stored
 
 - CLI result cache: ordinary one-shot scans may read/write a cache file

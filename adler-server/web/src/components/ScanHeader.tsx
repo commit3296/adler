@@ -1,3 +1,4 @@
+import { t, count, category } from "../lib/i18n";
 import { Show, createMemo, type Component } from "solid-js";
 import { PRESETS } from "../constants";
 import { actions, store } from "../store";
@@ -37,12 +38,12 @@ export const ScanHeader: Component<Props> = (p) => {
     }
 
     function stateText(): string {
-        if (store.diff) return "Diff";
-        if (!store.scan) return "Idle";
-        if (store.scan.status === "running") return "Scanning";
-        if (store.scan.status === "cancelled") return "Cancelled";
-        if (store.scan.status === "stopped") return "Updates paused";
-        return "Done";
+        if (store.diff) return t("diff");
+        if (!store.scan) return t("idle");
+        if (store.scan.status === "running") return t("scanning");
+        if (store.scan.status === "cancelled") return t("cancelled");
+        if (store.scan.status === "stopped") return t("paused");
+        return t("done");
     }
 
     return (
@@ -53,10 +54,10 @@ export const ScanHeader: Component<Props> = (p) => {
                 <Show when={store.diff}>
                     <div class="diff-titlebar">
                         <Button variant="ghost" size="sm" onClick={p.onExitDiff}>
-                            ← Back
+                            ← {t("back")}
                         </Button>
                         <div class="diff-title">
-                            <span class="diff-title-label">Diff:</span>
+                            <span class="diff-title-label">{t("diff")}</span>
                             <span class="diff-title-users">
                                 <span class="diff-prev">@{store.diff!.a.username}</span>
                                 <span class="diff-arrow">→</span>
@@ -70,33 +71,39 @@ export const ScanHeader: Component<Props> = (p) => {
                         <span class="at">@</span>
                         <span>{store.scan?.username ?? ""}</span>
                     </div>
+                    <Show when={store.scan?.revision}>
+                        {(revision) => <details class="revision">
+                            <summary>{t("revision")} · {revision().slice(0, 10)}</summary>
+                            <code>{revision()}</code>
+                        </details>}
+                    </Show>
                     <div class="scan-scope">
                         <Show when={store.scan}>
-                            <span
+                            <button type="button"
                                 class="scope-chip clickable"
-                                title="Open filters"
+                                title={t("openFilters")}
                                 onClick={() => actions.setFilters(true)}
                             >
-                                {store.filter.presetId
+                                {category(store.filter.presetId
                                     ? PRESETS.find((p) => p.id === store.filter.presetId)
                                           ?.label ?? "Custom"
-                                    : "Custom"}
+                                    : "Custom")}
                                 <span
                                     style={{
                                         color: "var(--color-fg-faint)",
                                         "font-size": "0.7rem",
                                     }}
                                 >
-                                    {store.scan!.siteCount.toLocaleString()}
+                                    {count(store.scan!.siteCount)}
                                 </span>
-                            </span>
+                            </button>
                             <span
                                 style={{
                                     color: "var(--color-fg-faint)",
                                     "font-size": "0.72rem",
                                 }}
                             >
-                                of {store.catalog.length.toLocaleString()}
+                                {t("of")} {count(store.catalog.length)}
                             </span>
                         </Show>
                     </div>
@@ -104,7 +111,7 @@ export const ScanHeader: Component<Props> = (p) => {
             </div>
             <div class="right">
                 <div class="status-row">
-                    <span class={statePillClass()}>{stateText()}</span>
+                    <span aria-live="polite" class={statePillClass()}>{stateText()}</span>
                     <Show when={store.scan?.status === "finished"}>
                         <span
                             role="status"
@@ -112,13 +119,13 @@ export const ScanHeader: Component<Props> = (p) => {
                             classList={{ failed: store.scan?.storage_status === "write_failed" }}
                         >
                             {storageLabel(store.scan?.storage_status)}
-                            {store.scan?.undated ? " · Date unknown" : ""}
-                            {store.scan?.summary_mismatch ? " · Stored totals differed from rows" : ""}
+                            {store.scan?.undated ? ` · ${t("undated")}` : ""}
+                            {store.scan?.summary_mismatch ? ` · ${t("mismatch")}` : ""}
                         </span>
                     </Show>
                     <Show when={store.scan && store.scan.summary && store.scan.summary.found > 0}>
                         <span class="dot-counter found">
-                            <strong>{store.scan!.summary!.found}</strong> found
+                            <strong>{count(store.scan!.summary!.found)}</strong> {t("found")}
                         </span>
                     </Show>
                     <Show
@@ -127,8 +134,17 @@ export const ScanHeader: Component<Props> = (p) => {
                         }
                     >
                         <span class="dot-counter uncertain">
-                            <strong>{store.scan!.summary!.uncertain}</strong> uncertain
+                            <strong>{count(store.scan!.summary!.uncertain)}</strong> {t("uncertain")}
                         </span>
+                    </Show>
+                    <Show when={store.scan?.status === "stopped"}>
+                        <span class="storage-status">{t("detached")}</span>
+                    </Show>
+                    <Show when={store.scan?.summary?.not_found}>
+                        <span class="dot-counter">{count(store.scan!.summary!.not_found)} {t("negative")}</span>
+                    </Show>
+                    <Show when={store.scan?.status === "finished" && store.scan.siteCount > store.scan.outcomes.length}>
+                        <span class="dot-counter">{count(store.scan!.siteCount - store.scan!.outcomes.length)} {t("omitted")}</span>
                     </Show>
                     <Show when={store.scan && store.scan.status === "running"}>
                         <span class="dot-counter">
@@ -144,15 +160,15 @@ export const ScanHeader: Component<Props> = (p) => {
                     <div class="scan-actions">
                         <Show when={store.scan!.status === "running"}>
                             <Button variant="ghost" size="sm" danger onClick={p.onStop}>
-                                Pause updates
+                                {t("pause")}
                             </Button>
                         </Show>
                         <Show when={store.scan!.status === "stopped"}>
                             <Button variant="secondary" size="sm" onClick={p.onContinue}>
-                                Resume updates
+                                {t("resume")}
                             </Button>
                             <Button variant="ghost" size="sm" onClick={p.onRestart}>
-                                Restart
+                                {t("restart")}
                             </Button>
                         </Show>
                         <Show when={store.scan!.status === "finished"}>
@@ -162,11 +178,11 @@ export const ScanHeader: Component<Props> = (p) => {
                                     size="sm"
                                     onClick={p.onCompareWithPrevious}
                                 >
-                                    Compare with previous
+                                    {t("comparePrevious")}
                                 </Button>
                             </Show>
                             <Button variant="ghost" size="sm" onClick={p.onRescan}>
-                                Rescan
+                                {t("rescan")}
                             </Button>
                         </Show>
                     </div>

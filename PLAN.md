@@ -54,8 +54,9 @@ in the [changelog](CHANGELOG.md) before publishing.
 ## Next
 
 The [first v0.20.0 implementation cycle](docs/v0.20.0-alpha.md) covers
-01–05 and 07. Next up are 06 (privacy and replay) and 08 (registry
-provenance), followed by runtime and interface work.
+01–05 and 07. The [second cycle](docs/v0.20.0-beta.md) adds 06 and 08–10.
+Repeat runtime controls before signing off on stage 09. The storage
+experiment and release checks remain open.
 
 The [v0.20.0 roadmap](docs/v0.20.0-roadmap.md) starts with reproducible
 failures, consistent saved revisions, explicit save status, Web session

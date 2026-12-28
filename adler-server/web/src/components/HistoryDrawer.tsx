@@ -1,6 +1,7 @@
+import { t, count, locale, sites } from "../lib/i18n";
 import { For, Show, createMemo, createSignal, type Component } from "solid-js";
 import { actions, store } from "../store";
-import { fmtAgo, storageLabel } from "../lib/format";
+import { storageLabel } from "../lib/format";
 import type { ScanListEntry } from "../types";
 import { Modal, SearchInput } from "../ui";
 
@@ -25,18 +26,18 @@ export const HistoryDrawer: Component<Props> = (p) => {
     });
 
     function summaryText(h: ScanListEntry) {
-        if (h.status === "cancelled") return <span>Cancelled</span>;
-        if (!h.summary) return <span class="a">Scanning…</span>;
+        if (h.status === "cancelled") return <span>{t("cancelled")}</span>;
+        if (!h.summary) return <span class="a">{t("scanning")}…</span>;
         const total = h.summary.found + h.summary.uncertain + h.summary.not_found;
         return (
             <>
-                <span class="g">{h.summary.found} found</span>
+                <span class="g">{count(h.summary.found)} {t("found")}</span>
                 <Show when={h.summary.uncertain > 0}>
                     <span class="sep">·</span>
-                    <span class="a">{h.summary.uncertain} uncertain</span>
+                    <span class="a">{count(h.summary.uncertain)} {t("uncertain")}</span>
                 </Show>
                 <span class="sep">·</span>
-                <span class="nf">of {total.toLocaleString()} sites</span>
+                <span class="nf">{t("of")} {sites(total)}</span>
                 <Show when={h.storage_status}>
                     <span class="sep">·</span>
                     <span>{storageLabel(h.storage_status)}</span>
@@ -48,20 +49,20 @@ export const HistoryDrawer: Component<Props> = (p) => {
     function handleCompare(id: string) {
         if (store.ui.compareArmed === id) {
             actions.armCompare(null);
-            actions.toast("Compare cancelled", "info");
+            actions.toast(t("compareCancelled"), "info");
         } else if (store.ui.compareArmed) {
             p.onStartDiff(store.ui.compareArmed, id);
             actions.armCompare(null);
             actions.setDrawer(false);
         } else {
             actions.armCompare(id);
-            actions.toast("Pick another scan to compare", "info");
+            actions.toast(t("pickAnother"), "info");
         }
     }
     function compareLabel(id: string): string {
-        if (store.ui.compareArmed === id) return "Cancel";
-        if (store.ui.compareArmed) return "Pick";
-        return "Compare";
+        if (store.ui.compareArmed === id) return t("cancel");
+        if (store.ui.compareArmed) return t("pick");
+        return t("compare");
     }
 
     return (
@@ -71,13 +72,13 @@ export const HistoryDrawer: Component<Props> = (p) => {
             maxWidth="34rem"
             title={
                 <>
-                    History <span class="modal-count">{store.history.length}</span>
+                    {t("history")} <span class="modal-count">{count(store.history.length)}</span>
                 </>
             }
             headerSlot={
                 <div class="modal-search-area">
                     <SearchInput
-                        placeholder="Search by username or scan id"
+                        placeholder={t("searchHistory")}
                         value={query()}
                         onInput={setQuery}
                         autofocus
@@ -87,8 +88,8 @@ export const HistoryDrawer: Component<Props> = (p) => {
         >
             <Show when={store.historyStale}>
                 <p role="status">
-                    History unavailable. This list may be outdated.{" "}
-                    <button type="button" onClick={p.onRefresh}>Retry</button>
+                    {t("historyError")}{" "}
+                    <button type="button" onClick={p.onRefresh}>{t("retry")}</button>
                 </p>
             </Show>
             <Show
@@ -99,12 +100,12 @@ export const HistoryDrawer: Component<Props> = (p) => {
                             when={query().length > 0 || store.historyStale}
                             fallback={
                                 <>
-                                    No scans yet
-                                    <span class="hint">Run a scan to see it here</span>
+                                    {t("noScans")}
+                                    <span class="hint">{t("noScansHint")}</span>
                                 </>
                             }
                         >
-                            {store.historyStale ? "No cached entries" : `Nothing matches "${query()}"`}
+                            {store.historyStale ? t("noCache") : `${t("noMatches")} "${query()}"`}
                         </Show>
                     </div>
                 }
@@ -119,9 +120,15 @@ export const HistoryDrawer: Component<Props> = (p) => {
                         >
                             <div class="h-top">
                                 <span class="h-user">@{h.username}</span>
-                                <span class="h-time">{h.undated ? "Date unknown" : fmtAgo(h.started_at_ms)}</span>
+                                <span class="h-time">{h.undated ? t("undated") :
+                                    new Date(h.started_at_ms).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" })}</span>
                             </div>
-                            <div class="h-summary">{summaryText(h)}</div>
+                            <div class="h-summary">
+                                {summaryText(h)}
+                                <Show when={h.revision}>
+                                    <div>{t("revision")} · {h.revision?.slice(0, 10)}</div>
+                                </Show>
+                            </div>
                             <div class="h-actions">
                                 <button
                                     onClick={(e) => {
@@ -129,7 +136,7 @@ export const HistoryDrawer: Component<Props> = (p) => {
                                         p.onOpenScan(h.scan_id);
                                     }}
                                 >
-                                    Open
+                                    {t("open")}
                                 </button>
                                 <button
                                     disabled={h.status !== "finished"}
