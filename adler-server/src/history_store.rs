@@ -1,11 +1,26 @@
 //! Shared, read-only validation of saved scans for CLI, HTTP and MCP.
 
-use std::{fs, io, path::Path};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    thread,
+};
 
 use jiff::Timestamp;
 use serde_json::{Value, json};
+use tokio::sync::Semaphore;
 
 use crate::{PersistedScan, persist::PERSISTED_SCAN_SCHEMA_VERSION};
+
+// Boundaries only exist in unit test builds. The manual profile runs on one
+// thread and measures the real streaming reader without collecting raw scans.
+macro_rules! phase {
+    ($name:literal) => {
+        #[cfg(test)]
+        crate::api::history_profile::begin($name);
+    };
+}
 
 /// A validated scan with its original version and display timestamp.
 #[derive(Debug)]
@@ -36,7 +51,7 @@ fn invalid(reason: impl Into<String>) -> io::Error {
 /// # Errors
 /// Returns an I/O or validation error for missing, unreadable or invalid scans.
 pub fn read_document(dir: &Path, id: &str) -> io::Result<(Record, Value)> {
-    let value = read_value(dir, id)?;
+    let value = read_value(&checked_path(dir, id)?.0)?;
     let record = decode(value.clone(), id)?;
     Ok((record, value))
 }
@@ -45,7 +60,8 @@ pub(crate) fn valid_id(id: &str) -> bool {
     !id.trim().is_empty() && !matches!(id, "." | "..") && !id.contains(['/', '\\', '\0'])
 }
 
-fn read_value(dir: &Path, id: &str) -> io::Result<Value> {
+fn checked_path(dir: &Path, id: &str) -> io::Result<(PathBuf, u64)> {
+    phase!("file_io");
     if !valid_id(id) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -53,16 +69,23 @@ fn read_value(dir: &Path, id: &str) -> io::Result<Value> {
         ));
     }
     let path = dir.join(format!("{id}.json"));
-    if !fs::symlink_metadata(&path)?.is_file() {
+    let metadata = fs::symlink_metadata(&path)?;
+    if !metadata.is_file() {
         return Err(invalid(
             "expected a regular scan file, not a link or directory",
         ));
     }
-    serde_json::from_slice(&fs::read(path)?)
-        .map_err(|e| invalid(format!("invalid saved scan JSON: {e}")))
+    Ok((path, metadata.len()))
+}
+
+fn read_value(path: &Path) -> io::Result<Value> {
+    let bytes = fs::read(path)?;
+    phase!("json_decode");
+    serde_json::from_slice(&bytes).map_err(|e| invalid(format!("invalid saved scan JSON: {e}")))
 }
 
 pub(crate) fn decode(value: Value, id: &str) -> io::Result<Record> {
+    phase!("validation");
     let has_summary = value.get("summary").is_some();
     let mut record = validate(value, id)?;
     let original = record.scan.summary;
@@ -93,8 +116,60 @@ pub(crate) fn retention_key_bytes(id: &str, bytes: &[u8]) -> Option<(u64, crate:
     }
     // Strict native deserialization also rejects duplicate fields.
     serde_json::from_slice::<PersistedScan>(bytes).ok()?;
-    let scan = validate(serde_json::from_slice(bytes).ok()?, id).ok()?.scan;
+    let mut scan = validate(serde_json::from_slice(bytes).ok()?, id).ok()?.scan;
+    if adler_core::integrity::normalize(&mut scan.outcomes, false).is_some() {
+        return None;
+    }
     Some((scan.created_at_ms, scan.scan_id))
+}
+
+/// Older readers understand `other` but reject new reason variants. Only
+/// restore a typed reason when both independent fields agree. In particular,
+/// never reinterpret arbitrary legacy `other` text as a known reason.
+fn compatibility_reason(code: &str) -> bool {
+    matches!(
+        code,
+        "invalid_saved_outcome"
+            | "unsupported_constraint"
+            | "plaintext_blocked"
+            | "inconclusive_evidence"
+            | "invalid_input"
+    )
+}
+
+pub(crate) fn encode_reason(row: &mut Value) {
+    if let Some(code) = row
+        .get("reason")
+        .and_then(Value::as_str)
+        .filter(|code| compatibility_reason(code))
+    {
+        let fallback = json!({"other":code});
+        row["adler_reason_v1"] = row["reason"].take();
+        row["reason"] = fallback;
+    }
+}
+
+pub(crate) fn needs_fallback(scan: &PersistedScan) -> bool {
+    scan.outcomes.iter().any(|row| {
+        row.reason
+            .as_ref()
+            .is_some_and(|r| compatibility_reason(r.code()))
+    })
+}
+
+fn decode_reason(row: &mut Value) {
+    if let Some(code) = row.get("adler_reason_v1").and_then(Value::as_str)
+        && compatibility_reason(code)
+        && row.get("reason") == Some(&json!({"other":code}))
+    {
+        row["reason"] = json!(code);
+    }
+    if let Some(reason) = row.get_mut("reason")
+        && !reason.is_null()
+        && serde_json::from_value::<adler_core::UncertainReason>(reason.clone()).is_err()
+    {
+        *reason = json!({"unknown_historical":reason.take()});
+    }
 }
 
 fn validate(mut value: Value, id: &str) -> io::Result<Record> {
@@ -152,8 +227,15 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
             .entry("summary")
             .or_insert_with(|| json!(crate::Summary::from_outcomes(&[])));
     }
+    if let Some(rows) = value.get_mut("outcomes").and_then(Value::as_array_mut) {
+        for row in rows {
+            decode_reason(row);
+        }
+    }
+    phase!("typed_decode");
     let mut scan: PersistedScan =
         serde_json::from_value(value).map_err(|e| invalid(format!("invalid saved scan: {e}")))?;
+    phase!("validation");
     scan.undated = started_at.is_none();
     if scan.username.trim().is_empty() {
         return Err(invalid("empty scan username"));
@@ -170,7 +252,7 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
 /// # Errors
 /// Returns an I/O or validation error for missing, unreadable or invalid scans.
 pub fn read_scan(dir: &Path, id: &str) -> io::Result<PersistedScan> {
-    decode(read_value(dir, id)?, id).map(|record| record.scan)
+    decode(read_value(&checked_path(dir, id)?.0)?, id).map(|record| record.scan)
 }
 
 /// Shared eligibility policy for report timelines and private replay.
@@ -192,13 +274,7 @@ pub fn saved_report(
     dir: &Path,
     scan: PersistedScan,
 ) -> io::Result<(adler_core::InvestigationReport, usize)> {
-    let mut related = Vec::new();
-    let skipped = visit_records(dir, |r| {
-        let other = r.scan;
-        if earlier(&other, &scan) {
-            related.push(other);
-        }
-    })?;
+    let (related, skipped) = project_records(dir, |r| earlier(&r.scan, &scan).then_some(r.scan))?;
     Ok((
         crate::persist::build_investigation_report(scan, &related),
         skipped,
@@ -208,6 +284,8 @@ pub fn saved_report(
 /// Compact, validated history listing entry. No outcomes or evidence are held.
 #[derive(Debug)]
 pub struct Listing {
+    /// Execution totals using the saved scope.
+    pub execution: crate::ExecutionCounts,
     /// Source record ID.
     pub id: crate::ScanId,
     /// Source format, absent for pre-versioned records.
@@ -230,20 +308,25 @@ pub struct Listing {
     pub summary_mismatch: bool,
 }
 
-/// Stream one record at a time. Preserve the same validation, ordering and
+/// Project one record per worker at a time. Preserve validation, ordering and
 /// rejection count as full history. Optional filtering precedes any caller limit.
 ///
 /// # Errors
 /// Directory access and enumeration failures propagate to the caller.
 pub fn read_summaries(dir: &Path, username: Option<&str>) -> io::Result<(Vec<Listing>, usize)> {
-    let mut rows = Vec::new();
-    let skipped = visit_records(dir, |record| {
+    let (mut rows, skipped) = project_records(dir, |record| {
         let scan = record.scan;
         if username.is_some_and(|name| name != scan.username) {
-            return;
+            return None;
         }
-        rows.push(Listing {
-            revision: scan.revision(),
+        phase!("execution");
+        let execution = scan.validated_execution();
+        phase!("revision");
+        let revision = scan.revision();
+        phase!("projection_and_drop");
+        Some(Listing {
+            execution,
+            revision,
             id: scan.scan_id,
             schema_version: record.schema_version,
             username: scan.username,
@@ -253,8 +336,9 @@ pub fn read_summaries(dir: &Path, username: Option<&str>) -> io::Result<(Vec<Lis
             site_count: scan.site_count,
             summary: scan.summary,
             summary_mismatch: scan.summary_mismatch,
-        });
+        })
     })?;
+    phase!("sort_listing");
     rows.sort_unstable_by(|a, b| {
         b.created_at_ms
             .cmp(&a.created_at_ms)
@@ -268,8 +352,7 @@ pub fn read_summaries(dir: &Path, username: Option<&str>) -> io::Result<(Vec<Lis
 /// # Errors
 /// Directory access and enumeration failures propagate to the caller.
 pub fn read_history(dir: &Path) -> io::Result<History> {
-    let mut records = Vec::new();
-    let skipped = visit_records(dir, |record| records.push(record))?;
+    let (mut records, skipped) = project_records(dir, Some)?;
     records.sort_unstable_by(|a, b| {
         a.scan.undated.cmp(&b.scan.undated).then_with(|| {
             crate::persist::history_key(a.scan.created_at_ms, &a.scan.scan_id).cmp(
@@ -280,12 +363,111 @@ pub fn read_history(dir: &Path) -> io::Result<History> {
     Ok(History { records, skipped })
 }
 
-fn visit_records(dir: &Path, mut visit: impl FnMut(Record)) -> io::Result<usize> {
+// Keep a normal 200-entry directory in one batch without collecting all
+// filenames from an unbounded import. Contending callers do their own work
+// instead of waiting for helper threads. No decoded history is cached.
+const BATCH: usize = 256;
+const MAX_HELPERS: usize = 3;
+static HELPERS: Semaphore = Semaphore::const_new(MAX_HELPERS);
+
+fn workers(files: usize) -> usize {
+    const MIN_PER_WORKER: usize = 16;
+    #[cfg(test)]
+    if crate::api::history_profile::active() {
+        return 1;
+    }
+    if files < 2 * MIN_PER_WORKER || HELPERS.available_permits() == 0 {
+        return 1;
+    }
+    thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(files / MIN_PER_WORKER)
+        .min(MAX_HELPERS + 1)
+}
+
+fn project_batch<T: Send>(
+    dir: &Path,
+    ids: &[String],
+    project: &(impl Fn(Record) -> Option<T> + Sync),
+) -> (Vec<T>, usize) {
+    // Only one large source per request may be expanded into a JSON tree at
+    // a time, including the subsequent typed decoding and projection.
+    let large = Mutex::new(());
+    let process = |group: &[String]| {
+        let mut rows = Vec::new();
+        let mut skipped = 0;
+        for id in group {
+            let result = checked_path(dir, id).and_then(|(path, size)| {
+                let _guard = if size > 128 * 1024 {
+                    let guard = large
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    // A writer may have replaced the path while we waited.
+                    checked_path(dir, id)?;
+                    Some(guard)
+                } else {
+                    None
+                };
+                decode(read_value(&path)?, id).map(project)
+            });
+            match result {
+                Ok(Some(row)) => rows.push(row),
+                Ok(None) => {}
+                Err(_) => skipped += 1,
+            }
+            phase!("enumeration");
+        }
+        (rows, skipped)
+    };
+    let width = workers(ids.len());
+    if width == 1 {
+        return process(ids);
+    }
+    thread::scope(|scope| {
+        let mut handles = Vec::new();
+        let chunk = ids.len().div_ceil(width);
+        let mut rest = ids;
+        while rest.len() > chunk {
+            let Ok(permit) = HELPERS.try_acquire() else {
+                break;
+            };
+            let (group, tail) = rest.split_at(chunk);
+            let Ok(handle) = thread::Builder::new().spawn_scoped(scope, move || {
+                let _permit = permit;
+                process(group)
+            }) else {
+                break;
+            };
+            handles.push(handle);
+            rest = tail;
+        }
+        // Preserve directory order even if a later group finishes first.
+        let (last, mut skipped) = process(rest);
+        let mut rows = Vec::new();
+        for handle in handles {
+            let (part, rejected) = handle
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            rows.extend(part);
+            skipped += rejected;
+        }
+        rows.extend(last);
+        (rows, skipped)
+    })
+}
+
+fn project_records<T: Send>(
+    dir: &Path,
+    project: impl Fn(Record) -> Option<T> + Sync,
+) -> io::Result<(Vec<T>, usize)> {
+    phase!("enumeration");
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok((Vec::new(), 0)),
         Err(error) => return Err(error),
     };
+    let mut ids = Vec::new();
+    let mut rows = Vec::new();
     let mut skipped = 0;
     for entry in entries {
         let path = entry?.path();
@@ -296,17 +478,70 @@ fn visit_records(dir: &Path, mut visit: impl FnMut(Record)) -> io::Result<usize>
             skipped += 1;
             continue;
         };
-        match read_value(dir, id).and_then(|value| decode(value, id)) {
-            Ok(record) => visit(record),
-            Err(_) => skipped += 1,
+        ids.push(id.to_owned());
+        if ids.len() == BATCH {
+            let (part, rejected) = project_batch(dir, &ids, &project);
+            rows.extend(part);
+            skipped += rejected;
+            ids.clear();
         }
     }
-    Ok(skipped)
+    let (part, rejected) = project_batch(dir, &ids, &project);
+    rows.extend(part);
+    Ok((rows, skipped + rejected))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn batch_preserves_order_and_counts_rejected_sources_before_filtering() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        let mut names = Vec::new();
+        for i in 0..BATCH + 7 {
+            let id = format!("scan{i:04}");
+            let mut scan = json!({
+                "id":id, "username": if i % 2 == 0 { "keep" } else { "other" },
+                "outcomes":[{"site":"fixture","url":"https://example.invalid",
+                    "kind":"found","elapsed_ms":1}],
+                "created_at_ms":i % 3,
+            });
+            if i % 13 == 0 {
+                scan["outcomes"][0]["reason"] = json!({"future":7});
+            }
+            if i % 42 == 0 {
+                scan["extension"] = json!("x".repeat(130 * 1024));
+            }
+            fs::write(dir.join(format!("{id}.json")), scan.to_string()).unwrap();
+            names.push(id);
+        }
+        fs::write(dir.join("bad.json"), "{").unwrap();
+        names.reverse();
+        let (ids, skipped) = project_batch(dir, &names, &|r| Some(r.scan.scan_id));
+        assert_eq!(skipped, 0);
+        assert!(
+            ids.iter()
+                .map(crate::ScanId::as_str)
+                .eq(names.iter().map(String::as_str))
+        );
+
+        let full = read_history(dir).unwrap();
+        let (rows, skipped) = read_summaries(dir, Some("keep")).unwrap();
+        assert_eq!(full.skipped, 1);
+        assert_eq!(skipped, 1);
+        assert_eq!(full.records.len(), names.len());
+        assert_eq!(rows.len(), names.len().div_ceil(2));
+        let expected = full.records.iter().filter(|r| r.scan.username == "keep");
+        for (row, record) in rows.iter().zip(expected) {
+            let single = read_scan(dir, row.id.as_str()).unwrap();
+            assert_eq!(row.id, record.scan.scan_id);
+            assert_eq!(row.revision, record.scan.revision());
+            assert_eq!(row.revision, single.revision());
+            assert_eq!(row.execution, single.execution());
+        }
+    }
 
     #[test]
     fn history_validates_ids_versions_legacy_times_and_regular_files() {

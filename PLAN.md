@@ -17,19 +17,18 @@ modern terminal UX, AI-agent-ready surface.
 
 ## Now
 
-The [v0.19.0 release](https://github.com/commit3296/adler/releases/tag/v0.19.0)
-aligns saved history across clients, handles cancellation and shared
-cache writes, and preserves registry restrictions. See the
-[release checklist](docs/v0.19.0-roadmap.md#release-checklist) and
-[platform rehearsal](docs/v0.19.0-rc.1.md).
+The [v0.20.0 release](https://github.com/commit3296/adler/releases/tag/v0.20.0)
+adds saved-result revisions, private replay, redacted summaries, registry
+provenance and English/Russian views. Read the [migration guide](docs/v0.20.0-migration.md)
+and [release notes](CHANGELOG.md).
 
-The v0.19.0 workspace contains four crates.
+The v0.20.0 workspace contains four crates.
 
 - **`adler-core`** owns the registry, scan engine, evidence, confidence
   scoring, identity clusters and investigation reports. The base registry
   has 1,837 enabled and 63 disabled entries. The WhatsMyName supplement
   has 673 enabled and 2 disabled entries. These are pre-merge counts.
-  Removing 264 overlaps leaves 2,246 enabled entries. Default filters list 2,213 in v0.18.0 and 2,205 in v0.19.0.
+  Removing 264 overlaps leaves 2,246 enabled entries. Default filters list 2,213 in v0.18.0 and 2,205 in v0.19.0 and v0.20.0.
   See [registry health baselines](docs/registry-health-baselines.md)
   for dated measurements and their limitations.
 - **`adler-cli`** provides the `adler` executable, registry diagnostics,
@@ -53,21 +52,19 @@ in the [changelog](CHANGELOG.md) before publishing.
 
 ## Next
 
-The [first v0.20.0 implementation cycle](docs/v0.20.0-alpha.md) covers
-01–05 and 07. The [second cycle](docs/v0.20.0-beta.md) adds 06 and 08–10.
-Stage 11 [defers the SQLite index](docs/v0.20.0-index.md). The
-[release rehearsal](docs/v0.20.0-rc.1.md) tracks stage 12. Repeat the
-stage 09 performance controls on isolated hardware before sign-off.
+The [v0.21.0 roadmap](docs/v0.21.0-roadmap.md) prioritizes reliable
+verdicts, reproducible quality measurements and database review.
+[Stages 01–05](docs/v0.21.0-alpha.md) cover saved outcomes, cache validity,
+points model 3 and registry review. [Stage 06](docs/v0.21.0-stage06.md) adds locked synthetic
+response controls and saved-history comparisons. [Stage 07](docs/v0.21.0-stage07.md)
+checks uncertainty reasons and execution counts across clients.
+[Stage 08](docs/v0.21.0-stage08.md) adds paired history measurements.
+The [reader optimization](docs/v0.21.0-history-optimization.md) keeps
+the performance budget open until dedicated-host verification. [Stage 09](docs/v0.21.0-stage09.md) generates the aggregate quality preview.
+Stage 10 covers release rehearsal and the tag-based rebuild.
 
-The [v0.20.0 roadmap](docs/v0.20.0-roadmap.md) starts with reproducible
-failures, consistent saved revisions, explicit save status, Web session
-isolation and clear evidence labels. It includes release gates for the
-quality harness and a measured decision on optional history indexing.
-
-See the [runtime](docs/v0.20.0-runtime.md),
-[compatibility and privacy](docs/v0.20.0-compatibility.md),
-[quality](docs/v0.20.0-quality.md) and [Web UX](docs/v0.20.0-ux.md)
-audits for the v0.19.0 baseline and acceptance tests.
+The [v0.20.0 plan](docs/v0.20.0-roadmap.md) and
+[index experiment](docs/v0.20.0-index.md) remain historical references.
 
 Keep the [registry reliability](docs/registry-reliability-roadmap.md)
 and [identity graph](docs/identity-graph-roadmap.md) plans for follow-up.

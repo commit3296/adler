@@ -83,25 +83,32 @@ pub(super) struct SessionName {
 
 #[derive(Serialize)]
 pub(super) struct SnapshotMeta {
+    pub(super) execution: crate::ExecutionCounts,
     pub(super) revision: String,
     pub(super) storage_status: StorageStatus,
     pub(super) undated: bool,
     pub(super) summary_mismatch: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) integrity: Option<adler_core::integrity::Integrity>,
 }
 
 impl SnapshotMeta {
     pub(super) fn new(scan: &crate::PersistedScan, storage_status: StorageStatus) -> Self {
         Self {
+            execution: scan.execution(),
             revision: scan.revision(),
             storage_status,
             undated: scan.undated,
             summary_mismatch: scan.summary_mismatch,
+            integrity: scan.integrity.clone(),
         }
     }
 }
 
 #[derive(Serialize)]
 pub(super) struct Done {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(super) history_unavailable: bool,
     #[serde(flatten)]
     pub(super) meta: SnapshotMeta,
     #[serde(flatten)]
@@ -111,6 +118,8 @@ pub(super) struct Done {
 /// One row in `GET /api/scans`.
 #[derive(Serialize)]
 pub(super) struct ScanListEntry {
+    #[serde(skip_serializing_if = "Option::is_none", rename = "execution")]
+    pub(super) partial_execution: Option<crate::ExecutionCounts>,
     #[serde(flatten)]
     pub(super) meta: Option<SnapshotMeta>,
     pub(super) scan_id: ScanId,
@@ -239,6 +248,7 @@ pub(super) enum ScanSnapshot {
         username: String,
         site_count: usize,
         elapsed_ms: u64,
+        execution: crate::ExecutionCounts,
         partial: Vec<adler_core::CheckOutcome>,
     },
     /// Terminal partial snapshot, never a completed report.
@@ -246,6 +256,7 @@ pub(super) enum ScanSnapshot {
         username: String,
         site_count: usize,
         elapsed_ms: u64,
+        execution: crate::ExecutionCounts,
         partial: Vec<adler_core::CheckOutcome>,
     },
     /// Scan has completed; full aggregate.

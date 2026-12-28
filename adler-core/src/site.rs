@@ -25,7 +25,7 @@ use std::{collections::HashSet, fmt};
 use serde::{Deserialize, Serialize};
 
 use crate::access::AccessPolicy;
-use crate::check::MatchKind;
+use crate::check::{MatchKind, UncertainReason};
 use crate::error::{Error, Result};
 use crate::username::Username;
 
@@ -64,6 +64,9 @@ where
 /// One site we can probe for the existence of an account.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Site {
+    /// Runtime-only binding to a bundled input. Custom JSON cannot claim it.
+    #[serde(skip)]
+    pub bundled: Option<crate::provenance::BundledRule>,
     /// Human-readable site name. Doubles as the stable filter key
     /// (case-insensitive) used by CLI `--only` / `--exclude`.
     pub name: String,
@@ -127,10 +130,13 @@ pub struct Site {
     ///
     /// Imported from Sherlock's `regexCheck` field; 95+ sites
     /// upstream carry one (length bounds, character classes, etc.).
-    /// Validation at load time compiles the regex with `regex::Regex`
-    /// — a malformed pattern rejects the site rather than silently
-    /// degrading at scan time.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// An unsupported pattern preserves the registry entry but blocks
+    /// every request with `UnsupportedConstraint`.
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub regex_check: Option<String>,
     /// Name of a shared [`Engine`] this site inherits from (e.g.
     /// `"Discourse"`, `"vBulletin"`). Forum-software platforms host
@@ -319,14 +325,17 @@ pub struct Engine {
     pub request_headers: std::collections::BTreeMap<String, String>,
     /// Default username-validity regex inherited only when the site
     /// itself doesn't declare one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "supplied",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub regex_check: Option<String>,
 }
 
 impl Engine {
-    /// Compile-check the engine's own constraints — the inheritable
-    /// fields are subject to the same validation as a site's would
-    /// be.
+    /// Validate structure. Eligibility checks run on the resolved site,
+    /// including inherited constraints.
     ///
     /// # Errors
     /// Returns [`Error::InvalidSite`] when the engine name is
@@ -342,20 +351,6 @@ impl Engine {
             signal.validate().map_err(|reason| Error::InvalidSite {
                 reason: format!("engine {name:?}: {reason}"),
             })?;
-        }
-        if let Some(pat) = &self.regex_check
-            && let Err(err) = regex::Regex::new(pat)
-        {
-            // The Rust `regex` crate refuses look-around for DoS
-            // reasons; some upstream registries (Sherlock, WMN)
-            // ship patterns that need it. Downgraded from WARN to
-            // DEBUG: it's a known structural limit, the probe
-            // path falls back gracefully, and the noise dominated
-            // CLI startup.
-            tracing::debug!(
-                engine = %name, pattern = %pat, error = %err,
-                "engine regex_check did not compile; gate disabled for inheriting sites",
-            );
         }
         Ok(())
     }
@@ -465,7 +460,64 @@ pub struct Extractor {
     pub attr: Option<String>,
 }
 
+pub(crate) fn allows_destination(url: &url::Url) -> bool {
+    url.scheme() == "https"
+        || url.scheme() == "http"
+            && match url.host() {
+                Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+                Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+                _ => false,
+            }
+}
+
 impl Site {
+    /// Check a request before using cached data or sending identifiers.
+    /// Unsupported declarations quarantine the rule without dropping other rows.
+    #[must_use]
+    pub fn eligibility_error(&self, username: &Username) -> Option<UncertainReason> {
+        match self.constraint() {
+            Err(()) => return Some(UncertainReason::UnsupportedConstraint),
+            Ok(Some(regex)) if !regex.is_match(username.as_str()) => {
+                return Some(UncertainReason::UsernameNotAllowed);
+            }
+            _ => {}
+        }
+        if self.url.as_str().starts_with("http://")
+            && !self.allows_transport(&self.url_for(username))
+        {
+            return Some(UncertainReason::PlaintextBlocked);
+        }
+        None
+    }
+
+    fn constraint(&self) -> std::result::Result<Option<regex::Regex>, ()> {
+        self.regex_check
+            .as_deref()
+            .map(|pattern| {
+                if pattern.trim().is_empty() {
+                    return Err(());
+                }
+                regex::Regex::new(pattern).map_err(|_| ())
+            })
+            .transpose()
+    }
+
+    pub(crate) fn invalid_constraint(&self) -> bool {
+        self.constraint().is_err()
+    }
+
+    /// Allow plaintext only for literal loopback fixtures. Resolve neither
+    /// domain names nor aliases and never upgrade a reviewed URL implicitly.
+    pub(crate) fn allows_transport(&self, url: &str) -> bool {
+        if url.starts_with("https://") {
+            return true;
+        }
+        if !self.url.as_str().starts_with("http://") {
+            return false;
+        }
+        url::Url::parse(url).is_ok_and(|parsed| allows_destination(&parsed))
+    }
+
     /// Render the site URL for a given username.
     ///
     /// If the site declares [`strip_bad_char`](Site::strip_bad_char),
@@ -549,25 +601,6 @@ impl Site {
                     ),
                 });
             }
-        }
-        if let Some(pat) = &self.regex_check
-            && let Err(err) = regex::Regex::new(pat)
-        {
-            // Sherlock's regexes occasionally use lookarounds
-            // (e.g. `(?![.-])`), which the Rust `regex` crate
-            // doesn't support — it's a true regular-language
-            // engine for performance + DoS safety. Rather than
-            // reject the whole site over a username-gate the
-            // probe path will simply skip and let the site keep
-            // working at the cost of one wasted probe per
-            // illegal username. Logged at DEBUG (not WARN) — it's
-            // a known structural limit, ~8 sites in the embedded
-            // registry need look-around. The noise dominated CLI
-            // startup; set `ADLER_LOG=debug` to see them again.
-            tracing::debug!(
-                site = %self.name, pattern = %pat, error = %err,
-                "regex_check did not compile; username-gate disabled for this site",
-            );
         }
         self.validate_metadata()
     }
@@ -956,6 +989,7 @@ mod tests {
 
     fn site_with(signals: Vec<Signal>) -> Site {
         Site {
+            bundled: None,
             name: "Example".into(),
             url: UrlTemplate::new("https://example.com/{username}").unwrap(),
             signals,
@@ -1157,17 +1191,67 @@ mod tests {
     }
 
     #[test]
-    fn validate_tolerates_unsupported_regex_features() {
-        // Sherlock-imported regexes occasionally use lookarounds
-        // (e.g. `(?!...)`) that Rust's `regex` crate can't compile —
-        // those sites should still load, with the username-gate
-        // silently disabled rather than rejecting the whole site.
-        let mut s = site_with(vec![Signal::StatusFound { codes: vec![200] }]);
-        s.regex_check = Some("^(?![.-])[a-zA-Z0-9_.-]{3,20}$".into());
-        assert!(
-            s.validate().is_ok(),
-            "lookaround-bearing regex should warn, not reject the site"
+    fn unsupported_constraints_are_visible_but_unavailable() {
+        let user = Username::new("alice").unwrap();
+        let mut site = site_with(vec![Signal::StatusFound { codes: vec![200] }]);
+        for pattern in ["", " ", "[", "^(?!x).*$"] {
+            site.regex_check = Some(pattern.into());
+            site.validate().unwrap();
+            assert_eq!(
+                site.eligibility_error(&user),
+                Some(UncertainReason::UnsupportedConstraint)
+            );
+        }
+        site.regex_check = Some("^bob$".into());
+        assert_eq!(
+            site.eligibility_error(&user),
+            Some(UncertainReason::UsernameNotAllowed)
         );
+    }
+
+    #[test]
+    fn invalid_inherited_and_custom_rules_fail_closed() {
+        let mut input = serde_json::json!({
+            "engines":{"example":{"regex_check":"[", "signals":[{"kind":"status_found","codes":[200]}]}},
+            "sites":[{"name":"Fixture","engine":"example","url":"https://example.invalid/{username}"}]
+        });
+        let user = Username::new("fixture").unwrap();
+        let parse = |value: &serde_json::Value| crate::Registry::from_json_str(&value.to_string());
+        for pattern in [None, Some("["), Some("")] {
+            if let Some(value) = pattern {
+                input["sites"][0]["regex_check"] = serde_json::json!(value);
+            }
+            let registry = parse(&input).unwrap();
+            assert_eq!(
+                registry.sites()[0].eligibility_error(&user),
+                Some(UncertainReason::UnsupportedConstraint)
+            );
+        }
+        input["sites"][0]["regex_check"] = serde_json::Value::Null;
+        assert!(parse(&input).is_err());
+    }
+
+    #[test]
+    fn plaintext_requires_loopback_address() {
+        let user = Username::new("alice").unwrap();
+        let mut site = site_with(vec![Signal::StatusFound { codes: vec![200] }]);
+        for host in [
+            "example.invalid",
+            "127.0.0.1@example.invalid",
+            "127.0.0.1.example.invalid",
+            "[::]",
+            "",
+        ] {
+            site.url = UrlTemplate::new(format!("http://{host}/{{username}}")).unwrap();
+            assert_eq!(
+                site.eligibility_error(&user),
+                Some(UncertainReason::PlaintextBlocked)
+            );
+        }
+        for host in ["127.0.0.1:9999", "[::1]"] {
+            site.url = UrlTemplate::new(format!("http://{host}/{{username}}")).unwrap();
+            assert_eq!(site.eligibility_error(&user), None);
+        }
     }
 
     #[test]

@@ -179,29 +179,43 @@ def audit(binary, root, check=False):
         write(directory, "latest", record("latest", 1700000001000, kind="uncertain"))
         write(directory, "back", record("back", 1700000002000))
         before = {f.name: f.read_bytes() for f in directory.iterdir()}
+        def unchanged():
+            return before == {f.name: f.read_bytes() for f in directory.iterdir()}
+
+        cli_old, cli_latest, cli_events = report("old"), report("latest"), events("back")
+        cli_clean = unchanged()
         ids, web_old, web_latest, web_events, web_removed = web_results(binary, directory)
+        web_clean = unchanged()
+        mcp_old, mcp_latest = resource(run, "reports/old"), resource(run, "reports/latest")
         mcp_events = resource(run, "timelines/fixture").get("events", [])
         mcp_diff = resource(run, "scans/old/diff/latest")
         expected = [["latest", "2023-11-14T22:13:21Z"], ["old", "2023-11-14T22:13:20Z"]]
         first_event = [["Example", "added_found", "old", "new found"]]
-        result["checks"] = {
-            "old_report": original == report("old") == web_old == resource(run, "reports/old"),
-            "latest_report": report("latest") == web_latest == resource(run, "reports/latest"),
-            "scope": [e for e in result["changed_scope"] if e[0] == "Example"] == first_event,
-            "deadline": result["uncertain"] == first_event,
-            "negative": result["not_found"] == first_event + [
-                ["Example", "removed_found", "latest", "found -> not_found"]],
-            "resumed": events("back") == first_event and all(
-                [e["kind"] for e in rows] == ["first_seen"] for rows in (web_events, mcp_events)),
-            "diff": not web_removed and "error" not in mcp_diff and not mcp_diff.get("removed_found"),
-            "order": result["mcp_newest_first"] == result["mcp_with_unrelated_json"] == expected,
-            "web_history": ids == ["back", "latest", "old"],
-            "copy": result["one_prior"] == result["one_prior_plus_copy"],
-            "reject": not result["mismatched_id_accepted"] and not result["unknown_schema_accepted"],
-            "neighbors": result["timeline_clean"] == result["timeline_with_truncated_file"] == 2
-                         and result["cli_still_reads_valid_report"],
-            "read_only": before == {f.name: f.read_bytes() for f in directory.iterdir()},
+        def resumed(rows):
+            return [e["kind"] for e in rows] == ["first_seen"]
+
+        observations = {
+            "old_report": {"cli": original == cli_old, "web": original == web_old,
+                           "mcp": original == mcp_old},
+            "latest_report": {"cli": cli_latest["summary"]["uncertain"] == 1,
+                              "web": cli_latest == web_latest, "mcp": cli_latest == mcp_latest},
+            "scope": {"cli": [e for e in result["changed_scope"] if e[0] == "Example"] == first_event},
+            "deadline": {"cli": result["uncertain"] == first_event},
+            "negative": {"cli": result["not_found"] == first_event + [
+                ["Example", "removed_found", "latest", "found -> not_found"]]},
+            "resumed": {"cli": cli_events == first_event, "web": resumed(web_events),
+                        "mcp": resumed(mcp_events)},
+            "diff": {"web": not web_removed, "mcp": "error" not in mcp_diff and mcp_diff.get("removed_found") == []},
+            "order": {"mcp": result["mcp_newest_first"] == result["mcp_with_unrelated_json"] == expected},
+            "web_history": {"web": ids == ["back", "latest", "old"]},
+            "copy": {"cli": result["one_prior"] == result["one_prior_plus_copy"]},
+            "reject": {"cli": not result["mismatched_id_accepted"] and not result["unknown_schema_accepted"]},
+            "neighbors": {"mcp": result["timeline_clean"] == result["timeline_with_truncated_file"] == 2,
+                          "cli": result["cli_still_reads_valid_report"]},
+            "read_only": {"cli": cli_clean, "web": web_clean, "mcp": unchanged()},
         }
+        result["consumer_checks"] = observations
+        result["checks"] = {key: all(row.values()) for key, row in observations.items()}
     return result
 
 

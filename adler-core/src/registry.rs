@@ -159,7 +159,9 @@ fn duplicate_target(site: &Site) -> Option<String> {
 impl Registry {
     /// Load the default site list embedded into the crate at build time.
     pub fn default_embedded() -> Result<Self> {
-        Self::from_json_str(EMBEDDED_REGISTRY)?.check_bundled_duplicates()
+        let mut registry = Self::from_json_str(EMBEDDED_REGISTRY)?.check_bundled_duplicates()?;
+        provenance::bind(&mut registry.sites, provenance::Source::Base)?;
+        Ok(registry)
     }
 
     /// Load the default site list *plus* the `WhatsMyName`-derived
@@ -176,8 +178,13 @@ impl Registry {
     /// Resolve engines and validate both inputs before dropping overlaps.
     /// Canonical targets are checked after the merge.
     pub fn default_embedded_with_wmn() -> Result<Self> {
-        Self::from_json_str(EMBEDDED_REGISTRY)?
-            .merge_supplement(serde_json::from_str(EMBEDDED_WMN_REGISTRY)?)
+        let base = Self::from_json_str(EMBEDDED_REGISTRY)?;
+        let count = base.sites.len();
+        let mut registry = base.merge_supplement(serde_json::from_str(EMBEDDED_WMN_REGISTRY)?)?;
+        let (base, supplement) = registry.sites.split_at_mut(count);
+        provenance::bind(base, provenance::Source::Base)?;
+        provenance::bind(supplement, provenance::Source::WhatsMyName)?;
+        Ok(registry)
     }
 
     fn merge_supplement(mut self, mut supplement: Self) -> Result<Self> {

@@ -2,8 +2,7 @@ import { t, locale, count } from "../lib/i18n";
 import { For, Show, createSignal, createUniqueId, type Component } from "solid-js";
 import { actions, store } from "../store";
 import type { CheckOutcome } from "../types";
-import { reasonTag } from "../types";
-import { displayUrl, scoreContext, scoreLabel } from "../lib/format";
+import { displayUrl, reasonLabel, scoreContext, scoreLabel } from "../lib/format";
 import { Icon } from "../ui";
 
 interface Props {
@@ -14,21 +13,20 @@ export const ResultRow: Component<Props> = (props) => {
     const [expanded, setExpanded] = createSignal(false);
     const drawerId = createUniqueId();
     const toggle = () => setExpanded((open) => !open);
+    const siteLabel = () => props.outcome.site.trim() || t("unnamedSite");
     const tags = (): string[] => store.tagsBySite[props.outcome.site] ?? [];
     const cleaned = (): string => displayUrl(props.outcome.url);
     const isRetrying = (): boolean => !!store.ui.retrying[props.outcome.site];
     const canRetry = (): boolean =>
         !!store.scan &&
-        store.scan.status === "finished" && !store.scan.undated &&
+        store.scan.status === "finished" && !store.scan.undated && !store.scan.integrity &&
         (props.outcome.kind === "uncertain" || props.outcome.kind === "not_found");
 
     function metaText(): string {
         const outcome = props.outcome;
         const parts = [`${count(outcome.elapsed_ms)}${locale() === "ru" ? " мс" : "ms"}`];
         if (outcome.kind !== "found") parts.unshift(t(outcome.kind === "not_found" ? "negative" : "uncertain"));
-        const reason = reasonTag(props.outcome.reason);
-        if (reason) parts.push(reason);
-        else if (outcome.kind === "uncertain") parts.push(t("unknownReason"));
+        if (outcome.kind === "uncertain") parts.push(reasonLabel(outcome.reason));
         return parts.join(" · ");
     }
 
@@ -157,12 +155,12 @@ export const ResultRow: Component<Props> = (props) => {
                 <button
                     type="button"
                     class="site-name"
-                    aria-label={`${t("details")} ${props.outcome.site}`}
+                    aria-label={`${t("details")} ${siteLabel()}`}
                     aria-expanded={expanded()}
                     aria-controls={expanded() ? drawerId : undefined}
                     onClick={toggle}
                 >
-                    {props.outcome.site}
+                    {siteLabel()}
                 </button>
                 <For each={tags().slice(0, 2)}>
                     {(tag) => (
@@ -254,14 +252,14 @@ export const ResultRow: Component<Props> = (props) => {
                         }
                         fallback={
                             <Show
-                                when={reasonTag(props.outcome.reason)}
+                                when={props.outcome.kind === "uncertain"}
                                 fallback={
                                     <span class="evidence-dim">{t("noDetails")}</span>
                                 }
                             >
                                 <span class="evidence-label">{t("reason")}</span>{" "}
                                 <span class="evidence-dim">
-                                    {reasonTag(props.outcome.reason)}
+                                    {reasonLabel(props.outcome.reason)}
                                 </span>
                             </Show>
                         }

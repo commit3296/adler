@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tarfile
@@ -59,7 +60,19 @@ def build(target, binary, output_dir, root=Path(".")):
     return archive
 
 
-def smoke(archive, binary):
+def metadata(target, version, commit, features):
+    """Build the exact expected CLI banner from trusted checkout inputs."""
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError("expected the full checkout SHA")
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[1-9][0-9]*)?", version):
+        raise ValueError("expected a stable or RC version")
+    if features not in ("", "impersonate"):
+        raise ValueError("unknown release features")
+    return [f"adler {version}", f"commit:   {commit[:12]}", f"target:   {target}",
+            f"features: {features or '<default>'}"]
+
+
+def smoke(archive, binary, expected_version=None):
     """Exercise only our just-built executable, after rechecking the extracted bytes."""
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory).resolve()
@@ -76,6 +89,12 @@ def smoke(archive, binary):
             raise ValueError("archive binary changed before smoke test")
         installed.write_bytes(data)
         installed.chmod(0o755)
+        if expected_version is not None:
+            actual = subprocess.check_output(
+                [installed, "--version"], cwd=root, timeout=30,
+            ).decode("utf-8").splitlines()
+            if actual != expected_version:
+                raise ValueError(f"unexpected archived CLI metadata: {actual!r}, expected {expected_version!r}")
         history = root / "history"
         history.mkdir()
         fixture = {
@@ -104,9 +123,24 @@ if __name__ == "__main__":
     parser.add_argument("binary", type=Path)
     parser.add_argument("--output-dir", type=Path, default=Path("release-dist"))
     parser.add_argument("--smoke", action="store_true", help="run the packaged CLI on a native runner")
+    parser.add_argument("--expect-version", help="stable or RC workspace version")
+    parser.add_argument("--expect-commit", help="full SHA of the checked-out review or release commit")
+    parser.add_argument("--features", choices=("", "impersonate"), default="")
+    parser.add_argument("--receipt", type=Path, help="record verified native archive and build inputs")
     args = parser.parse_args()
+    expected_version = None
+    if args.expect_version or args.expect_commit or args.receipt or args.features:
+        if not (args.smoke and args.expect_version and args.expect_commit):
+            parser.error("metadata checks require --smoke, --expect-version and --expect-commit")
+        expected_version = metadata(args.target, args.expect_version, args.expect_commit, args.features)
     archive = build(args.target, args.binary, args.output_dir)
     if args.smoke:
-        smoke(archive, args.binary)
-        print(hashlib.sha256(archive.read_bytes()).hexdigest(), archive, file=sys.stderr)
+        smoke(archive, args.binary, expected_version)
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        print(digest, archive, file=sys.stderr)
+        if args.receipt:
+            receipt = dict(commit=args.expect_commit, version=args.expect_version, target=args.target,
+                           features=args.features or "<default>", archive=archive.name, sha256=digest,
+                           unpacked_version_checked=True, redacted_report_checked=True)
+            args.receipt.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     print(archive)

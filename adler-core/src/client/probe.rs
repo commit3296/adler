@@ -66,8 +66,9 @@ impl Client {
     pub async fn check(&self, site: &Site, username: &Username) -> CheckOutcome {
         let mut attempt: u32 = 0;
         loop {
-            let outcome = self.probe_once(site, username).await;
+            let mut outcome = self.probe_once(site, username).await;
             if !retry::should_retry(&outcome, attempt, &self.retry) {
+                outcome.provenance = site.rule_provenance().cloned();
                 return outcome;
             }
             let delay = retry::backoff_delay(attempt, &self.retry);
@@ -92,6 +93,9 @@ impl Client {
     /// responses for a known-present and a nonsense user to derive a
     /// signature.
     pub async fn fetch(&self, url: &str) -> Option<RawResponse> {
+        if !crate::site::allows_destination(&url::Url::parse(url).ok()?) {
+            return None;
+        }
         let host = host_of(url);
         if let Some(global) = &self.global_throttle {
             global.wait(GLOBAL_THROTTLE_KEY).await;
@@ -123,6 +127,9 @@ impl Client {
     /// site isn't `bot-protected`, or (c) the browser fetch fails — so
     /// callers get the same `Option<RawResponse>` shape either way.
     pub async fn fetch_for_doctor(&self, site: &Site, url: &str) -> Option<RawResponse> {
+        if !site.allows_transport(url) || site.invalid_constraint() {
+            return None;
+        }
         if let Some(backend) = self.browser.as_deref()
             && routes_through_browser(site)
         {
@@ -165,25 +172,8 @@ impl Client {
     async fn probe_once(&self, site: &Site, username: &Username) -> CheckOutcome {
         let url = site.url_for(username);
 
-        // Site-level username constraint (Sherlock's `regexCheck`).
-        // Mismatch → skip the probe entirely. Saves a request and
-        // sidesteps the false-positive class where a site 404s on
-        // illegal usernames in a way our signal can't distinguish
-        // from a missing account. If the pattern fails to compile
-        // (Sherlock occasionally uses lookarounds, which our `regex`
-        // crate can't express), we let validate's warn-log stand
-        // and silently fall through — the rest of the probe still
-        // works.
-        if let Some(pat) = &site.regex_check
-            && let Ok(re) = regex::Regex::new(pat)
-            && !re.is_match(username.as_str())
-        {
-            return uncertain(
-                &site.name,
-                url,
-                Instant::now(),
-                UncertainReason::UsernameNotAllowed,
-            );
+        if let Some(reason) = site.eligibility_error(username) {
+            return uncertain(&site.name, url, Instant::now(), reason);
         }
 
         // Resolve an operator session if the site's access policy names
@@ -539,7 +529,7 @@ impl Client {
                 })
                 .collect();
         }
-        result.refresh_confidence();
+        result.refresh_confidence_for(username.as_str());
         result.confidence.origin = crate::ObservationOrigin::Fresh;
         result.confidence.observation_id = Some(format!("{:032x}", fastrand::u128(..)));
         result

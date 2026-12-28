@@ -502,6 +502,22 @@ describe("adler-server SSE scan contract", () => {
         expect(onDone).not.toHaveBeenCalled();
     });
 
+    it("rejects contradictory terminal counts and partial cancellation without rows", () => {
+        for (const [event, payload] of [
+            ["done", { ...finishedScan(), summary: { found: 0, uncertain: 0, not_found: 1 } }],
+            ["cancelled", { execution: { cancelled: 1 } }],
+        ] as const) {
+            const onError = vi.fn();
+            const onDone = vi.fn();
+            const onCancelled = vi.fn();
+            streamScan("fixture", { onError, onDone, onCancelled, onOutcome: vi.fn() });
+            instances[instances.length - 1]!.emit(event, payload);
+            expect(onError).toHaveBeenCalledOnce();
+            expect(onDone).not.toHaveBeenCalled();
+            expect(onCancelled).not.toHaveBeenCalled();
+        }
+    });
+
     it("closes cancelled streams without fabricating completion", () => {
         const onCancelled = vi.fn();
         const onDone = vi.fn();

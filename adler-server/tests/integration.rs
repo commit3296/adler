@@ -26,6 +26,7 @@ struct TestServer {
 
 fn site(name: &str, base: &str, segment: &str) -> Site {
     Site {
+        bundled: None,
         name: name.into(),
         url: UrlTemplate::new(format!("{base}/{segment}/{{username}}")).unwrap(),
         signals: vec![

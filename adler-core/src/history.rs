@@ -29,13 +29,22 @@ pub fn historical_consistency_counts<'a>(
     related_scans: impl IntoIterator<Item = HistoricalScanRef<'a>>,
 ) -> BTreeMap<String, usize> {
     let prior_scans = distinct_prior_scans(current, related_scans);
+    // The public overlay is keyed by display label. If it identifies multiple
+    // outcomes, even a correct per-ID count would leak to the other rows.
+    let mut labels = BTreeMap::new();
+    for row in current.outcomes {
+        labels
+            .entry(&row.site)
+            .and_modify(|unique| *unique = false)
+            .or_insert(true);
+    }
 
     current
         .outcomes
         .iter()
-        .filter(|outcome| outcome.kind == MatchKind::Found)
+        .filter(|outcome| outcome.kind == MatchKind::Found && labels[&outcome.site])
         .filter_map(|outcome| {
-            let count = stable_found_history_count(outcome, &prior_scans);
+            let count = stable_found_history_count(outcome, current.username, &prior_scans);
             (count >= 2).then(|| (outcome.site.clone(), count))
         })
         .collect()
@@ -70,9 +79,10 @@ fn scan_is_before(left: HistoricalScanRef<'_>, right: HistoricalScanRef<'_>) -> 
 
 fn stable_found_history_count(
     current: &CheckOutcome,
+    username: &str,
     prior_scans: &[HistoricalScanRef<'_>],
 ) -> usize {
-    let current_signature = profile_evidence_signature(current);
+    let current_signature = current.profile_facts_for(username);
     if current_signature.is_empty() {
         return 0;
     }
@@ -81,19 +91,14 @@ fn stable_found_history_count(
     let mut count = 0;
 
     for scan in prior_scans {
-        let Some(previous) = scan
-            .outcomes
-            .iter()
-            .find(|outcome| outcome.site == current.site)
-        else {
+        let Ok(previous) = comparable_prior(scan.outcomes, current) else {
+            break;
+        };
+        let Some(previous) = previous else {
             continue;
         };
 
-        if previous.kind != MatchKind::Found {
-            break;
-        }
-
-        if profile_evidence_signature(previous) != current_signature {
+        if previous.profile_facts_for(username) != current_signature {
             break;
         }
 
@@ -111,40 +116,35 @@ fn stable_found_history_count(
     count
 }
 
-pub(crate) fn profile_evidence_signature(
-    outcome: &CheckOutcome,
-) -> Vec<(u8, Option<String>, String)> {
-    let mut signature: Vec<_> = outcome
-        .profile_evidence
+/// A gap can be skipped. An ambiguous or incompatible observation stops support.
+pub(crate) fn comparable_prior<'a>(
+    rows: &'a [CheckOutcome],
+    current: &CheckOutcome,
+) -> Result<Option<&'a CheckOutcome>, ()> {
+    let mut matches = rows
         .iter()
-        .filter(|evidence| !evidence.value.trim().is_empty())
-        .map(|evidence| {
-            (
-                profile_evidence_kind_rank(evidence.kind),
-                evidence.field.clone(),
-                evidence.value.clone(),
-            )
-        })
-        .collect();
-    signature.sort();
-    signature.dedup();
-    signature
+        .filter(|row| match (&row.provenance, &current.provenance) {
+            (Some(a), Some(b)) => a.site_id == b.site_id,
+            _ => row.site == current.site,
+        });
+    let Some(previous) = matches.next() else {
+        return Ok(None);
+    };
+    if matches.next().is_some()
+        || previous.provenance != current.provenance
+        || !previous.kind.is_found()
+        || previous.reason.is_some()
+    {
+        return Err(());
+    }
+    Ok(Some(previous))
 }
 
-const fn profile_evidence_kind_rank(kind: ProfileEvidenceKind) -> u8 {
-    match kind {
-        ProfileEvidenceKind::Username => 0,
-        ProfileEvidenceKind::DisplayName => 1,
-        ProfileEvidenceKind::Bio => 2,
-        ProfileEvidenceKind::AvatarUrl => 3,
-        ProfileEvidenceKind::AvatarHash => 4,
-        ProfileEvidenceKind::ExternalLink => 5,
-        ProfileEvidenceKind::Location => 6,
-        ProfileEvidenceKind::JoinedDate => 7,
-        ProfileEvidenceKind::ProfileTitle => 8,
-        ProfileEvidenceKind::MetaDescription => 9,
-        ProfileEvidenceKind::ExtractedField => 10,
-    }
+pub(crate) fn profile_evidence_signature(
+    outcome: &CheckOutcome,
+) -> std::collections::HashSet<(ProfileEvidenceKind, Option<String>, String)> {
+    // The cluster path has no explicit username context.
+    outcome.profile_facts_for("")
 }
 
 #[cfg(test)]
@@ -169,6 +169,7 @@ mod tests {
 
     fn outcome(site: &str, kind: MatchKind) -> CheckOutcome {
         CheckOutcome {
+            provenance: None,
             site: site.to_owned(),
             url: format!("https://{site}.example/alice"),
             kind,
@@ -227,6 +228,36 @@ mod tests {
                 None,
             ));
         outcome
+    }
+
+    #[test]
+    fn history_never_pools_different_rule_revisions_or_site_ids() {
+        let mut row = found_with_website("Example", "https://example.invalid/", None);
+        row.provenance = Some(crate::provenance::RuleProvenance {
+            site_id: "one".into(),
+            rule_revision: "v1".into(),
+        });
+        let current = [row.clone()];
+        let mut other = row.clone();
+        other.provenance.as_mut().unwrap().site_id = "other".into();
+        let ambiguous = [row.clone(), other];
+        let counts = historical_consistency_counts(
+            scan("current", 30, &ambiguous),
+            [scan("previous", 20, &current), scan("older", 10, &current)],
+        );
+        assert!(counts.is_empty());
+        for candidate in [None, Some(("two", "v1")), Some(("one", "v2"))] {
+            row.provenance = candidate.map(|(id, rev)| crate::provenance::RuleProvenance {
+                site_id: id.into(),
+                rule_revision: rev.into(),
+            });
+            let previous = std::slice::from_ref(&row);
+            let counts = historical_consistency_counts(
+                scan("current", 30, &current),
+                [scan("previous", 20, previous), scan("older", 10, previous)],
+            );
+            assert!(counts.is_empty());
+        }
     }
 
     #[test]

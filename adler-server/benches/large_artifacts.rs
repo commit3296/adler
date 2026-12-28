@@ -41,6 +41,7 @@ fn large_outcome(idx: usize, generation: usize) -> CheckOutcome {
     }
 
     let mut outcome = CheckOutcome {
+        provenance: None,
         site: site.clone(),
         url: url.clone(),
         kind,

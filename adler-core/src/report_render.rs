@@ -81,6 +81,7 @@ pub fn render_investigation_report_html(report: &InvestigationReport) -> String 
 
 fn projection_warnings(report: &InvestigationReport) -> impl Iterator<Item = &'static str> {
     [
+        report.integrity.as_ref().map(|_| "Review saved outcomes. Duplicate rows, invalid evidence or incompatible rules affect comparability."),
         report
             .undated
             .then_some("Observation date unknown. This record is excluded from the timeline."),
@@ -938,6 +939,7 @@ mod tests {
     fn found(site: &str, website: &str) -> CheckOutcome {
         let url = format!("https://{}.example/alice", site.to_lowercase());
         let mut outcome = CheckOutcome {
+            provenance: None,
             site: site.to_owned(),
             url: url.clone(),
             kind: MatchKind::Found,
@@ -989,6 +991,7 @@ mod tests {
         source.summary_mismatch = true;
         let score = &mut source.found_accounts[0].confidence;
         score.legacy_score = Some(99);
+        score.legacy_model_version = Some(500);
         score.origin = crate::ObservationOrigin::Reused;
         for text in [
             render_investigation_report_markdown(&source),
@@ -996,6 +999,7 @@ mod tests {
         ] {
             assert!(text.contains("Observation date unknown"));
             assert!(text.contains("Stored totals differed"));
+            assert!(text.contains("unsupported source model 500"));
             assert!(
                 text.contains("verification unknown, reused observation, legacy score 99 points")
             );

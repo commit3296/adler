@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::check::{CheckOutcome, MatchKind};
 use crate::confidence::ConfidenceScore;
-use crate::history::{HistoricalScanRef, distinct_prior_scans, profile_evidence_signature};
+use crate::history::{
+    HistoricalScanRef, comparable_prior, distinct_prior_scans, profile_evidence_signature,
+};
 use crate::profile::{ProfileEvidence, ProfileEvidenceKind};
 
 const LINK_THRESHOLD: u8 = 60;
@@ -62,8 +64,11 @@ impl ObservedProfile {
             return None;
         }
 
-        let observed_at_ms = outcome
-            .profile_evidence
+        let evidence: Vec<_> = outcome.usable_evidence(username).cloned().collect();
+        if evidence.is_empty() {
+            return None;
+        }
+        let observed_at_ms = evidence
             .iter()
             .filter_map(|evidence| evidence.source.observed_at_ms)
             .min();
@@ -72,7 +77,7 @@ impl ObservedProfile {
             site: outcome.site.clone(),
             username: username.to_owned(),
             url: outcome.url.clone(),
-            evidence: outcome.profile_evidence.clone(),
+            evidence,
             confidence: outcome.confidence.clone(),
             observed_at_ms,
         })
@@ -134,15 +139,19 @@ pub enum ClusterReason {
     HistoricalCoOccurrence,
 }
 
-/// Build deterministic identity clusters from scan outcomes.
-///
-/// Only `Found` outcomes with structured `profile_evidence` are considered.
-/// The supplied `username` is copied into each observed profile, but username
-/// equality is never used as a linking signal.
-#[must_use]
-pub fn build_identity_clusters(username: &str, outcomes: &[CheckOutcome]) -> Vec<IdentityCluster> {
-    let mut profiles: Vec<ObservedProfile> = outcomes
+fn observed_profiles(username: &str, outcomes: &[CheckOutcome]) -> Vec<ObservedProfile> {
+    // Without two potential members no group can form. If a group is
+    // possible, pass ALL rows to decisions so conflicts remain visible.
+    if outcomes
         .iter()
+        .filter(|row| row.kind.is_found() && !row.profile_evidence.is_empty())
+        .nth(1)
+        .is_none()
+    {
+        return Vec::new();
+    }
+    let mut profiles: Vec<ObservedProfile> = crate::integrity::decisions(outcomes)
+        .into_values()
         .filter_map(|outcome| ObservedProfile::from_outcome(username, outcome))
         .collect();
 
@@ -152,6 +161,17 @@ pub fn build_identity_clusters(username: &str, outcomes: &[CheckOutcome]) -> Vec
             .then_with(|| left.url.cmp(&right.url))
     });
 
+    profiles
+}
+
+/// Build deterministic identity clusters from scan outcomes.
+///
+/// Only `Found` outcomes with structured `profile_evidence` are considered.
+/// The supplied `username` is copied into each observed profile, but username
+/// equality is never used as a linking signal.
+#[must_use]
+pub fn build_identity_clusters(username: &str, outcomes: &[CheckOutcome]) -> Vec<IdentityCluster> {
+    let profiles = observed_profiles(username, outcomes);
     cluster_observed_profiles(&profiles, &BTreeMap::new())
 }
 
@@ -164,18 +184,10 @@ pub fn build_identity_clusters_with_history<'a>(
     current: HistoricalScanRef<'a>,
     related_scans: impl IntoIterator<Item = HistoricalScanRef<'a>>,
 ) -> Vec<IdentityCluster> {
-    let mut profiles: Vec<ObservedProfile> = current
-        .outcomes
-        .iter()
-        .filter_map(|outcome| ObservedProfile::from_outcome(current.username, outcome))
-        .collect();
-
-    profiles.sort_by(|left, right| {
-        left.site
-            .cmp(&right.site)
-            .then_with(|| left.url.cmp(&right.url))
-    });
-
+    let profiles = observed_profiles(current.username, current.outcomes);
+    if profiles.len() < 2 {
+        return Vec::new();
+    }
     let historical_pairs = historical_co_occurrence_pairs(current, related_scans);
     cluster_observed_profiles(&profiles, &historical_pairs)
 }
@@ -427,9 +439,8 @@ fn historical_co_occurrence_pairs<'a>(
     related_scans: impl IntoIterator<Item = HistoricalScanRef<'a>>,
 ) -> BTreeMap<SitePair, usize> {
     let prior_scans = distinct_prior_scans(current, related_scans);
-    let current_found: Vec<&CheckOutcome> = current
-        .outcomes
-        .iter()
+    let current_found: Vec<&CheckOutcome> = crate::integrity::decisions(current.outcomes)
+        .into_values()
         .filter(|outcome| outcome.kind == MatchKind::Found)
         .filter(|outcome| has_identity_evidence(outcome))
         .collect();
@@ -461,56 +472,42 @@ fn stable_pair_history_count(
     let left_signature = profile_evidence_signature(left_current);
     let right_signature = profile_evidence_signature(right_current);
     let mut count = 0;
-
+    let mut seen = BTreeSet::new();
+    for row in [left_current, right_current] {
+        seen.extend(row.confidence.observation_id.as_deref());
+    }
     for scan in prior_scans {
-        let left_previous = scan
-            .outcomes
-            .iter()
-            .find(|outcome| outcome.site == left_current.site);
-        let right_previous = scan
-            .outcomes
-            .iter()
-            .find(|outcome| outcome.site == right_current.site);
-
-        match (left_previous, right_previous) {
-            (Some(left), Some(right))
-                if left.kind == MatchKind::Found
-                    && right.kind == MatchKind::Found
-                    && profile_evidence_signature(left) == left_signature
-                    && profile_evidence_signature(right) == right_signature =>
-            {
-                count += 1;
-            }
-            (Some(left), Some(right))
-                if left.kind == MatchKind::Found && right.kind == MatchKind::Found =>
-            {
-                break;
-            }
-            (Some(outcome), _) if outcome.kind != MatchKind::Found => break,
-            (_, Some(outcome)) if outcome.kind != MatchKind::Found => break,
-            (Some(outcome), None)
-                if outcome.kind == MatchKind::Found
-                    && profile_evidence_signature(outcome) != left_signature =>
-            {
-                break;
-            }
-            (None, Some(outcome))
-                if outcome.kind == MatchKind::Found
-                    && profile_evidence_signature(outcome) != right_signature =>
-            {
-                break;
-            }
-            _ => {}
+        let (Ok(left), Ok(right)) = (
+            comparable_prior(scan.outcomes, left_current),
+            comparable_prior(scan.outcomes, right_current),
+        ) else {
+            break;
+        };
+        if left.is_some_and(|o| profile_evidence_signature(o) != left_signature)
+            || right.is_some_and(|o| profile_evidence_signature(o) != right_signature)
+        {
+            break;
+        }
+        if let (Some(a), Some(b)) = (left, right) {
+            let fresh_a = a
+                .confidence
+                .observation_id
+                .as_deref()
+                .is_none_or(|id| seen.insert(id));
+            let fresh_b = b
+                .confidence
+                .observation_id
+                .as_deref()
+                .is_none_or(|id| seen.insert(id));
+            count += usize::from(fresh_a && fresh_b);
         }
     }
-
     count
 }
 
 fn has_identity_evidence(outcome: &CheckOutcome) -> bool {
     outcome
-        .profile_evidence
-        .iter()
+        .usable_evidence("")
         .any(|evidence| evidence.kind != ProfileEvidenceKind::Username)
 }
 
@@ -705,6 +702,7 @@ mod tests {
             .map(|(field, value)| ProfileEvidence::from_enrichment(site, &url, field, value))
             .collect();
         let mut outcome = CheckOutcome {
+            provenance: None,
             site: site.to_owned(),
             url,
             kind: MatchKind::Found,
@@ -732,6 +730,45 @@ mod tests {
             created_at_ms,
             outcomes,
         }
+    }
+
+    #[test]
+    fn clustering_requires_two_distinct_uncontested_profiles() {
+        let shared = [("website", "https://example.invalid/")];
+        let a = found("One", &shared);
+        let b = found("Two", &shared);
+        let empty = found("One", &[]);
+        let prior = [a.clone(), b.clone()];
+        let history = [
+            historical_scan("older", 1, &prior),
+            historical_scan("old", 2, &prior),
+        ];
+        for rows in [
+            vec![b.clone(), empty.clone()],
+            vec![a.clone(), a.clone()],
+            vec![a, b, empty],
+        ] {
+            assert_eq!(
+                build_identity_clusters("alice", &rows),
+                Vec::<IdentityCluster>::new()
+            );
+            assert_eq!(
+                build_identity_clusters_with_history(historical_scan("current", 3, &rows), history),
+                Vec::<IdentityCluster>::new()
+            );
+        }
+        assert_eq!(build_identity_clusters("alice", &prior).len(), 1);
+    }
+
+    #[test]
+    fn copies_and_unattributed_facts_cannot_create_links() {
+        let a = found("One", &[("website", "https://example.invalid/")]);
+        let mut b = found("Two", &[("website", "https://example.invalid/")]);
+        b.profile_evidence[0].source.site = "Foreign".into();
+        assert_eq!(
+            build_identity_clusters("alice", &[a.clone(), a, b]),
+            Vec::<IdentityCluster>::new()
+        );
     }
 
     #[test]

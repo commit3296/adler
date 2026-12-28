@@ -35,7 +35,7 @@ expression: pretty_json(&parsed)
         }
       ],
       "confidence": {
-        "model_version": 2,
+        "model_version": 3,
         "verification": "unknown",
         "origin": "unknown",
         "score": 85,

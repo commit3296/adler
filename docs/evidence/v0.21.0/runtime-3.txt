@@ -1,0 +1,4 @@
+usage: measure.py [-h] --baseline BASELINE --candidate CANDIDATE
+                  --profile {debug,release} [--samples SAMPLES]
+                  [--warmup WARMUP]
+measure.py: error: history/baseline run 12: [Errno 60] Operation timed out

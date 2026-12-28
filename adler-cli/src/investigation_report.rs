@@ -47,6 +47,57 @@ pub(crate) enum Language {
     Ru,
 }
 
+/// Local text only. Private detail strings never enter the translation lookup.
+pub(crate) fn reason_label(
+    reason: Option<&adler_core::UncertainReason>,
+    language: Language,
+) -> &'static str {
+    use adler_core::UncertainReason as R;
+    let tr = |en, ru| match language {
+        Language::En => en,
+        Language::Ru => ru,
+    };
+    match reason {
+        Some(R::InconclusiveEvidence) => {
+            tr("No conclusive evidence", "Недостаточно данных для вывода")
+        }
+        Some(R::InvalidInput) => tr("Invalid input", "Некорректные входные данные"),
+        Some(R::UnknownHistorical(_)) => tr(
+            "Unknown historical reason",
+            "Неизвестная причина из истории",
+        ),
+        Some(R::Deadline) => tr("Deadline reached", "Истекло время проверки"),
+        Some(R::RateLimited) => tr("Rate limited", "Превышен лимит запросов"),
+        Some(R::Network(_)) => tr("Network error", "Ошибка сети"),
+        Some(R::SessionRequired) => tr("Session required", "Требуется сеанс"),
+        Some(R::UnsupportedConstraint) => tr(
+            "Unsupported input rule",
+            "Правило проверки имени не поддерживается",
+        ),
+        Some(R::PlaintextBlocked) => tr(
+            "Plaintext HTTP blocked",
+            "Незашифрованный HTTP заблокирован",
+        ),
+        Some(R::InvalidSavedOutcome) => tr(
+            "Invalid saved outcome",
+            "Некорректный сохранённый результат",
+        ),
+        Some(R::UsernameNotAllowed) => tr("Unsupported username", "Имя не поддерживается"),
+        Some(R::BrowserFailed(_) | R::BrowserBudget) => {
+            tr("Browser unavailable", "Браузер недоступен")
+        }
+        Some(R::BodyRead(_)) => tr("Unreadable response", "Не удалось прочитать ответ"),
+        Some(R::Captcha | R::ClientChallenge | R::CloudfrontChallenge | R::CloudflareChallenge) => {
+            tr("Challenge page", "Страница дополнительной проверки")
+        }
+        Some(R::GeoUnavailable | R::RobotsDisallowed) => {
+            tr("Access restricted", "Доступ ограничен")
+        }
+        Some(R::SchedulerClosed) => tr("Scheduler closed", "Планировщик остановлен"),
+        None | Some(R::Other(_)) => tr("Unknown reason", "Причина неизвестна"),
+    }
+}
+
 fn overview(report: &InvestigationReport, language: Language, out: &mut impl Write) -> Result<()> {
     let tr = |en, ru| match language {
         Language::En => en,
@@ -86,6 +137,18 @@ fn overview(report: &InvestigationReport, language: Language, out: &mut impl Wri
             summary.timeline_events
         )?;
     }
+    if let Some(audit) = &report.integrity {
+        writeln!(
+            out,
+            "{} {} / {}",
+            tr(
+                "Definite sites / source rows",
+                "Однозначные решения по сайтам / исходные строки"
+            ),
+            audit.definite_sites,
+            audit.source_rows
+        )?;
+    }
     if report.summary_mismatch {
         writeln!(
             out,
@@ -97,26 +160,7 @@ fn overview(report: &InvestigationReport, language: Language, out: &mut impl Wri
         )?;
     }
     for row in &report.uncertain_accounts {
-        use adler_core::UncertainReason as R;
-        let reason = match row.reason.as_ref() {
-            Some(R::Deadline) => tr("Deadline reached", "Истекло время проверки"),
-            Some(R::RateLimited) => tr("Rate limited", "Превышен лимит запросов"),
-            Some(R::Network(_)) => tr("Network error", "Ошибка сети"),
-            Some(R::SessionRequired) => tr("Session required", "Требуется сеанс"),
-            Some(R::UsernameNotAllowed) => tr("Unsupported username", "Имя не поддерживается"),
-            Some(R::BrowserFailed(_) | R::BrowserBudget) => {
-                tr("Browser unavailable", "Браузер недоступен")
-            }
-            Some(R::BodyRead(_)) => tr("Unreadable response", "Не удалось прочитать ответ"),
-            Some(
-                R::Captcha | R::ClientChallenge | R::CloudfrontChallenge | R::CloudflareChallenge,
-            ) => tr("Challenge page", "Страница дополнительной проверки"),
-            Some(R::GeoUnavailable | R::RobotsDisallowed) => {
-                tr("Access restricted", "Доступ ограничен")
-            }
-            Some(R::SchedulerClosed) => tr("Scheduler closed", "Планировщик остановлен"),
-            _ => tr("Unknown reason", "Причина неизвестна"),
-        };
+        let reason = reason_label(row.reason.as_ref(), language);
         writeln!(out, "  {:?} — {reason}", row.site)?;
     }
     Ok(())
@@ -219,6 +263,7 @@ mod tests {
     fn found(site: &str, website: &str) -> CheckOutcome {
         let url = format!("https://{}.example/alice", site.to_lowercase());
         let mut outcome = CheckOutcome {
+            provenance: None,
             site: site.to_owned(),
             url: url.clone(),
             kind: MatchKind::Found,
@@ -245,6 +290,7 @@ mod tests {
             request_context: None,
             undated: false,
             summary_mismatch: false,
+            integrity: None,
             site_count: outcomes.len(),
             created_at_ms: 1_781_192_451_000,
             summary: Summary::from_outcomes(&outcomes),
@@ -252,6 +298,40 @@ mod tests {
             outcomes,
             elapsed_ms: 42,
         }
+    }
+
+    #[test]
+    fn localized_overview_leaves_the_wire_reason_and_private_details_intact() {
+        use adler_core::UncertainReason as R;
+        let outcomes = [
+            R::InconclusiveEvidence,
+            R::UnknownHistorical(serde_json::json!({"future":"privateMarker"})),
+        ]
+        .into_iter()
+        .map(|reason| {
+            let mut row = found("Example", "https://example.invalid/");
+            row.kind = MatchKind::Uncertain;
+            row.reason = Some(reason);
+            row.refresh_confidence();
+            row
+        })
+        .collect::<Vec<_>>();
+        let report = InvestigationReport::from_scan("fixture", &outcomes, Vec::new());
+        for (lang, label) in [
+            (Language::En, "No conclusive evidence"),
+            (Language::Ru, "Недостаточно данных для вывода"),
+        ] {
+            let mut bytes = Vec::new();
+            overview(&report, lang, &mut bytes).unwrap();
+            let text = String::from_utf8(bytes).unwrap();
+            assert!(text.contains(label));
+            assert!(!text.contains("privateMarker"));
+        }
+        let raw = serde_json::to_string(&report).unwrap();
+        assert!(raw.contains("inconclusive_evidence"));
+        assert!(raw.contains("privateMarker"));
+        assert!(!render_markdown(&report).contains("privateMarker"));
+        assert!(!render_investigation_report_html(&report).contains("privateMarker"));
     }
 
     #[test]

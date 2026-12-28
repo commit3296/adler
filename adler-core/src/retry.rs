@@ -72,6 +72,7 @@ mod tests {
 
     fn outcome_with_reason(reason: Option<UncertainReason>) -> CheckOutcome {
         CheckOutcome {
+            provenance: None,
             site: "S".into(),
             url: "u".into(),
             kind: MatchKind::Uncertain,

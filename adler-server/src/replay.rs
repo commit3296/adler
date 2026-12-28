@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use crate::{PersistedScan, build_investigation_report, history_store};
 
 const POLICY: &str = "earlier_dated_same_username_then_id_v1";
-const INTERPRETATION: &str = "saved_report_v5_points_v2_timeline_v1";
+const INTERPRETATION: &str = "saved_report_v5_points_v3_timeline_v2";
 
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]

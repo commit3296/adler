@@ -41,16 +41,19 @@ pub(super) fn origin_and_path(url: &str) -> Option<(String, String)> {
 /// `enrichment`, `evidence`, `transport`, `escalations` start blank
 /// so callers fill only what they have.
 pub(super) fn outcome(site: &str, url: String, started: Instant, kind: MatchKind) -> CheckOutcome {
+    let reason = (kind == MatchKind::Uncertain).then_some(UncertainReason::InconclusiveEvidence);
+    let confidence = ConfidenceScore::from_parts(kind, reason.as_ref(), 0, 0);
     CheckOutcome {
+        provenance: None,
         site: site.to_owned(),
         url,
         kind,
-        reason: None,
+        reason,
         elapsed_ms: elapsed_ms(started),
         enrichment: std::collections::BTreeMap::new(),
         evidence: Vec::new(),
         profile_evidence: Vec::new(),
-        confidence: ConfidenceScore::from_parts(kind, None, 0, 0),
+        confidence,
         transport: None,
         escalations: 0,
     }
@@ -66,6 +69,7 @@ pub(super) fn uncertain(
 ) -> CheckOutcome {
     let confidence = ConfidenceScore::from_parts(MatchKind::Uncertain, Some(&reason), 0, 0);
     CheckOutcome {
+        provenance: None,
         site: site.to_owned(),
         url,
         kind: MatchKind::Uncertain,

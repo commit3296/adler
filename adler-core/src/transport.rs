@@ -63,6 +63,21 @@ pub(crate) struct FetchResponse {
 /// HTTP / browser paths produced before this seam existed.
 pub(crate) struct FetchError(pub UncertainReason);
 
+#[derive(Debug, thiserror::Error)]
+#[error("plaintext redirect blocked")]
+pub(crate) struct PlaintextRedirect;
+
+fn blocked_redirect(error: &reqwest::Error) -> bool {
+    let mut current: Option<&(dyn std::error::Error + 'static)> = Some(error);
+    while let Some(cause) = current {
+        if cause.is::<PlaintextRedirect>() {
+            return true;
+        }
+        current = cause.source();
+    }
+    false
+}
+
 #[async_trait]
 pub(crate) trait Fetcher: Send + Sync {
     async fn fetch(&self, req: &FetchRequest<'_>) -> Result<FetchResponse, FetchError>;
@@ -144,6 +159,9 @@ impl Fetcher for HttpFetcher {
         };
 
         let response = match sent {
+            Err(err) if blocked_redirect(&err) => {
+                return Err(FetchError(UncertainReason::PlaintextBlocked));
+            }
             Ok(r) => r,
             Err(err) => {
                 tracing::debug!(url = %req.url, error = %err, "request failed");
@@ -202,14 +220,8 @@ impl BrowserFetcher {
 #[async_trait]
 impl Fetcher for BrowserFetcher {
     async fn fetch(&self, req: &FetchRequest<'_>) -> Result<FetchResponse, FetchError> {
-        let parsed = match url::Url::parse(req.url) {
-            Ok(u) => u,
-            Err(err) => {
-                return Err(FetchError(UncertainReason::Other(format!(
-                    "invalid url: {err}"
-                ))));
-            }
-        };
+        let parsed =
+            url::Url::parse(req.url).map_err(|_| FetchError(UncertainReason::InvalidInput))?;
         match self
             .backend
             .fetch(&parsed, req.headers, BROWSER_TIMEOUT)

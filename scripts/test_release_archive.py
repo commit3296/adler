@@ -57,6 +57,51 @@ class ArchiveTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "unexpected archived CLI"):
                     release_archive.smoke(archive, self.binary)
 
+    @patch("release_archive.subprocess.check_output")
+    def test_unpacked_version_for_rc_and_stable(self, run):
+        commit = "0123456789abcdef" * 2 + "01234567"
+        for target, version, features in [
+            ("aarch64-unknown-linux-gnu", "0.21.0-rc.1", ""),
+            ("x86_64-pc-windows-msvc", "0.21.0", "impersonate"),
+        ]:
+            with self.subTest(target=target):
+                expected = release_archive.metadata(target, version, commit, features)
+                banner = (f"adler {version}\r\ncommit:   0123456789ab\r\n"
+                          f"target:   {target}\r\nfeatures: {features or '<default>'}\r\n")
+                run.reset_mock()
+                run.side_effect = [
+                    banner.encode(),
+                    b'{"total":1,"found":1,"not_found":0,"uncertain":0,"redacted":true,"replayable":false}',
+                ]
+                release_archive.smoke(self.build(target), self.binary, expected)
+                executable, flag = run.call_args_list[0].args[0]
+                self.assertEqual(flag, "--version")
+                self.assertNotEqual(executable, self.binary)
+                self.assertEqual(executable, run.call_args_list[1].args[0][0])
+                self.assertFalse(executable.exists())
+
+    @patch("release_archive.subprocess.check_output")
+    def test_reject_wrong_unpacked_metadata_before_report(self, run):
+        target = "x86_64-pc-windows-msvc"
+        archive = self.build(target)
+        expected = release_archive.metadata(target, "0.21.0-rc.1", "a" * 40, "impersonate")
+        for index in range(4):
+            changed = expected.copy()
+            changed[index] += "x"
+            run.return_value = "\n".join(changed).encode()
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, "metadata"):
+                release_archive.smoke(archive, self.binary, expected)
+        self.assertEqual(run.call_count, 4)
+
+    def test_invalid_build_inputs(self):
+        for version, commit, features in [
+            ("0.21.0", "a" * 12, ""),
+            ("0.21.0-rc", "a" * 40, ""),
+            ("0.21.0", "a" * 40, "unexpected"),
+        ]:
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                release_archive.metadata("aarch64-apple-darwin", version, commit, features)
+
     def test_smoke_rejects_changed_binary_before_execution(self):
         path = self.build("x86_64-pc-windows-msvc")
         self.binary.write_bytes(b"changed")

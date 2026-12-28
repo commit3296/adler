@@ -29,12 +29,16 @@ export const ScanHeader: Component<Props> = (p) => {
         );
     });
 
+    const incomplete = () => store.scan?.execution?.status === "incomplete";
+    const unreturned = () => store.scan?.execution?.unreturned ??
+        Math.max(0, (store.scan?.siteCount ?? 0) - (store.scan?.outcomes.length ?? 0));
+
     function statePillClass(): string {
         if (store.diff) return "state-pill done";
         if (!store.scan) return "state-pill idle";
         if (store.scan.status === "running") return "state-pill scanning";
         if (store.scan.status === "stopped" || store.scan.status === "cancelled") return "state-pill stopped";
-        return "state-pill done";
+        return incomplete() ? "state-pill error" : "state-pill done";
     }
 
     function stateText(): string {
@@ -43,7 +47,7 @@ export const ScanHeader: Component<Props> = (p) => {
         if (store.scan.status === "running") return t("scanning");
         if (store.scan.status === "cancelled") return t("cancelled");
         if (store.scan.status === "stopped") return t("paused");
-        return t("done");
+        return incomplete() ? t("partialResults") : t("done");
     }
 
     return (
@@ -94,17 +98,16 @@ export const ScanHeader: Component<Props> = (p) => {
                                         "font-size": "0.7rem",
                                     }}
                                 >
-                                    {count(store.scan!.siteCount)}
+                                    {count(store.scan!.execution?.selected ?? store.scan!.siteCount)}
                                 </span>
                             </button>
-                            <span
-                                style={{
-                                    color: "var(--color-fg-faint)",
-                                    "font-size": "0.72rem",
-                                }}
-                            >
-                                {t("of")} {count(store.catalog.length)}
-                            </span>
+                            <Show when={store.scan?.execution?.excluded != null || store.scan?.status === "running"}>
+                                <span style={{ color: "var(--color-fg-faint)", "font-size": "0.72rem" }}>
+                                    {t("of")} {count(store.scan?.execution
+                                        ? store.scan.execution.selected + (store.scan.execution.excluded ?? 0)
+                                        : store.catalog.length)}
+                                </span>
+                            </Show>
                         </Show>
                     </div>
                 </Show>
@@ -116,10 +119,12 @@ export const ScanHeader: Component<Props> = (p) => {
                         <span
                             role="status"
                             class="storage-status"
-                            classList={{ failed: store.scan?.storage_status === "write_failed" }}
+                            classList={{ failed: store.scan?.storage_status === "write_failed" || store.scan?.history_unavailable }}
                         >
                             {storageLabel(store.scan?.storage_status)}
                             {store.scan?.undated ? ` · ${t("undated")}` : ""}
+                            {store.scan?.integrity ? ` · ${t("definiteSites")} ${store.scan.integrity.definite_sites} / ${store.scan.integrity.source_rows}` : ""}
+                            {store.scan?.history_unavailable ? ` · ${t("historyUnavailable")}` : ""}
                             {store.scan?.summary_mismatch ? ` · ${t("mismatch")}` : ""}
                         </span>
                     </Show>
@@ -143,8 +148,8 @@ export const ScanHeader: Component<Props> = (p) => {
                     <Show when={store.scan?.summary?.not_found}>
                         <span class="dot-counter">{count(store.scan!.summary!.not_found)} {t("negative")}</span>
                     </Show>
-                    <Show when={store.scan?.status === "finished" && store.scan.siteCount > store.scan.outcomes.length}>
-                        <span class="dot-counter">{count(store.scan!.siteCount - store.scan!.outcomes.length)} {t("omitted")}</span>
+                    <Show when={store.scan?.status === "finished" && unreturned() > 0}>
+                        <span class="dot-counter">{count(unreturned())} {t("omitted")}</span>
                     </Show>
                     <Show when={store.scan && store.scan.status === "running"}>
                         <span class="dot-counter">
@@ -190,6 +195,38 @@ export const ScanHeader: Component<Props> = (p) => {
                 {/* Exit moved to the LEFT of the header (see above) — the
                     right column shows only diff stats. */}
             </div>
+            <Show when={!store.diff && store.scan?.execution}>
+                {(execution) => {
+                    const valid = () => {
+                        const e = execution();
+                        const parts = [e.completed, e.unresolved, e.cancelled, e.unreturned];
+                        return [...parts, e.selected, e.excluded ?? 0].every(n => Number.isSafeInteger(n) && n >= 0)
+                            && e.selected === parts.reduce((sum, n) => sum + n, 0);
+                    };
+                    return (
+                        <details class="execution" classList={{ warning: !valid() || incomplete() ||
+                            execution().unresolved > 0 || execution().status === "interrupted" }}>
+                            <summary>
+                                {valid() ? t("scopeDetails") : t("checkCounts")}
+                                <Show when={valid() && execution().unresolved > 0}>
+                                    {" · "}{t("unresolvedChecks")} {count(execution().unresolved)}
+                                </Show>
+                            </summary>
+                            <Show when={valid()}>
+                                <dl>
+                                    <div><dt>{t("selectedChecks")}</dt><dd>{count(execution().selected)}</dd></div>
+                                    <div><dt>{t("excludedChecks")}</dt><dd>{execution().excluded == null ? t("scopeUnknown") : count(execution().excluded!)}</dd></div>
+                                    <div><dt>{t("completedChecks")}</dt><dd>{count(execution().completed)}</dd></div>
+                                    <div><dt>{t("unresolvedChecks")}</dt><dd>{count(execution().unresolved)}</dd></div>
+                                    <div><dt>{t("cancelled")}</dt><dd>{count(execution().cancelled)}</dd></div>
+                                    <div><dt>{t("unreturnedChecks")}</dt><dd>{count(execution().unreturned)}</dd></div>
+                                </dl>
+                            </Show>
+                            <p>{t("uncertainHint")}</p>
+                        </details>
+                    );
+                }}
+            </Show>
         </div>
     );
 };

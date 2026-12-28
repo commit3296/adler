@@ -70,6 +70,34 @@ or egress names. Persisted Web request context may still record the
 operator-selected egress names for a scan so later reports can explain
 scope.
 
+## Cache and rule identity in v0.21.0 development builds
+
+New bundled outcomes include a `provenance` object with the ledger's
+`site_id` and `rule_revision`. An edited or custom rule cannot acquire
+these fields by matching a display name. Older results remain unattributed.
+The observation ID identifies one check. A cache hit retains this ID and
+sets its origin to `reused`. Saving a scan has its own revision.
+
+Version 2 caches contain usernames, URLs, conclusions and supporting
+evidence in plain JSON. Protect the file like a saved scan. Its SHA-256
+digest checks compatibility with the resolved site, inherited settings,
+username, observation, build version and scoring model. It offers no
+protection against a writer who can replace the file. Keep credentials
+out of URL templates and evidence.
+
+One-shot and batch scans check current eligibility before reuse. The
+shared CLI cache skips enrichment, correlation, avatar hashing, explicit
+sessions, proxy routing, browser backends, User-Agent rotation and
+robots-aware runs. Rules requiring sessions, request headers or bodies,
+hard egress restrictions or URL credentials bypass it individually.
+Use `--no-cache` to bypass both reading and writing.
+
+Version 1 entries lack the required context. Inventory can still identify
+those files. Loading one yields no hits and preserves its bytes until the
+first fresh cache write replaces it. Unsupported future versions are
+preserved. Expiry limits reuse. For immediate deletion use
+`adler --cache-clear` with the same cache path.
+
 ## Retention
 
 The web persistence layer keeps a bounded local history and prunes older

@@ -1,12 +1,12 @@
 //! Verdict types produced when a site is probed.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
 use crate::confidence::{ConfidenceScore, ConfidenceSignals};
-use crate::profile::{ProfileEvidence, ProfileEvidenceKind};
+use crate::profile::{EvidenceOrigin, ProfileEvidence, ProfileEvidenceKind};
 
 /// Outcome of a single site probe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -40,6 +40,12 @@ impl MatchKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UncertainReason {
+    /// The response yielded no conclusive signal.
+    InconclusiveEvidence,
+    /// Invalid local input prevented a check.
+    InvalidInput,
+    /// A private saved reason the reader cannot interpret. Do not print its payload.
+    UnknownHistorical(serde_json::Value),
     /// HTTP 429, or 503 with a `Retry-After` header.
     RateLimited,
     /// A Cloudflare interstitial / "checking your browser" page.
@@ -70,6 +76,12 @@ pub enum UncertainReason {
     /// false-positive class where the site 404s on illegal usernames
     /// in ways our signal can't tell apart from a missing account.
     UsernameNotAllowed,
+    /// The declared input constraint cannot be enforced.
+    UnsupportedConstraint,
+    /// Sending an identifier over plaintext HTTP is prohibited.
+    PlaintextBlocked,
+    /// A saved verdict failed the outcome consistency checks.
+    InvalidSavedOutcome,
     /// The browser backend itself failed (timeout, navigation error,
     /// session drop, …) for a `bot-protected` site.
     BrowserFailed(String),
@@ -84,29 +96,84 @@ pub enum UncertainReason {
     /// rather than sent unauthenticated into a login wall — which reads
     /// the same for an existing and a missing account.
     SessionRequired,
-    /// Any other reason (e.g. a `doctor` pre-flight skip).
+    /// Free-form reason from older readers or external callers.
     Other(String),
+}
+
+impl UncertainReason {
+    /// Stable, detail-free serde tag for tabular exports and integrations.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::InconclusiveEvidence => "inconclusive_evidence",
+            Self::InvalidInput => "invalid_input",
+            Self::UnknownHistorical(_) => "unknown_historical",
+            Self::RateLimited => "rate_limited",
+            Self::CloudflareChallenge => "cloudflare_challenge",
+            Self::CloudfrontChallenge => "cloudfront_challenge",
+            Self::ClientChallenge => "client_challenge",
+            Self::Captcha => "captcha",
+            Self::RobotsDisallowed => "robots_disallowed",
+            Self::Deadline => "deadline",
+            Self::SchedulerClosed => "scheduler_closed",
+            Self::Network(_) => "network",
+            Self::BodyRead(_) => "body_read",
+            Self::BrowserBudget => "browser_budget",
+            Self::UsernameNotAllowed => "username_not_allowed",
+            Self::UnsupportedConstraint => "unsupported_constraint",
+            Self::PlaintextBlocked => "plaintext_blocked",
+            Self::InvalidSavedOutcome => "invalid_saved_outcome",
+            Self::BrowserFailed(_) => "browser_failed",
+            Self::GeoUnavailable => "geo_unavailable",
+            Self::SessionRequired => "session_required",
+            Self::Other(_) => "other",
+        }
+    }
+
+    /// Coarse machine category. An omitted site has no outcome or reason.
+    /// User cancellation is execution state, distinct from a lost worker.
+    #[must_use]
+    pub const fn category(&self) -> &'static str {
+        match self {
+            Self::InconclusiveEvidence => "inconclusive_evidence",
+            Self::InvalidInput | Self::UsernameNotAllowed | Self::UnsupportedConstraint => {
+                "ineligible_input"
+            }
+            Self::Deadline => "deadline",
+            Self::SchedulerClosed => "interrupted",
+            Self::Network(_)
+            | Self::BodyRead(_)
+            | Self::BrowserFailed(_)
+            | Self::BrowserBudget
+            | Self::GeoUnavailable
+            | Self::SessionRequired => "dependency_unavailable",
+            Self::RateLimited
+            | Self::CloudflareChallenge
+            | Self::CloudfrontChallenge
+            | Self::ClientChallenge
+            | Self::Captcha
+            | Self::RobotsDisallowed
+            | Self::PlaintextBlocked => "access_restricted",
+            Self::InvalidSavedOutcome => "invalid_saved_outcome",
+            Self::UnknownHistorical(_) | Self::Other(_) => "unknown",
+        }
+    }
 }
 
 impl fmt::Display for UncertainReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::RateLimited => f.write_str("rate_limited"),
-            Self::CloudflareChallenge => f.write_str("cloudflare_challenge"),
-            Self::CloudfrontChallenge => f.write_str("cloudfront_challenge"),
-            Self::ClientChallenge => f.write_str("client_challenge"),
-            Self::Captcha => f.write_str("captcha"),
-            Self::RobotsDisallowed => f.write_str("robots_disallowed"),
+            Self::InconclusiveEvidence => f.write_str("no conclusive evidence"),
+            Self::UnknownHistorical(_) => f.write_str("unknown historical reason"),
+            Self::InvalidInput => f.write_str("invalid input"),
             Self::Deadline => f.write_str("deadline reached"),
             Self::SchedulerClosed => f.write_str("scheduler closed"),
             Self::Network(detail) => write!(f, "request: {detail}"),
             Self::BodyRead(detail) => write!(f, "body read: {detail}"),
             Self::BrowserBudget => f.write_str("browser_budget_exceeded"),
-            Self::UsernameNotAllowed => f.write_str("username_not_allowed"),
             Self::BrowserFailed(detail) => write!(f, "browser: {detail}"),
-            Self::GeoUnavailable => f.write_str("geo_unavailable"),
-            Self::SessionRequired => f.write_str("session_required"),
             Self::Other(detail) => f.write_str(detail),
+            _ => f.write_str(self.code()),
         }
     }
 }
@@ -114,6 +181,9 @@ impl fmt::Display for UncertainReason {
 /// Result of probing a single site for a username.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CheckOutcome {
+    /// Bundled rule that produced this result. Absent for custom and legacy inputs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<crate::provenance::RuleProvenance>,
     /// Site name (matches `Site::name`).
     pub site: String,
     /// Concrete URL that was requested.
@@ -160,6 +230,49 @@ pub struct CheckOutcome {
     pub escalations: u8,
 }
 
+/// Distinct attributable facts and legacy enrichment without collection metadata.
+#[derive(Debug, Clone, Eq)]
+pub struct ProfileContent {
+    // Original field names describe edits, but aliases do not change content.
+    facts: HashMap<(ProfileEvidenceKind, Option<String>, String), String>,
+    enrichment: BTreeMap<String, String>,
+}
+
+impl PartialEq for ProfileContent {
+    fn eq(&self, other: &Self) -> bool {
+        self.enrichment == other.enrichment
+            && self.facts.len() == other.facts.len()
+            && self.facts.keys().all(|key| other.facts.contains_key(key))
+    }
+}
+
+impl ProfileContent {
+    /// Number of distinct usable structured facts.
+    #[must_use]
+    pub fn fact_count(&self) -> usize {
+        self.facts.len()
+    }
+
+    /// Labels of fields added, edited or removed between observations.
+    #[must_use]
+    pub fn changed_fields(&self, other: &Self) -> Vec<String> {
+        let mut fields = BTreeSet::new();
+        for (before, after) in [(self, other), (other, self)] {
+            for (key, value) in &before.enrichment {
+                if after.enrichment.get(key) != Some(value) {
+                    fields.insert(key.clone());
+                }
+            }
+            for (key, label) in &before.facts {
+                if !after.facts.contains_key(key) {
+                    fields.insert(label.clone());
+                }
+            }
+        }
+        fields.into_iter().collect()
+    }
+}
+
 impl CheckOutcome {
     /// Recompute confidence after callers attach signal or profile evidence.
     pub fn refresh_confidence(&mut self) {
@@ -172,28 +285,94 @@ impl CheckOutcome {
     /// remain stateless. Persisted/history views can call this method after
     /// computing a non-persisted history count.
     pub fn refresh_confidence_with_history(&mut self, historical_consistency_count: usize) {
-        let access_paths = self
-            .profile_evidence
+        self.refresh_confidence_for_with_history("", historical_consistency_count);
+    }
+
+    /// Project points with the username supplied by the originating scan.
+    pub fn refresh_confidence_for(&mut self, username: &str) {
+        self.refresh_confidence_for_with_history(username, 0);
+    }
+
+    /// Retain the first display form of each compatible fact. Raw observations
+    /// remain available on the outcome for audit, including rejected evidence.
+    pub(crate) fn usable_evidence<'a>(
+        &'a self,
+        username: &'a str,
+    ) -> impl Iterator<Item = &'a ProfileEvidence> {
+        let mut seen = HashSet::new();
+        self.profile_evidence.iter().filter(move |item| {
+            self.kind == MatchKind::Found
+                && self.reason.is_none()
+                && !self.site.trim().is_empty()
+                && !self.url.trim().is_empty()
+                && item.source.site == self.site
+                && item.source.url == self.url
+                && !item.value.trim().is_empty()
+                && (item.kind != ProfileEvidenceKind::Username
+                    || (item.source.origin == EvidenceOrigin::Signal && item.value == username))
+                && seen.insert(fact_key(item))
+        })
+    }
+
+    /// Content identity for history and diffs, independent of collection metadata.
+    #[must_use]
+    pub(crate) fn profile_facts_for(
+        &self,
+        username: &str,
+    ) -> HashSet<(ProfileEvidenceKind, Option<String>, String)> {
+        self.usable_evidence(username).map(fact_key).collect()
+    }
+
+    /// Compare the content of two profiles independently of when or how they were collected.
+    #[must_use]
+    pub fn profile_content_for(&self, username: &str) -> ProfileContent {
+        ProfileContent {
+            facts: self
+                .usable_evidence(username)
+                .map(|item| {
+                    let label = item
+                        .field
+                        .clone()
+                        .unwrap_or_else(|| format!("{:?}", item.kind));
+                    (fact_key(item), label)
+                })
+                .collect(),
+            enrichment: self
+                .enrichment
+                .iter()
+                .filter(|(_, value)| !value.trim().is_empty())
+                .map(|(field, value)| {
+                    (
+                        field.trim().to_lowercase(),
+                        value.split_whitespace().collect::<Vec<_>>().join(" "),
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    /// Project points using explicit scan context and a non-persisted history overlay.
+    pub fn refresh_confidence_for_with_history(
+        &mut self,
+        username: &str,
+        historical_consistency_count: usize,
+    ) {
+        let facts: Vec<_> = self.usable_evidence(username).collect();
+        let access_paths = facts
             .iter()
-            .filter_map(|evidence| evidence.source.access_path.as_ref());
+            .filter_map(|item| item.source.access_path.as_ref());
         let authenticated_access = access_paths.clone().any(|path| path.authenticated);
         let metadata_transport = access_paths.clone().map(|path| path.transport).next();
         let metadata_escalated = access_paths.clone().any(|path| path.escalated);
-        let facts = self
-            .profile_evidence
-            .iter()
-            .filter(|item| !item.value.trim().is_empty())
-            .map(|item| (item.kind, item.field.as_deref(), item.value.trim()))
-            .collect::<std::collections::HashSet<_>>();
         let username_evidence_count = facts
             .iter()
-            .filter(|(kind, _, _)| *kind == ProfileEvidenceKind::Username)
+            .filter(|item| item.kind == ProfileEvidenceKind::Username)
             .count();
         let profile_evidence_count = facts
             .iter()
-            .filter(|(kind, _, _)| {
+            .filter(|item| {
                 !matches!(
-                    kind,
+                    item.kind,
                     ProfileEvidenceKind::Username | ProfileEvidenceKind::AvatarHash
                 )
             })
@@ -201,13 +380,7 @@ impl CheckOutcome {
         let mut projected = ConfidenceScore::from_signals(&ConfidenceSignals {
             kind: self.kind,
             reason: self.reason.clone(),
-            signal_evidence_count: self
-                .evidence
-                .iter()
-                .map(|s| s.trim())
-                .filter(|s| !s.is_empty())
-                .collect::<std::collections::BTreeSet<_>>()
-                .len(),
+            signal_evidence_count: distinct_signal_count(&self.evidence),
             profile_evidence_count,
             username_evidence_count,
             historical_consistency_count,
@@ -221,12 +394,51 @@ impl CheckOutcome {
         });
         projected.origin = self.confidence.origin;
         projected.observation_id = self.confidence.observation_id.take();
-        projected.legacy_score = self.confidence.legacy_score.or_else(|| {
-            (self.confidence.model_version == 0 && self.confidence.score != 0)
-                .then_some(self.confidence.score)
-        });
+        let source = &self.confidence;
+        if source.model_version != ConfidenceScore::MODEL_VERSION
+            && (source.model_version != 0 || source.score != 0)
+        {
+            projected.legacy_score = Some(source.score);
+            projected.legacy_model_version = Some(source.model_version);
+        } else {
+            projected.legacy_score = source.legacy_score;
+            projected.legacy_model_version = source.legacy_model_version;
+        }
         self.confidence = projected;
     }
+}
+
+fn distinct_signal_count(evidence: &[String]) -> usize {
+    match evidence {
+        [] => 0,
+        // A single nonblank description survives normalization and cannot
+        // be a duplicate. Avoid building a normalized string and a tree.
+        [only] => usize::from(!only.trim().is_empty()),
+        many => many
+            .iter()
+            .map(|s| {
+                s.split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .to_lowercase()
+            })
+            .filter(|s| !s.is_empty())
+            .collect::<BTreeSet<_>>()
+            .len(),
+    }
+}
+
+fn fact_key(item: &ProfileEvidence) -> (ProfileEvidenceKind, Option<String>, String) {
+    // For typed facts, aliases of the extractor field are the same fact.
+    let field = item
+        .field
+        .as_deref()
+        .filter(|_| item.kind == ProfileEvidenceKind::ExtractedField)
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_lowercase);
+    let value = item.value.split_whitespace().collect::<Vec<_>>().join(" ");
+    (item.kind, field, value)
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)]
@@ -237,6 +449,31 @@ fn is_zero_u8(n: &u8) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn single_signal_count_matches_normalized_duplicates() {
+        assert_eq!(distinct_signal_count(&[]), 0);
+        for text in [
+            "",
+            "  ",
+            "\t\n",
+            "\u{2003}",
+            " HTTP  200 ",
+            "İ",
+            "ß",
+            " a\nb ",
+        ] {
+            let signal = text.to_string();
+            assert_eq!(
+                distinct_signal_count(std::slice::from_ref(&signal)),
+                distinct_signal_count(&[signal.clone(), signal]),
+            );
+        }
+        assert_eq!(
+            distinct_signal_count(&["HTTP 200".into(), "http  200".into(), "Body".into()]),
+            2
+        );
+    }
 
     #[test]
     fn match_kind_serialises_snake_case() {
@@ -264,6 +501,7 @@ mod tests {
     #[test]
     fn outcome_skips_absent_reason() {
         let outcome = CheckOutcome {
+            provenance: None,
             site: "GitHub".into(),
             url: "https://github.com/alice".into(),
             kind: MatchKind::Found,
@@ -298,8 +536,47 @@ mod tests {
     }
 
     #[test]
+    fn reason_tags_match_serde_and_never_embed_details() {
+        use UncertainReason as R;
+        for (reason, category) in [
+            (R::InconclusiveEvidence, "inconclusive_evidence"),
+            (R::InvalidInput, "ineligible_input"),
+            (R::UsernameNotAllowed, "ineligible_input"),
+            (R::UnsupportedConstraint, "ineligible_input"),
+            (R::Deadline, "deadline"),
+            (R::SchedulerClosed, "interrupted"),
+            (R::RateLimited, "access_restricted"),
+            (R::ClientChallenge, "access_restricted"),
+            (R::CloudfrontChallenge, "access_restricted"),
+            (R::CloudflareChallenge, "access_restricted"),
+            (R::Captcha, "access_restricted"),
+            (R::RobotsDisallowed, "access_restricted"),
+            (R::PlaintextBlocked, "access_restricted"),
+            (R::BrowserBudget, "dependency_unavailable"),
+            (R::BrowserFailed("private".into()), "dependency_unavailable"),
+            (R::Network("private".into()), "dependency_unavailable"),
+            (R::BodyRead("private".into()), "dependency_unavailable"),
+            (R::GeoUnavailable, "dependency_unavailable"),
+            (R::SessionRequired, "dependency_unavailable"),
+            (R::InvalidSavedOutcome, "invalid_saved_outcome"),
+            (
+                R::UnknownHistorical(serde_json::json!({"future": "private"})),
+                "unknown",
+            ),
+            (R::Other("private".into()), "unknown"),
+        ] {
+            let value = serde_json::to_value(&reason).unwrap();
+            assert!(value == reason.code() || value.get(reason.code()).is_some());
+            assert_eq!(reason.category(), category);
+            assert!(!reason.code().contains("private"));
+            assert_eq!(serde_json::from_value::<R>(value).unwrap(), reason);
+        }
+    }
+
+    #[test]
     fn unit_reason_serialises_as_snake_case_string() {
         let outcome = CheckOutcome {
+            provenance: None,
             site: "GitHub".into(),
             url: "https://github.com/alice".into(),
             kind: MatchKind::Uncertain,
@@ -367,7 +644,7 @@ mod tests {
         row.refresh_confidence();
         assert_eq!(row.confidence.legacy_score, Some(99));
         assert_eq!(row.confidence.score, 70);
-        row.evidence.extend(["status".into(), " status ".into()]);
+        row.evidence.extend(["status".into(), " STATUS ".into()]);
         row.transport = Some(crate::TransportTier::Browser);
         row.escalations = 1;
         row.refresh_confidence_with_history(20);
@@ -383,8 +660,70 @@ mod tests {
     }
 
     #[test]
+    fn exact_reason_requires_matching_scan_and_signal_provenance() {
+        let mut row: CheckOutcome = serde_json::from_str(
+            r#"{"site":"Example","url":"https://example.invalid/alice","kind":"found",
+            "elapsed_ms":0,"evidence":["status"]}"#,
+        )
+        .unwrap();
+        let original =
+            ProfileEvidence::from_signal_username(&row.site, &row.url, "alice", Some(1), None);
+        row.profile_evidence = vec![original.clone(), original.clone()];
+        row.refresh_confidence_for("alice");
+        assert!(
+            row.confidence
+                .reasons
+                .contains(&crate::ConfidenceReason::ExactUsernameMatch { count: 1 })
+        );
+        assert_eq!(row.confidence.verification, crate::Verification::Unknown);
+
+        row.refresh_confidence();
+        let control = ConfidenceScore::from_parts(MatchKind::Found, None, 1, 0);
+        assert_eq!(row.confidence, control);
+        for change in 0..5 {
+            let mut fact = original.clone();
+            match change {
+                0 => fact.value = "ALICE".into(),
+                1 => fact.source.site = "Another".into(),
+                2 => fact.source.url.push_str("/another"),
+                3 => fact.source.origin = EvidenceOrigin::Extractor,
+                _ => fact.source.site.clear(),
+            }
+            row.profile_evidence = vec![fact];
+            row.refresh_confidence_for("alice");
+            assert_eq!(row.confidence, control);
+            assert_eq!(row.profile_evidence.len(), 1);
+        }
+    }
+
+    #[test]
+    fn repeated_projection_preserves_import_model_and_points() {
+        for version in [2, 500] {
+            let mut row: CheckOutcome = serde_json::from_str(
+                r#"{"site":"Example","url":"https://example.invalid","kind":"found",
+                "elapsed_ms":0,"confidence":{"score":99,"label":"verified"}}"#,
+            )
+            .unwrap();
+            row.confidence.model_version = version;
+            row.refresh_confidence();
+            row.refresh_confidence();
+            assert_eq!(row.confidence.model_version, 3);
+            assert_eq!(row.confidence.legacy_model_version, Some(version));
+            assert_eq!(row.confidence.legacy_score, Some(99));
+            assert_eq!(row.confidence.score, 65);
+            assert_eq!(
+                row.confidence
+                    .display_points()
+                    .contains("unsupported source model"),
+                version == 500
+            );
+        }
+    }
+
+    #[test]
     fn avatar_hash_evidence_does_not_count_as_profile_metadata() {
         let mut outcome = CheckOutcome {
+            provenance: None,
             site: "Example".to_owned(),
             url: "https://example.com/alice".to_owned(),
             kind: MatchKind::Found,

@@ -5,6 +5,15 @@ expression: pretty_json(&output)
 {
   "username": "alice",
   "total_probed": 2,
+  "execution": {
+    "selected": 2,
+    "excluded": 1,
+    "completed": 2,
+    "unresolved": 0,
+    "cancelled": 0,
+    "unreturned": 0,
+    "status": "finished"
+  },
   "summary": {
     "found": 2,
     "not_found": 0,
@@ -85,7 +94,7 @@ expression: pretty_json(&output)
         }
       ],
       "confidence": {
-        "model_version": 2,
+        "model_version": 3,
         "verification": "unknown",
         "origin": "unknown",
         "score": 100,
@@ -178,7 +187,7 @@ expression: pretty_json(&output)
         }
       ],
       "confidence": {
-        "model_version": 2,
+        "model_version": 3,
         "verification": "unknown",
         "origin": "unknown",
         "score": 95,
@@ -279,7 +288,7 @@ expression: pretty_json(&output)
             }
           ],
           "confidence": {
-            "model_version": 2,
+            "model_version": 3,
             "verification": "unknown",
             "origin": "unknown",
             "score": 100,
@@ -365,7 +374,7 @@ expression: pretty_json(&output)
             }
           ],
           "confidence": {
-            "model_version": 2,
+            "model_version": 3,
             "verification": "unknown",
             "origin": "unknown",
             "score": 95,

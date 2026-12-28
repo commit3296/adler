@@ -293,6 +293,33 @@ impl ScanHandle {
         self.live_rows().await
     }
 
+    /// Take phase and partial rows under one read lock so a cancellation
+    /// cannot label an older prefix as a terminal snapshot.
+    pub(crate) async fn partial_snapshot(&self) -> (crate::ExecutionCounts, Vec<CheckOutcome>) {
+        let rows = self.inner.outcomes.read().await;
+        (self.partial_execution(&rows), rows.clone())
+    }
+
+    pub(crate) async fn partial_counts(&self) -> crate::ExecutionCounts {
+        self.partial_execution(&self.inner.outcomes.read().await)
+    }
+
+    fn partial_execution(&self, rows: &[CheckOutcome]) -> crate::ExecutionCounts {
+        crate::ExecutionCounts::derive(
+            self.site_count(),
+            self.inner
+                .request_context
+                .as_ref()
+                .and_then(|scope| scope.catalog_size),
+            rows,
+            if self.is_cancelled() {
+                crate::ExecutionStatus::Interrupted
+            } else {
+                crate::ExecutionStatus::Running
+            },
+        )
+    }
+
     pub(crate) async fn live_rows(&self) -> Vec<CheckOutcome> {
         self.live_suffix(0).await
     }
@@ -559,6 +586,7 @@ mod tests {
 
     fn outcome(name: &str, kind: MatchKind) -> CheckOutcome {
         CheckOutcome {
+            provenance: None,
             site: name.into(),
             url: format!("https://{name}.example/u"),
             kind,

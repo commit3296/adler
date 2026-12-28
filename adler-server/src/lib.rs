@@ -69,6 +69,7 @@ mod api;
 mod assets;
 mod commit;
 mod error;
+mod execution;
 #[cfg(test)]
 mod history_bench;
 pub mod history_store;
@@ -81,6 +82,7 @@ mod state;
 
 pub use api::router;
 pub use error::{Error, Result};
+pub use execution::{ExecutionCounts, ExecutionStatus};
 pub use persist::{
     EvidenceChange, PersistedScan, ScanDiff, ScanTimeline, TimelineEvent, TimelineEventKind,
     TimelineProfile, VerdictChange, apply_historical_confidence_overlay,

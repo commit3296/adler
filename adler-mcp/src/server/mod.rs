@@ -316,6 +316,7 @@ impl AdlerMcp {
         Ok(Json(ScanOutput::from_outcomes(
             args.username,
             total,
+            self.registry.len(),
             &outcomes,
         )))
     }
@@ -364,6 +365,7 @@ impl AdlerMcp {
                     results.push(ScanOutput {
                         username: raw_username,
                         total_probed: 0,
+                        execution: None,
                         summary: ScanSummary {
                             error: Some(e.to_string()),
                             ..Default::default()
@@ -386,6 +388,7 @@ impl AdlerMcp {
             results.push(ScanOutput::from_outcomes(
                 raw_username,
                 sites_total,
+                self.registry.len(),
                 &outcomes,
             ));
         }
@@ -842,7 +845,10 @@ const ADLER_MCP_INSTRUCTIONS: &str = concat!(
     "`identity_clusters` derived from structured profile evidence; use cluster ",
     "`uncertain=true` as a caution flag, not proof. Prefer investigation reports ",
     "for case-level summaries because they combine evidence, confidence, ",
-    "identity clusters, and persisted timeline context.\n\n",
+    "identity clusters, and persisted timeline context. ",
+    "Treat uncertain, excluded, cancelled and unreturned as distinct from a negative verdict. ",
+    "Read execution for scope, reason_code and reason_category for uncertainty, ",
+    "and summary for returned row counts.\n\n",
     "Resources: `adler://registry/sites` (full enabled registry), ",
     "`adler://registry/tags` (tags with site counts), `adler://registry/disabled` ",
     "(disabled entries + reasons — audit surface), `adler://scans/recent` (recent ",
@@ -1407,6 +1413,7 @@ mod tests {
 
     fn mock_outcome(site: &str, kind: MatchKind) -> CheckOutcome {
         CheckOutcome {
+            provenance: None,
             site: site.into(),
             url: format!("https://{site}.example/u"),
             kind,
@@ -1531,6 +1538,7 @@ mod tests {
             .map(|(field, value)| ((*field).to_owned(), (*value).to_owned()))
             .collect();
         let mut outcome = CheckOutcome {
+            provenance: None,
             site: site.to_owned(),
             url,
             kind: MatchKind::Found,

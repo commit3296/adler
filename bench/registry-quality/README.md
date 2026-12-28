@@ -8,7 +8,7 @@ external requests and cannot estimate live accuracy.
 ## Reproduce CI locally
 
 Use Python 3.11 or later, Git with the release tags and objects for
-v0.16.0 through v0.19.0, and the repository Rust toolchain with cached
+v0.16.0 through v0.20.0, and the repository Rust toolchain with cached
 locked dependencies. Run from the repository root after building the Web UI.
 
 ```sh
@@ -22,21 +22,62 @@ target/debug/adler --list-sites > "$work/default"
 target/debug/adler --list-sites --nsfw > "$work/enabled"
 target/debug/adler --list-sites --no-wmn > "$work/base"
 python3 bench/registry-quality/provenance.py
+python3 bench/registry-quality/review21.py --as-of 2026-12-28
 python3 bench/registry-quality/merge_audit.py --check \
   --listing "$work/default" --enabled-listing "$work/enabled" --base-listing "$work/base"
 q=bench/registry-quality
 python3 "$q/snapshot.py" --receipt "$work/receipt.json" > "$work/current.json"
 python3 "$q/snapshot.py" > "$work/repeat.json"
 cmp "$work/current.json" "$work/repeat.json"
-python3 "$q/compare.py" "$q/history/v0.19.0.json" "$work/current.json" \
+python3 "$q/compare.py" "$q/history/v0.20.0.json" "$work/current.json" \
   --reviewed-inputs "$q/input_review.json"
 python3 "$q/invariants.py" target/debug/adler
 python3 scripts/audit_history_compat.py target/debug/adler --check
+python3 scripts/audit_report_order.py target/debug/adler --check
+python3 scripts/audit_result_integrity.py target/debug/adler --check
+```
+
+### Reproduce the stage 06 comparison
+
+Use a default host build with the Web assets already built. The commands
+require the local v0.20.0 tag and cached Cargo dependencies. Run the
+historical replay when reviewing the baseline. It builds in a temporary
+directory and verifies all frozen observations. CI runs the candidate
+and compares the full JSON including every paired transition.
+
+```sh
+(
+  set -e
+  report=$(mktemp)
+  trap 'rm -f "$report"' EXIT
+  python3 bench/registry-quality/lab06.py --replay
+  python3 bench/registry-quality/lab06.py > "$report"
+  cmp docs/evidence/v0.21.0/stage06.json "$report"
+)
+```
+
+The [stage 06 report](../../docs/v0.21.0-stage06.md) separates 30 decoded
+response controls from 180 saved cases and 40 related variants. Review
+source lineage, eligibility, denominators and every changed reason before
+updating a pinned result. A missing observation or failed run blocks CI.
+
+### Check uncertainty across clients
+
+Run the [stage 07 probe](../../docs/v0.21.0-stage07.md) from the repository
+root. Set `previous` to the path of a v0.20.0 binary for the paired checks.
+
+```sh
+python3 scripts/audit_parity.py target/debug/adler
+python3 scripts/audit_parity.py "$previous" --previous
+python3 scripts/audit_history_compat.py "$previous" --previous
+python3 scripts/audit_rollback.py "$previous" target/debug/adler
 ```
 
 ### Check the invariant suite
 
-The [invariants-v1 manifest](invariants-v1.json) contains 18 scenarios.
+The [v2 manifest](invariants-v2.json) preserves the 18 original scenarios
+from [v1](invariants-v1.json). It pins the denominator, label sources,
+input digests, typed rejections and expected consumers.
 Ten group the 13 assertions from the [saved report probe](../../scripts/audit_saved_reports.py)
 by user-visible behavior. Two invoke exact Rust test names for repeated IDs
 and cancellation. Six feed synthetic registry rows into the metadata reader.
@@ -171,22 +212,23 @@ the reviewed current digests. A mismatched review file is invalid.
 Use a trusted checkout. A matching input hash alone
 does not establish who produced an imported report.
 
-## Replay v0.19.0 with its historical harness
+## Replay v0.20.0 with its historical harness
 
 ```sh
 q=bench/registry-quality
-python3 "$q/snapshot.py" --replay v0.19.0 --receipt replay-receipt.json > replay.json
-cmp replay.json "$q/history/v0.19.0.json"
+python3 "$q/snapshot.py" --replay v0.20.0 --receipt replay-receipt.json > replay.json
+cmp replay.json "$q/history/v0.20.0.json"
 ```
 
-This mode extracts the pinned v0.19.0 commit without replacing the
+The same command supports v0.19.0 by substituting its tag and file name.
+This mode extracts the pinned v0.20.0 commit without replacing the
 historical harness. It runs the archived Python and Rust measurement
 twice in one disposable checkout, comparing each payload byte for byte
-with the [reviewed artifact](history/v0.19.0.json). Cargo runs offline
+with the [reviewed artifact](history/v0.20.0.json). Cargo runs offline
 and needs cached release dependencies. The first run uses a fresh target
 directory. The second can reuse the compilation.
 
-The [recorded receipt](history/receipts/v0.19.0.json) describes the local
+The [recorded receipt](history/receipts/v0.20.0.json) describes the local
 replay environment. Python, Rust, Cargo and target may differ on another
 machine. They remain outside the canonical report. Receipts also identify
 the source and harness commits, script and lockfile digests, default feature
@@ -221,3 +263,44 @@ a sample value establishes verification. See the
 [measurement review](../../docs/v0.19.0-measurement.md) for denominators
 and the [legacy scoring contract](../README.md#scoring-saved-results-offline)
 for missing results, abstentions, timing and cohort coverage.
+
+### Build the aggregate v0.21 report
+
+The [preview](../../docs/evidence/v0.21.0/v0.21.0-preview.json) records
+its exact source revision. Use Python 3.11+ from the repository root.
+All inputs are local. The command rejects dirty report inputs. Redirect
+the output outside the checkout.
+
+```sh
+python3 bench/registry-quality/quality09.py --check
+rev=$(python3 -c 'import json; print(json.load(open("docs/evidence/v0.21.0/v0.21.0-preview.json"))["revision"])')
+tmp=$(mktemp -d)
+git clone --quiet --local . "$tmp/source"
+git -C "$tmp/source" checkout --quiet --detach "$rev"
+python3 "$tmp/source/bench/registry-quality/quality09.py" --preview > "$tmp/preview.json"
+cmp docs/evidence/v0.21.0/v0.21.0-preview.json "$tmp/preview.json"
+```
+
+For the stable download use a clean checkout at the actual `v0.21.0`
+tag, with the workspace version already updated. Run the following in
+that checkout after the tag exists.
+
+```sh
+tmp=$(mktemp -d)
+PYTHONHASHSEED=1 python3 bench/registry-quality/quality09.py --release > "$tmp/v0.21.0.json"
+PYTHONHASHSEED=2 python3 bench/registry-quality/quality09.py --release > "$tmp/repeat.json"
+cmp "$tmp/v0.21.0.json" "$tmp/repeat.json"
+shasum -a 256 "$tmp/v0.21.0.json" "$tmp/repeat.json"
+```
+
+The generator refuses release mode if the workspace version or tag target
+differs. Keep the preview archive immutable. Copy the new bytes to the
+documentation repository, update its version and digest checks and remove
+the pending-tag notice before publication. Run `npm run build` and
+`npm run check:quality` there.
+
+Each receipt is SHA-256 over its section without `receipt`, serialized as
+compact UTF-8 JSON in insertion order. The download includes hashes of
+the source files. The receipt binds the titles, notes, metrics and source
+digests. It changes when wording changes. Fixture equality is a separate
+requirement for comparing like populations. Do not combine cohort sizes.

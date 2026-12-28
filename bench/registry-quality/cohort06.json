@@ -1,0 +1,711 @@
+{
+  "suite": "saved-cohort-v1",
+  "provenance": {
+    "source": "Adler synthetic fixture directories, authored for stage 06",
+    "date": "2026-12-28",
+    "reviewer": "Codex root and Codex probe06 (independent agent review before execution)",
+    "licence": "MIT",
+    "privacy_scope": "Artificial local inputs only. Reserved .invalid domains. No user histories or external accounts.",
+    "label_source": "Each directory reserves one synthetic identifier, declares one unassigned and leaves one unresolved. Read membership independently of observation cards.",
+    "sampling": "One source group per family per split, with no inherited rules. Variants share their parent. No population inference.",
+    "author": "Codex matrix06"
+  },
+  "policy": {
+    "clean": {
+      "present": "found",
+      "absent": "not_found",
+      "indeterminate": "uncertain"
+    },
+    "missing": {
+      "present": "uncertain",
+      "absent": "uncertain",
+      "indeterminate": "uncertain"
+    },
+    "invalid": {
+      "present": "uncertain",
+      "absent": "uncertain",
+      "indeterminate": "uncertain"
+    },
+    "conflict": {
+      "present": "uncertain",
+      "absent": "uncertain",
+      "indeterminate": "uncertain"
+    },
+    "undated": {
+      "present": "found",
+      "absent": "not_found",
+      "indeterminate": "uncertain"
+    },
+    "interrupted": {
+      "present": "uncertain",
+      "absent": "uncertain",
+      "indeterminate": "uncertain"
+    }
+  },
+  "sources": [
+    {
+      "source_group": "lab-amber",
+      "split": "development",
+      "family": "both_body_kinds",
+      "template": "https://lab-amber.invalid/{username}",
+      "signals": [
+        {
+          "kind": "body_present",
+          "text": "amber:occupied"
+        },
+        {
+          "kind": "body_absent",
+          "text": "amber:vacant"
+        }
+      ],
+      "directory": {
+        "present": "QzAmber81",
+        "absent": "QzAmber46",
+        "indeterminate": "QzAmber29"
+      },
+      "observations": {
+        "QzAmber81": {
+          "status": 200,
+          "body": "amber:occupied",
+          "kind": "found",
+          "evidence": "body_present amber:occupied"
+        },
+        "QzAmber46": {
+          "status": 200,
+          "body": "amber:vacant",
+          "kind": "not_found",
+          "evidence": "body_absent amber:vacant"
+        },
+        "QzAmber29": {
+          "status": 200,
+          "body": "amber:pending",
+          "kind": "uncertain",
+          "evidence": "amber no body marker"
+        }
+      },
+      "controls_sha256": "be2b7db450ea56b8470056cbd9a4e66f68ed3dc0d36867ce115da3302aed87bc"
+    },
+    {
+      "source_group": "lab-birch",
+      "split": "development",
+      "family": "one_body_kind",
+      "template": "https://lab-birch.invalid/{username}",
+      "signals": [
+        {
+          "kind": "body_present",
+          "text": "birch:registered"
+        },
+        {
+          "kind": "status_not_found",
+          "codes": [
+            404
+          ]
+        }
+      ],
+      "directory": {
+        "present": "QzBirch33",
+        "absent": "QzBirch84",
+        "indeterminate": "QzBirch60"
+      },
+      "observations": {
+        "QzBirch33": {
+          "status": 200,
+          "body": "birch:registered",
+          "kind": "found",
+          "evidence": "body_present birch:registered"
+        },
+        "QzBirch84": {
+          "status": 404,
+          "body": "birch:none",
+          "kind": "not_found",
+          "evidence": "HTTP 404 status_not_found"
+        },
+        "QzBirch60": {
+          "status": 200,
+          "body": "birch:waiting",
+          "kind": "uncertain",
+          "evidence": "birch no body or status marker"
+        }
+      },
+      "controls_sha256": "bca01f5e910bf45bdff1334470a53dd13496bd549b502fd64e1a0df54581616b"
+    },
+    {
+      "source_group": "lab-coral",
+      "split": "development",
+      "family": "status_only",
+      "template": "https://lab-coral.invalid/{username}",
+      "signals": [
+        {
+          "kind": "status_found",
+          "codes": [
+            200
+          ]
+        },
+        {
+          "kind": "status_not_found",
+          "codes": [
+            404
+          ]
+        }
+      ],
+      "directory": {
+        "present": "QzCoral23",
+        "absent": "QzCoral15",
+        "indeterminate": "QzCoral98"
+      },
+      "observations": {
+        "QzCoral23": {
+          "status": 200,
+          "body": "",
+          "kind": "found",
+          "evidence": "HTTP 200 status_found"
+        },
+        "QzCoral15": {
+          "status": 404,
+          "body": "",
+          "kind": "not_found",
+          "evidence": "HTTP 404 status_not_found"
+        },
+        "QzCoral98": {
+          "status": 204,
+          "body": "",
+          "kind": "uncertain",
+          "evidence": "HTTP 204 no status marker"
+        }
+      },
+      "controls_sha256": "644c7771275c0553ee087dcce3327ba5ad6a7cd762f43b60c1d55de9c246982e"
+    },
+    {
+      "source_group": "lab-dune",
+      "split": "development",
+      "family": "redirect",
+      "template": "https://lab-dune.invalid/{username}",
+      "signals": [
+        {
+          "kind": "status_found",
+          "codes": [
+            200
+          ]
+        },
+        {
+          "kind": "redirect_absent",
+          "fragment": "/dune-empty"
+        }
+      ],
+      "directory": {
+        "present": "QzDune72",
+        "absent": "QzDune44",
+        "indeterminate": "QzDune58"
+      },
+      "observations": {
+        "QzDune72": {
+          "status": 200,
+          "body": "dune",
+          "kind": "found",
+          "evidence": "HTTP 200 status_found"
+        },
+        "QzDune44": {
+          "status": 404,
+          "body": "dune",
+          "kind": "not_found",
+          "evidence": "redirect_absent /dune-empty",
+          "final_url": "https://lab-dune.invalid/dune-empty"
+        },
+        "QzDune58": {
+          "status": 204,
+          "body": "",
+          "kind": "uncertain",
+          "evidence": "dune no redirect or status marker"
+        }
+      },
+      "controls_sha256": "4c4a3e99f18f9b0b40f7d460184b1dee12a948dff9b76724af3a53fbd2c56011"
+    },
+    {
+      "source_group": "lab-elm",
+      "split": "development",
+      "family": "username",
+      "template": "https://lab-elm.invalid/{username}",
+      "signals": [
+        {
+          "kind": "body_username",
+          "text": "elm={username}!"
+        },
+        {
+          "kind": "status_not_found",
+          "codes": [
+            404
+          ]
+        }
+      ],
+      "directory": {
+        "present": "QzElm50",
+        "absent": "QzElm30",
+        "indeterminate": "QzElm21"
+      },
+      "observations": {
+        "QzElm50": {
+          "status": 200,
+          "body": "elm=QzElm50!",
+          "kind": "found",
+          "evidence": "body_username elm=QzElm50!"
+        },
+        "QzElm30": {
+          "status": 404,
+          "body": "elm=unassigned!",
+          "kind": "not_found",
+          "evidence": "HTTP 404 status_not_found"
+        },
+        "QzElm21": {
+          "status": 200,
+          "body": "elm=unresolved!",
+          "kind": "uncertain",
+          "evidence": "elm no username or status marker"
+        }
+      },
+      "controls_sha256": "d3cb7dfae503624a993b4bd1fe6b75c86dc689ddf747d1fe43eb4640ea607401"
+    },
+    {
+      "source_group": "lab-flint",
+      "split": "sealed",
+      "family": "both_body_kinds",
+      "template": "https://lab-flint.invalid/{username}",
+      "signals": [
+        {
+          "kind": "body_absent",
+          "text": "[flint-free]"
+        },
+        {
+          "kind": "body_present",
+          "text": "[flint-held]"
+        }
+      ],
+      "directory": {
+        "present": "QzFlint19",
+        "absent": "QzFlint74",
+        "indeterminate": "QzFlint63"
+      },
+      "observations": {
+        "QzFlint19": {
+          "status": 200,
+          "body": "[flint-held]",
+          "kind": "found",
+          "evidence": "body_present [flint-held]"
+        },
+        "QzFlint74": {
+          "status": 200,
+          "body": "[flint-free]",
+          "kind": "not_found",
+          "evidence": "body_absent [flint-free]"
+        },
+        "QzFlint63": {
+          "status": 200,
+          "body": "[flint-idle]",
+          "kind": "uncertain",
+          "evidence": "flint no body marker"
+        }
+      },
+      "controls_sha256": "01c97f94d8be6a74033941d4110b8e56dff35b84b7554537ad15be11f16ca1b8"
+    },
+    {
+      "source_group": "lab-grove",
+      "split": "sealed",
+      "family": "one_body_kind",
+      "template": "https://lab-grove.invalid/{username}",
+      "signals": [
+        {
+          "kind": "status_found",
+          "codes": [
+            201
+          ]
+        },
+        {
+          "kind": "body_absent",
+          "text": "grove-empty"
+        }
+      ],
+      "directory": {
+        "present": "QzGrove49",
+        "absent": "QzGrove25",
+        "indeterminate": "QzGrove93"
+      },
+      "observations": {
+        "QzGrove49": {
+          "status": 201,
+          "body": "grove-known",
+          "kind": "found",
+          "evidence": "HTTP 201 status_found"
+        },
+        "QzGrove25": {
+          "status": 200,
+          "body": "grove-empty",
+          "kind": "not_found",
+          "evidence": "body_absent grove-empty"
+        },
+        "QzGrove93": {
+          "status": 202,
+          "body": "grove-idle",
+          "kind": "uncertain",
+          "evidence": "grove no status or body marker"
+        }
+      },
+      "controls_sha256": "7b1e8f3b3d6fa303fa84855ab6467ec75b431519613a3f6429681fcb3b009a18"
+    },
+    {
+      "source_group": "lab-hazel",
+      "split": "sealed",
+      "family": "status_only",
+      "template": "https://lab-hazel.invalid/{username}",
+      "signals": [
+        {
+          "kind": "status_not_found",
+          "codes": [
+            410
+          ]
+        },
+        {
+          "kind": "status_found",
+          "codes": [
+            201
+          ]
+        }
+      ],
+      "directory": {
+        "present": "QzHazel93",
+        "absent": "QzHazel57",
+        "indeterminate": "QzHazel24"
+      },
+      "observations": {
+        "QzHazel93": {
+          "status": 201,
+          "body": "",
+          "kind": "found",
+          "evidence": "HTTP 201 status_found"
+        },
+        "QzHazel57": {
+          "status": 410,
+          "body": "",
+          "kind": "not_found",
+          "evidence": "HTTP 410 status_not_found"
+        },
+        "QzHazel24": {
+          "status": 202,
+          "body": "",
+          "kind": "uncertain",
+          "evidence": "HTTP 202 no status marker"
+        }
+      },
+      "controls_sha256": "3ed0fd645a3d3b436e436bc9bc1d0f804355911f30aa70bbda956d701caca1c4"
+    },
+    {
+      "source_group": "lab-iris",
+      "split": "sealed",
+      "family": "redirect",
+      "template": "https://lab-iris.invalid/{username}",
+      "signals": [
+        {
+          "kind": "redirect_absent",
+          "fragment": "/iris-unused"
+        },
+        {
+          "kind": "status_found",
+          "codes": [
+            201
+          ]
+        }
+      ],
+      "directory": {
+        "present": "QzIris27",
+        "absent": "QzIris73",
+        "indeterminate": "QzIris16"
+      },
+      "observations": {
+        "QzIris27": {
+          "status": 201,
+          "body": "iris",
+          "kind": "found",
+          "evidence": "HTTP 201 status_found"
+        },
+        "QzIris73": {
+          "status": 410,
+          "body": "iris",
+          "kind": "not_found",
+          "evidence": "redirect_absent /iris-unused",
+          "final_url": "https://lab-iris.invalid/iris-unused"
+        },
+        "QzIris16": {
+          "status": 202,
+          "body": "iris",
+          "kind": "uncertain",
+          "evidence": "iris no redirect or status marker"
+        }
+      },
+      "controls_sha256": "242d920377278ed6a74be398604f0b4266f92b253a3a0c2f12a3ce1d71e23643"
+    },
+    {
+      "source_group": "lab-jade",
+      "split": "sealed",
+      "family": "username",
+      "template": "https://lab-jade.invalid/{username}",
+      "signals": [
+        {
+          "kind": "status_not_found",
+          "codes": [
+            410
+          ]
+        },
+        {
+          "kind": "json_username",
+          "pointer": "/jade/name"
+        }
+      ],
+      "directory": {
+        "present": "QzJade61",
+        "absent": "QzJade49",
+        "indeterminate": "QzJade18"
+      },
+      "observations": {
+        "QzJade61": {
+          "status": 200,
+          "body": "{\"jade\":{\"name\":\"QzJade61\"}}",
+          "kind": "found",
+          "evidence": "json_username /jade/name = QzJade61"
+        },
+        "QzJade49": {
+          "status": 410,
+          "body": "{\"jade\":null}",
+          "kind": "not_found",
+          "evidence": "HTTP 410 status_not_found"
+        },
+        "QzJade18": {
+          "status": 200,
+          "body": "{\"jade\":{}}",
+          "kind": "uncertain",
+          "evidence": "jade no username or status marker"
+        }
+      },
+      "controls_sha256": "8c3e4799f9bd95b01f0ea7faa4075c489e973daf4552d82600b3fffa3561c754"
+    }
+  ],
+  "fixture_sha256": {
+    "lab-amber-present-clean": "bbff880a32b51e1c2ff6c9c97b0b459e58a4d3273757830fba3eda8bade4d58d",
+    "lab-amber-present-missing": "101cf9e21d6312cd43afcecde342e2e44dd8a9abb8da2873eb3560201abaabca",
+    "lab-amber-present-invalid": "39ec403fad1cd95e9e783b631b4ca8472657ddad6c0630438c8ce6bf3f54805f",
+    "lab-amber-present-conflict": "2039c090f56115d4a688ad6fe41f613003941bbcb567e7755b22d83db92410db",
+    "lab-amber-present-undated": "9d0a4596c65e45c3705e4d128da41f34620d1190ee6f842bb90158a00adfc2e3",
+    "lab-amber-present-interrupted": "a5a2bf343e552f7b512b2f8dc2dad893c10f78305c7e57a6787701d1ba6822ab",
+    "lab-amber-absent-clean": "50aabd332420605153d19adf4b64c9c9a06b1d18bb20ec464564b5571efcd97f",
+    "lab-amber-absent-missing": "cdb4d1f7384d3e8d1829dc1b5e2ef79c293c2421227b8b3f29abbf003c24d534",
+    "lab-amber-absent-invalid": "62878f873bc01f83375a53c9d3456c7cbcf6334c7421b59887ad32d711ffd95c",
+    "lab-amber-absent-conflict": "1cc15aba40a1373cb27cfa4488ee6fff42cc43cba46feac19c63470b96a64b2b",
+    "lab-amber-absent-undated": "113632edf0737d8fef42caa4904964afecb0000146d8faec735aef61a6a0cc73",
+    "lab-amber-absent-interrupted": "2d67a77e98d7b0c664b02b69b6be41d4692fe0d9bb217e467b62b8cffee15700",
+    "lab-amber-indeterminate-clean": "82b2c7da90a1d8c2f2b92291ea5bb47352a0b911e2e4ca98f425493ae00a45e7",
+    "lab-amber-indeterminate-missing": "87c9716a5f90889f0ff093c2af0ce894738a1cbdc41b0d9257697f231142035a",
+    "lab-amber-indeterminate-invalid": "2ef0b53f3693b24c97ab793e2b08aa6ab032b77e9a2c44058d539510b06dc454",
+    "lab-amber-indeterminate-conflict": "54c76f8011d62c64baa9b69491a491ef02c9685a147d3fba885cebf8b22be19b",
+    "lab-amber-indeterminate-undated": "64ef08557dbeddd1c436fe92156c78c696794bb753c17aab1590db6927e4ef15",
+    "lab-amber-indeterminate-interrupted": "e6ffe2e1f7ec9325b63b41a16096082aa004f13ffeb4f07a241fe8c97f715786",
+    "lab-amber-present-conflict-order": "56a1fc4f5469c351512df86bbe3a0fb50a055867a20d9f1d29b4f1a56cffae36",
+    "lab-amber-present-clean-duplicate": "16939a1c7001cd24e1076fd9ffae8dd0b2d8d9cb9c5f6c8cd4af07fb96c46e8d",
+    "lab-amber-present-clean-reuse": "1b7730d5315d479978e915b52780ed639bfcdc284b6f7c41c32484e17acd1ee5",
+    "lab-amber-absent-clean-schema": "e39761b247c21eb6dfcefb84d23808178c4b6ec3fec79efcb165f049125a033c",
+    "lab-birch-present-clean": "5b250155d27a035dace5ff85014f2139453406b2c9b85b301a8a2b935cf109b0",
+    "lab-birch-present-missing": "ecd9be063bb6f5473b8d23813d13124801d7bc8bb2206c301dafe8c09bd28ea2",
+    "lab-birch-present-invalid": "8c7f8710a5d87ede0dff4c52886f1b360c0d8cf202805fa1b5e99334f6d974e5",
+    "lab-birch-present-conflict": "283d9c325b575a8adbba8c9673bcaf8bb2c18b35434a59bb81d54df8b8f65cb1",
+    "lab-birch-present-undated": "53f28bf360c2bad5b8e3904e95040c87b622dbc8f6bbd031e51c9be0defc2857",
+    "lab-birch-present-interrupted": "d6d4f6da797e1bd1510ff4a3193581617179d6cfcc07972a979979eb60e171ec",
+    "lab-birch-absent-clean": "d7fce3eb97ca363b8049ffc650a3ede3766977bd144319995f053991e3dae064",
+    "lab-birch-absent-missing": "907d20bd395ae4618ca419bdb86d14a45ffa5226855ab2d55c7f273bfb47467a",
+    "lab-birch-absent-invalid": "b8283852ecac31b750d8c7dea8f8a13a22db2b46dc3986aefe30cd56472475c0",
+    "lab-birch-absent-conflict": "361a6ab488a54025c08a8fb0b00449eae26a450a719175682a401e7b01d0e82b",
+    "lab-birch-absent-undated": "3b3a81ca291f7dba1f083408bc57ad4867872a56cfc94abd8cd22db360ec537a",
+    "lab-birch-absent-interrupted": "d1cc3aa1b4732e5695a2924139f52f1ec5450cfda7bbb35c32c9d5941044f8b1",
+    "lab-birch-indeterminate-clean": "923555a34a482364e17fbfeff497a9cc9411227a4c922393391d77131a9c9ab8",
+    "lab-birch-indeterminate-missing": "5b5e01ff86ba2219320036ef3ea940d6acb8f7d73798e533fe1b09f850aa882b",
+    "lab-birch-indeterminate-invalid": "c348bcca15b7cf5ca6733f84402efef4536ea9ef41e1f0c442d14c7d9315382a",
+    "lab-birch-indeterminate-conflict": "bf5d464e8aadbe631125f71ce08da3805a111c2e27359e44758731d7db603742",
+    "lab-birch-indeterminate-undated": "08cc3648445e9e65e2f7164f17407032a9e139de626853c2e52d54e4787af238",
+    "lab-birch-indeterminate-interrupted": "608977c346cb87c05308d02e1b0862c57c815971482d50b4ca750011771b3583",
+    "lab-birch-present-conflict-order": "f46c3ca98e0485780aed0e5d50bd9d9a063eb069122ad5cf788b022470049d73",
+    "lab-birch-present-clean-duplicate": "8294b5fa6742319cd72b1ef040aed64eb2ebc394f5378a7d9226ce31220f19d3",
+    "lab-birch-present-clean-reuse": "a7e1b66bb60370643d4b9f2c3e8aecd421a988d3e27fcbb6632b77715d6c0da1",
+    "lab-birch-absent-clean-schema": "bdf62c28ad88b495363fb900d19b8e9e510e333bec5f01c49f611451234a35ad",
+    "lab-coral-present-clean": "4e6d53d892268b0774960a5c35c31fe67560186d201d8c6860b61f3923da2f82",
+    "lab-coral-present-missing": "10f4dff49ad6af09c1849547b503ae98576c7802c2891499ad394728012dda3b",
+    "lab-coral-present-invalid": "922f4388e27a83cfbabc7e2c7d3f7dacd331639f33a30df9742ef8f0843c6a3c",
+    "lab-coral-present-conflict": "149b33c7e18e843b23a5878d5b644189b681d6a9f8d4e1f25f8701670c1d052d",
+    "lab-coral-present-undated": "0d7e304751cc996fb9e3936c039488c60fccdfccfd252b78e1445eee5d22ef5f",
+    "lab-coral-present-interrupted": "3872ff26eee4d9ee5aeed3f58a10fb09c09ce41d7caf0e66b326178f0c13689e",
+    "lab-coral-absent-clean": "dfdb5f68555b3ee76ef9eb973b72bbeb64231a0ad532e4e88ec251c39d09fac3",
+    "lab-coral-absent-missing": "2adaa82acc33abde21d6964d42ee5364ab08d8bcbda749c0d93573067c32de10",
+    "lab-coral-absent-invalid": "59a896a24dddf1f9089813eea0a6c9744ec69646bb473287880ef405fcbb37a9",
+    "lab-coral-absent-conflict": "55546ebabeb4a812f08ec313cae5f8314f8bfc0cbefef96aab40d669620de2da",
+    "lab-coral-absent-undated": "18176863892b842438749decdb60874830f105defb3b954d9e9a59269f6d55f2",
+    "lab-coral-absent-interrupted": "51865d67e888286dd130adcbc712f98929e3aa8152a0463b73665dd900f90d73",
+    "lab-coral-indeterminate-clean": "99fc8f48bfd5620f7de7280ad6f6999c3680776568642bc8c913a04e6c2c2553",
+    "lab-coral-indeterminate-missing": "8215c82d743c5b7cbf811e729e6abed376ea1dbd4261a3454610b9c725c37981",
+    "lab-coral-indeterminate-invalid": "e3676fa09193ea0295383eb4d474c7e9347233c07b451e3a800ea9f64938ada5",
+    "lab-coral-indeterminate-conflict": "1cd66bab348e62aacd8ec537c28e4c178ac123fabd1c412cb1e933452f313dd3",
+    "lab-coral-indeterminate-undated": "2cfb097e3f7b802e51ea213cd1a3df70fbc0e72f86833174830277efce814e41",
+    "lab-coral-indeterminate-interrupted": "af5de5b2663f022487c966824f624a44497484212a06573132074c2c2fcc26e9",
+    "lab-coral-present-conflict-order": "07539fc56e4d942b268fc65baaa560a8cecd9c9039d3695997c6b9600b9c83ae",
+    "lab-coral-present-clean-duplicate": "97e4654c2c96435be680535a44e40e9fa66a3aa1cbf9365775033258bb27aace",
+    "lab-coral-present-clean-reuse": "036503392411d67f964918ea3d21767d7859d5ae6ee935cd34b4597fdb34c62d",
+    "lab-coral-absent-clean-schema": "9e00ac118d875a5dfa4b3ca4aecc95266fd6bed8b09e2fc030ac57ee887161b8",
+    "lab-dune-present-clean": "5191827def8f56eab4cde1b69366378616356e2dd43de10507fc10bb009c91eb",
+    "lab-dune-present-missing": "574834717bd5ccf5d3676e4dc2c6f564b8ae8a57786de4a5c5387ae1ac7d0e09",
+    "lab-dune-present-invalid": "2bd0c3056105b419b9d07c659da49bfffffe6c1109d48dd199f8f8be3b6c42f2",
+    "lab-dune-present-conflict": "46f37abdd31592daa79965b85779eb1e75411a1751dac7a832fcd55d111d8a9e",
+    "lab-dune-present-undated": "dd5ef7d90890e6f30888d3ebbe60791334533c7af996b8d530880f5f70282d99",
+    "lab-dune-present-interrupted": "d7915fda545151fb3c8f7491f2586c9741d586ce69c73a6ceeeba9f21ca41b0f",
+    "lab-dune-absent-clean": "4a04b7787db54ca7f468bd67d42fb3cb19404a1c0bb698fce6cd5919b26b506f",
+    "lab-dune-absent-missing": "d82df02b330830d0631b3f4be7ad618a85514668d5dd5b4955f7d3527f57f869",
+    "lab-dune-absent-invalid": "466f98474090bfa37677f10b0b49433b04b55f8fe9fea4c1ce6cf4b7f840cf87",
+    "lab-dune-absent-conflict": "a1623760c417a0141232c6d4947b1234de6140778b040c5f3e46e45822836716",
+    "lab-dune-absent-undated": "61d8966fca7b29a23cca0475cc75affc9725cdaf01be59a1476f06a594ba90e5",
+    "lab-dune-absent-interrupted": "3c04a0289aee03c20180bcdcf50e2f79c266691d8728a52d9a2197032ef32880",
+    "lab-dune-indeterminate-clean": "03c2b3c5b89c9664c8bc7d22a3cde08997ca548c7a21331a785a668cc4c30f77",
+    "lab-dune-indeterminate-missing": "26a300a5c5f2560ecff9c5708205cedddd5b38c4af57f3b1df7c5db6c8c6eafd",
+    "lab-dune-indeterminate-invalid": "e44e10cc28f9ca8e373132ec880c90e94269eb43dd1ac840cc28bd4ff9466c15",
+    "lab-dune-indeterminate-conflict": "5d90f33759aaf3a072f0b47a8aaed5179921e57584a41843adc55ddade3608ea",
+    "lab-dune-indeterminate-undated": "78a2e941760127ec684f3cf9f7cd863bc2ee3db081440c1768b182c1dafa6cac",
+    "lab-dune-indeterminate-interrupted": "650bf2c401a8cce94697faf3ed5c3aedae3676eee7d7a52a471d909ec37b0335",
+    "lab-dune-present-conflict-order": "66edbc69143aa4796d33e0496647e052657168557f5cf0c912601051d8317317",
+    "lab-dune-present-clean-duplicate": "c512017e715bec064ab68107c0f8d803a5511fadd258f6989736ebcd644b6471",
+    "lab-dune-present-clean-reuse": "b49af62ff67554aa5a60c8aeb388e7cedbc579b16d587f56cd768efd10edd43b",
+    "lab-dune-absent-clean-schema": "7a29553331319a23d19a634726796c61a65d144b814b78000bc5a57fbba5d6f5",
+    "lab-elm-present-clean": "95e54b85faad3f054e4c6146fe01104938b76e7fcc943fe6406df9c1500d4179",
+    "lab-elm-present-missing": "1c09b04bfdfbe1ba745289a667d0b44f81ebe7746b9d96250cf9a23f295f07a6",
+    "lab-elm-present-invalid": "d3dc66b409771592b425ec74f3538e4d6e4fddd5ec58db250b689d51fbda7bfa",
+    "lab-elm-present-conflict": "bcd8e680658c61d8e1de74d7b99819e9ce2d02e4566592708f970262d08724ae",
+    "lab-elm-present-undated": "27ac975c9fd7ece3698de0fa3b1c1cb89e1918b57ba3735d10c450a55a74e7e5",
+    "lab-elm-present-interrupted": "d3b7c612b3a6487d0f487bf95aeaf655865479dc448d7fc42826af621bde6069",
+    "lab-elm-absent-clean": "19c1d580ddc71571224fec3fc935037dda0cc7d69228ef7970fa230904e26716",
+    "lab-elm-absent-missing": "6348ba3b507e4681fbd0599b604a552cce6da593f05b96f82499548f6327af71",
+    "lab-elm-absent-invalid": "2ea594e7ee488299437dbdc2596fefb8c6d633435bdcee74a59f37405dda17a4",
+    "lab-elm-absent-conflict": "7352a90c922611e2a59bf3a5642a59ef43049b738e735189befea9a99017580a",
+    "lab-elm-absent-undated": "338b694ff5fa0b7724ee50887c5d71e9cdcc1492e9f537dc502bb7f3d507fbef",
+    "lab-elm-absent-interrupted": "39eead0de02e715edb3ade041d25a40b8364694c7f3ae9fa92d398b12c15b8db",
+    "lab-elm-indeterminate-clean": "c56187d589bb5f01597237d92cef1ebe1e04cda1eae03b97d7e02b2fb9a63b7d",
+    "lab-elm-indeterminate-missing": "9f41b085840921b93d6a329e64dba87faddb4d55d985c8c9de924a45f95577a3",
+    "lab-elm-indeterminate-invalid": "4c592a060d9b976673207d0d046c950499937ac8df1476c333758e956c4969b0",
+    "lab-elm-indeterminate-conflict": "a911719b1873baef75e8ea2aad94ac50ed1b7292bee3e58f67b3e810105796f9",
+    "lab-elm-indeterminate-undated": "a33f775b85a6f18dc1bef5164279f4ed0094d0ae887f4fa339c72ca9de654b2e",
+    "lab-elm-indeterminate-interrupted": "5d025500385e1573cd2578139c468f9173add6b88729aed3593e440bf283aa5b",
+    "lab-elm-present-conflict-order": "129d255a1846b9eae244af6a2fdfc185d4e44617fa2cdd695c3d15a9dd7811db",
+    "lab-elm-present-clean-duplicate": "fe04f5e463a7c6f0d24c765cc53a3ef818457e2137fdc2d0983423c6f15d7723",
+    "lab-elm-present-clean-reuse": "20de2a6b165bba9cddc65bbdccae566027fc1e5d3bf519c6f27be789659ca62f",
+    "lab-elm-absent-clean-schema": "09774d4a59acfecf7946aed969d047df4d717ff2235892e5497ad4c4e96a9cfb",
+    "lab-flint-present-clean": "c4539531d710c962213d95345c0fb4d6d0a99e4c14b0f6901e9fd3fb70959000",
+    "lab-flint-present-missing": "a12dd2826cfda28c622d201f339d1e036d5cf1551f526f45898ab9ceb1b47c61",
+    "lab-flint-present-invalid": "9541b1e04ed8b1eaae613fb63e97c12d1db211d70e2815e548be96a1e6dc9ee2",
+    "lab-flint-present-conflict": "937893bdaf0b06445d7417d69fcd05e1e3d19cd78b7dbdcd2890516075ea5cf7",
+    "lab-flint-present-undated": "0dc2c099a6da92a0ac1ecc0d870ba62dda4e01eb52626e52ce3fb2973b29318c",
+    "lab-flint-present-interrupted": "c0c518b3bfdb3df0095a47d3dee58d763b4ddb9614d12fbb81d874fedea2a434",
+    "lab-flint-absent-clean": "38f41bc6bc42b6c9f1809f458c86cec712b6c65de1e1b4ab6c2fed3754148f32",
+    "lab-flint-absent-missing": "ef51bed6dc2de611abdb8808ad610ad54d36e8fc18444765e36420d2202ea22f",
+    "lab-flint-absent-invalid": "d005b2492cdacffca4dad4e6a513f2c9076ca630874a53c0ffb622254e2147a1",
+    "lab-flint-absent-conflict": "90c00605fdcd8752c44ac4c139a2883529d300d67c2582ad4919e5180ab73b05",
+    "lab-flint-absent-undated": "fc32850972566f015c2fd3ff536cc2a042f9a9b0bfcd70913f704d9cf49f21ca",
+    "lab-flint-absent-interrupted": "ec174ae30c86a7a1c6f5a2ace2733d7d81b088ad6990b5203cf18a35f32ece2c",
+    "lab-flint-indeterminate-clean": "a02b59cd1c2a239be10a8beed38f3a18c1704c9ae6cefe2213a9c18ebbdab389",
+    "lab-flint-indeterminate-missing": "6b5b77175891751ad949add89cb7636c31447e26a763a110c905e79bc7403d2c",
+    "lab-flint-indeterminate-invalid": "5db225141a21e874aecd0ffdaf5453b86bb2f63e228a27bcfaa1a0a3a4340465",
+    "lab-flint-indeterminate-conflict": "3ac08da8bd36c729736f3f9bfa7fd27d3a91094c5e3781402444be6fe021117f",
+    "lab-flint-indeterminate-undated": "5e58c1950c5db77f86a99aef8882f6bc8900bb1cb38425e8ecdba3601f7fc79b",
+    "lab-flint-indeterminate-interrupted": "35004f2d07c905ecaf0f1912f0dd83b91a99a06bd4e18aaa3796793a211bcf16",
+    "lab-flint-present-conflict-order": "c29110bd3e30f3f82365b786ee1e88469194981b9c8bc21f5457e5f7564e8ba9",
+    "lab-flint-present-clean-duplicate": "01346a26e0c11d3ee16adb06c5991e0555f871d0b3acbda65af0bec7bc9f7d38",
+    "lab-flint-present-clean-reuse": "1263967ca9e9c085f455f10e22f4ffb21730b170bb2435faf3f3d33b53dc17a6",
+    "lab-flint-absent-clean-schema": "08ea9a07718b2decfc91c928ca011fc4893fabc6dc3466398032ee63a4eb452c",
+    "lab-grove-present-clean": "ea6faca18a49e3832f71f81e9216853d28dde1e6fdd4e765758b894c96002360",
+    "lab-grove-present-missing": "fbd449de910b30ddfdbba59907cf5663c073d1faa47c693a94ebbb7b44a24765",
+    "lab-grove-present-invalid": "b6be1a9103fa46efdea5bddfceced998a6873e969a2757b68dae6e8806c1928e",
+    "lab-grove-present-conflict": "603174b0c53b87e90777960b499e02745c7d5124e6e23e1c1e53416acf632e07",
+    "lab-grove-present-undated": "b8a3cb699d9712cdac28eb74d34040a9bad36ef2352841ad9e99463708f6488c",
+    "lab-grove-present-interrupted": "623a7ffc1a37b6627a80426bd953ed315b6f1535442704854c60811731e03d48",
+    "lab-grove-absent-clean": "5094ff755ea389252b26b69136358267d664d0231e354a41e2b2015f2173d642",
+    "lab-grove-absent-missing": "cf05b33407493a3cc097fdfc34002d26277c6c6c819b50ed7ec7c8ce44962d20",
+    "lab-grove-absent-invalid": "8531c1c02c22261eda826bdf9e074c311cbafbeb34ac90e86d12c9e4ae2a55a3",
+    "lab-grove-absent-conflict": "e89cfa92ae263d15256ed4602be164f338dbe9906c82c56c70c96891879e07e2",
+    "lab-grove-absent-undated": "bd31fc1a0335ffb66d93808c929bc0e34883863a1c71539770562f9c1f5b9d75",
+    "lab-grove-absent-interrupted": "37e384453ab0706635e25308ac77df2bcb2321d6dd0274f8dba80819791d6b70",
+    "lab-grove-indeterminate-clean": "628b0aa9fcfeadf19b93cb4c517de50d731fa35c4e0e15384297bcc17b3f2eb5",
+    "lab-grove-indeterminate-missing": "39519c8aed4a1fd3ed19a44a6c39ef2950223a02435e90f6a4a8d1702c6624a1",
+    "lab-grove-indeterminate-invalid": "e8413d10a1984668a627bebb72d34ca8e213955c777785c912feba751d721979",
+    "lab-grove-indeterminate-conflict": "9c5a94403a6ead4c61279d514b41dca6dd70e326d5e083fa286bc92391a2e05b",
+    "lab-grove-indeterminate-undated": "e989aeff697082f1002eb461a759035bac3ea670b682c70babe98b11fd3298c1",
+    "lab-grove-indeterminate-interrupted": "97451103d567d6d88e5e10f3011dbeb6d6d2dd993ec475057af1bd5168084830",
+    "lab-grove-present-conflict-order": "0fa05c7617e76d925e0ae8868537e668289c683c4c73ac082628356f20ef5b61",
+    "lab-grove-present-clean-duplicate": "561ac6772b8e8d420e1211ca791c26cac3255e5443289e6f72de3494528ee399",
+    "lab-grove-present-clean-reuse": "8ea983286090ee47715d65bc9d3a73b0c5142b5d29126bfe3ddec02bb9805ebe",
+    "lab-grove-absent-clean-schema": "8af2f8687e86c98569ec0670179ad2f1804ca3469b2b1bd6c866400f4c0c2e46",
+    "lab-hazel-present-clean": "9824bcef97bf0679605336996a0481eb01ac486201fbe9b7ce3db453fe79e1d1",
+    "lab-hazel-present-missing": "83ec570a2e34a16c1e8ed4b7a6f65de69e3fd68b477639f7232d93b453180d02",
+    "lab-hazel-present-invalid": "3420335924aa968720e9d8ec33da1e5fb19b1f8589c80b7d2f2623084948632e",
+    "lab-hazel-present-conflict": "de6a44de0fefdb6ea94f6c30c20cd8df4b0cbf463a8ecb28b617cf9c3e9362df",
+    "lab-hazel-present-undated": "12688dac78722107be33d549ebe99c0281bb957b0c90d1d9c51e9c0810aca8de",
+    "lab-hazel-present-interrupted": "f41e5075a1b171c007988ff530c8f8d89d176073aced0e68702bffba8cf36e51",
+    "lab-hazel-absent-clean": "3d9c3136cd766274d170aa2f4befa9648c8039ec517f9f379059696913056e5e",
+    "lab-hazel-absent-missing": "6bbe5efa30526daf5257af45e6a19add6e2c31823a8b9733092a30c500a6b6ce",
+    "lab-hazel-absent-invalid": "2a729d404493db2957a20c9d7bf38ca7066bd3857539e3101f7821e4290cb155",
+    "lab-hazel-absent-conflict": "bbeed0ea9bdee0f7559bda6e99f84ca28de0fbf71654e4bdecfaa3e5c6eeaafc",
+    "lab-hazel-absent-undated": "6de7b0108b583112589108762800f230dcc1c94032005a993aedaff605812a3a",
+    "lab-hazel-absent-interrupted": "dc9e104339b80586146bc8c0648a5d7b8ea78aa48a5d144ab6e967ffa99145f4",
+    "lab-hazel-indeterminate-clean": "ceebad465b018b569168d78cd879be8e3c6e12b0f3bdf5e0b1859b7569f7700d",
+    "lab-hazel-indeterminate-missing": "00d97142a27475a72c09f50ee6b05f2db26f309d01b66efa47594b24bb8f9124",
+    "lab-hazel-indeterminate-invalid": "a1ef904806694618042dafaa939f0226ef6098ab15524ba8f00e686a7b96f9f3",
+    "lab-hazel-indeterminate-conflict": "f98343e84f140c7d0307c7cbd842736393a0af8b7bc0876c24c1cf22bffd6a9d",
+    "lab-hazel-indeterminate-undated": "8a7df437f0eb786b4590499bb6c905430e79537dae39c38adb2ee1a74d47eb74",
+    "lab-hazel-indeterminate-interrupted": "9a5fc297c392471953c518bf63527b5c519cdd744dbdaf2f5625da14f43e1fa5",
+    "lab-hazel-present-conflict-order": "682f3b05f767d855542f8114ce006b3c3d841997b1c1f70193d95257b7deb670",
+    "lab-hazel-present-clean-duplicate": "28fef8434ca8943e312c65c9a4bfa80caa1d7f73cbccfbd1e55a4605e4d4847b",
+    "lab-hazel-present-clean-reuse": "f75747aef1d774f78dbba43380c4bbdf2c46ee4bb6dcd73872867a4464075b87",
+    "lab-hazel-absent-clean-schema": "7bb093389e23b798b26bae3f6f51e8b29a9f80ed5b57343419dbb4d02962e5cf",
+    "lab-iris-present-clean": "48f8beb62cf0cd936a09aa533990994b1e782c2e7507405b901ac3ad967ab340",
+    "lab-iris-present-missing": "5592f47ec9e059791509ec0dfeb182db07109743381e06a194e240026b7dccbb",
+    "lab-iris-present-invalid": "7f9bfb5a33b4aeae2cf00258c0845f9eb53cc6af1ca0727d1285c9464766d50f",
+    "lab-iris-present-conflict": "0a5ec8a33471faf2c4133239a1feade2132e7a7f33402d4f9975b683f4407946",
+    "lab-iris-present-undated": "a52c17d8acbdb63e1cbf7d1bdc2a54080d98e60ca5088653199e429a862208e1",
+    "lab-iris-present-interrupted": "396cd41c507c13a8f9ec44b9a93d6f7a833c2ebf33d7d8c18596c25f43a18fae",
+    "lab-iris-absent-clean": "bfbf74a5a6404199f479e2323a7260dffe3590a81e3836ed02e36e0136fb39a1",
+    "lab-iris-absent-missing": "a67743776ac57e350adad3841702e985b5cfbb1892d0b20d5dd5465c0727ce5e",
+    "lab-iris-absent-invalid": "fd175a06c0fa5a4b98fa137bfd42aea5cfdf13e109d0887355718e128176ce7c",
+    "lab-iris-absent-conflict": "3abfe8933b9a75d7cf26c7d5d99b3ba8b06815298c36c6804d436205703d9329",
+    "lab-iris-absent-undated": "c655cba7d448e6bbb27d9adc7e13635d46494a99657614dbb9c91051de292665",
+    "lab-iris-absent-interrupted": "245e3b0358e9861960c7268a0fbfe50ee7d3c8c80e16105e2c48b8879fd1c850",
+    "lab-iris-indeterminate-clean": "af7455d36e48837e510b61397a086a8da05fd6845bfea10df97218fd30b46518",
+    "lab-iris-indeterminate-missing": "7cec46522b049d7f4969a57f106e62bc295cbfb16a6352d564a568b6050e5eb3",
+    "lab-iris-indeterminate-invalid": "7661bbe236016c824d1f1a033668b4870dd3d86cfd13736f09dedf38e32034b8",
+    "lab-iris-indeterminate-conflict": "d0b43d6bc52bda7630ffa4ad456062ddd6d803cfee6afb7b5f774cdbc1de4b83",
+    "lab-iris-indeterminate-undated": "bb812df17794c1a81a2f38d7a6a4bc41e1bd40e4f4782ed9a1e2eabc85d90e34",
+    "lab-iris-indeterminate-interrupted": "f0cc4865045d60c677f2e8ce391880d0009088389539791d06dbd89922e286e0",
+    "lab-iris-present-conflict-order": "ba2cc14760f0d22c06b3cfc08f86e8496c45fbeadebc11855b3ba98dc59edeea",
+    "lab-iris-present-clean-duplicate": "ec767edfd664140469d12c31654a61394e83ec1b237f16d91669b39b58562c97",
+    "lab-iris-present-clean-reuse": "18742a7930c78e52367cb9dcc48c843ebea26787dd60c200c9cf6c8c75997eee",
+    "lab-iris-absent-clean-schema": "1af49802524a7f09dbf35c138261f76919cc341586053773806adc1078ad762f",
+    "lab-jade-present-clean": "9058efdaab22d24728f3bd6d00f3a76dd555da78f1f1175ed5fd54c008005d8a",
+    "lab-jade-present-missing": "94677ff948e29111fb2d819fcd519c04880619176f9891c03f2398c93ef0df5a",
+    "lab-jade-present-invalid": "e122e3f21f0b06c84a91e53a97668c54d4bdbe29523cd50486da5a8ec17e31d5",
+    "lab-jade-present-conflict": "167929c10dda17916c9e1e416a1439e4175d5c49c84310a22eea67cbaa5f241b",
+    "lab-jade-present-undated": "6b911dc81eb30eca841ad90a44b38819bfd8e1b6869bd5721a3c67745689b203",
+    "lab-jade-present-interrupted": "8a177a9ea3281f22d85e22f2d9fbe1964a34104f24d568453af4b6486776df50",
+    "lab-jade-absent-clean": "eff0c817acedb93ef72b7e2f21a1ddb1eae2a6dd439f7111fa200c879a1997fb",
+    "lab-jade-absent-missing": "dbd46be0f4f4d087787cf5e67dead7ee56847131e47bd42494e2543fd0dab574",
+    "lab-jade-absent-invalid": "43974b79e124947793d39c94b7d9c4d5f7ba84a6982ddf2e4713f8e094349c22",
+    "lab-jade-absent-conflict": "9c047a463073221dc69391f5ea29cd746cd8ec78cd66c54420938b83374fe143",
+    "lab-jade-absent-undated": "317c06347ffb401688d8d823718594b4735a7eb62a78a20861fc900616262bf5",
+    "lab-jade-absent-interrupted": "93c489e817b3e4f4f41aca308135d5c624ece650260bcc612b611f5611c4e349",
+    "lab-jade-indeterminate-clean": "d641978010cd22bea1cae3e6fe1730b2828440dddb9dde6745bb99f23b494572",
+    "lab-jade-indeterminate-missing": "b279e3bbc8c0f0e7dbf9a0d89ffe02d99dad41f0af916af2a19c37c8777152f0",
+    "lab-jade-indeterminate-invalid": "3d25fa5af1a58f06033bf558303de81fadd4f5f1f5f20d0429a8e857748710ac",
+    "lab-jade-indeterminate-conflict": "8db54a15b849d36c9f9fabe8ed2e0340de41bf7349003180adeab9197b4db298",
+    "lab-jade-indeterminate-undated": "f4ed357122f829e21806ad7a648795d9617b754625e2315093c6c05c10ed1648",
+    "lab-jade-indeterminate-interrupted": "e572789b766d6d8254aa48538a66c6c02dce2125d8898a88291280bc8de155b0",
+    "lab-jade-present-conflict-order": "d6495fca990cfc12fd8c4d6c2466611e299ad0cabe57789901c51ff640f38252",
+    "lab-jade-present-clean-duplicate": "85fa3b7b5f66bf1f850363e6d421c2c0294d5ebf1f5f6a3998b956cafdc40382",
+    "lab-jade-present-clean-reuse": "a9c613e769d22f85c7c40a241f85a686894451f9c2f27edfd8b79074b79d3883",
+    "lab-jade-absent-clean-schema": "3192db2b8d28f7a0a38849ffa400af2cf660838dbb3253216c3368d37711697c"
+  }
+}

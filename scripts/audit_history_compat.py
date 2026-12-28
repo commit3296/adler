@@ -1,7 +1,7 @@
 """Characterize saved history using isolated, artificial records only.
 
 Use --baseline to check the v0.19.0 characterization or --check to enforce
-the v0.20.0 projection contract. Without either flag, print observations.
+the current projection contract. Use --previous for the v0.20.0 model. Without either flag, print observations.
 """
 import argparse
 import hashlib
@@ -14,7 +14,7 @@ import tempfile
 from audit_saved_reports import record, resource, web_results, write
 
 
-def observe(binary, root):
+def observe(binary, root, *, model=3):
     directory = root / "history"
     directory.mkdir()
     env = {"HOME": str(root), "XDG_CACHE_HOME": str(root),
@@ -73,6 +73,7 @@ def observe(binary, root):
     return {
         "fixture_sha256": hashlib.sha256(corpus).hexdigest(),
         "version": run("--version").stdout.splitlines()[0],
+        **({"model": score.get("model_version")} if score.get("model_version") in (2, 3) else {}),
         "found_with_stale_summary": {
             "input_count": len(old["outcomes"]),
             "stored_summary": old["summary"]["found"],
@@ -102,7 +103,7 @@ def observe(binary, root):
             "extension": raw["outcomes"][0].get("extension") == "kept",
             "interpretation": score.get("legacy_score") == 99 and score["score"] == 70
                               and score.get("verification") == "unknown"
-                              and score["label"] == "medium" and score.get("model_version") == 2
+                              and score["label"] == "medium" and score.get("model_version") == model
                               and all(view["found_accounts"][0]["confidence"] == score
                                       for view in (cli, web)),
         },
@@ -120,18 +121,19 @@ if __name__ == "__main__":
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--baseline", action="store_true")
     modes.add_argument("--check", action="store_true")
+    modes.add_argument("--previous", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as temp:
-        observation = observe(args.binary.resolve(), Path(temp))
+        observation = observe(args.binary.resolve(), Path(temp), model=2 if args.previous else 3)
     print(json.dumps(observation, indent=2))
-    if args.check or args.baseline:
+    if args.check or args.baseline or args.previous:
         fixture = Path(__file__).with_name("fixtures") / "history-v0.19.0.json"
         baseline = json.loads(fixture.read_text(encoding="utf-8"))
         if observation["fixture_sha256"] != baseline["fixture_sha256"]:
             raise SystemExit("history fixture changed, review the baseline")
         if args.baseline and observation != baseline:
             raise SystemExit("v0.19.0 characterization mismatch")
-    if args.check:
+    if args.check or args.previous:
         counts = observation["found_with_stale_summary"]
         undated = observation["undated_record"]
         if not (counts["cli_report"] == counts["web_report"] == counts["mcp_recent"]

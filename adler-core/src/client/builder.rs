@@ -314,7 +314,16 @@ fn build_reqwest(
     proxy: Option<&str>,
 ) -> Result<reqwest::Client> {
     let redirect_policy = if follow_redirects {
-        redirect::Policy::limited(redirect_limit)
+        let limited = redirect::Policy::limited(redirect_limit);
+        redirect::Policy::custom(move |attempt| {
+            if !crate::site::allows_destination(attempt.url())
+                || (attempt.url().scheme() == "http"
+                    && attempt.previous().iter().any(|url| url.scheme() == "https"))
+            {
+                return attempt.error(crate::transport::PlaintextRedirect);
+            }
+            limited.redirect(attempt)
+        })
     } else {
         redirect::Policy::none()
     };

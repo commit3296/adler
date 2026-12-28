@@ -2,7 +2,7 @@ import { t } from "../lib/i18n";
 import { produce, reconcile, type SetStoreFunction } from "solid-js/store";
 
 import { ApiClientError, api } from "../api";
-import type { CheckOutcome, IdentityCluster, ScanStorage, Summary } from "../types";
+import type { CancelledScan, CheckOutcome, IdentityCluster, ScanStorage, Summary } from "../types";
 import type {
     AppStore,
     NotFoundState,
@@ -111,8 +111,11 @@ export function createScanActions({
                 elapsedMs: 0,
                 storage_status: undefined,
                 revision: undefined,
+                execution: undefined,
                 undated: undefined,
+                integrity: undefined,
                 summary_mismatch: undefined,
+                history_unavailable: undefined,
             });
         },
         rebindScanAfterRefilter(
@@ -124,9 +127,12 @@ export function createScanActions({
             resetRetries();
             set("scan", "id", id);
             set("scan", "revision", undefined);
+            set("scan", "execution", undefined);
             set("scan", "storage_status", undefined);
             set("scan", "undated", undefined);
+            set("scan", "integrity", undefined);
             set("scan", "summary_mismatch", undefined);
+            set("scan", "history_unavailable", undefined);
             set("scan", "siteCount", siteCount);
             set("scan", "outcomes", []);
             set("scan", "outcomeSites", reconcile({}));
@@ -139,10 +145,10 @@ export function createScanActions({
             set("scan", "filterAtStart", filterAtStart);
         },
         appendOutcome(o: CheckOutcome) {
-            if (!store.scan) return;
+            if (store.scan?.status !== "running") return;
             // O(1) dedupe — the server replays its full history when SSE
             // re-connects (after Stop → Continue), so this check is hot.
-            if (store.scan.outcomeSites[o.site]) return;
+            if (store.scan.outcomeSites[o.site] === true) return;
             const catId = store.categoryBySite[o.site] ?? "other";
             set(
                 "scan",
@@ -155,7 +161,7 @@ export function createScanActions({
             );
         },
         appendOutcomes(list: CheckOutcome[]) {
-            if (!store.scan || list.length === 0) return;
+            if (store.scan?.status !== "running" || list.length === 0) return;
             const catIds: string[] = list.map(
                 (o) => store.categoryBySite[o.site] ?? "other",
             );
@@ -165,7 +171,7 @@ export function createScanActions({
                     if (!s) return;
                     for (let i = 0; i < list.length; i++) {
                         const o = list[i]!;
-                        if (s.outcomeSites[o.site]) continue;
+                        if (s.outcomeSites[o.site] === true) continue;
                         s.outcomeSites[o.site] = true;
                         s.outcomes.push(o);
                         const catId = catIds[i]!;
@@ -177,7 +183,7 @@ export function createScanActions({
         replaceOutcome,
         setRetrying,
         async retrySite(site: string) {
-            if (!store.scan || store.scan.undated || store.ui.retrying[site]) return;
+            if (store.scan?.status !== "finished" || store.scan.undated || store.scan.integrity || store.ui.retrying[site]) return;
             const scanId = store.scan.id;
             const revision = store.scan.revision;
             const token = viewGeneration;
@@ -186,27 +192,33 @@ export function createScanActions({
             try {
                 const r = await api.retrySite(scanId, site, revision);
                 if (active() && store.scan?.revision === revision) {
+                    if (r.outcome.site !== site || (revision && !r.revision)) {
+                        toast(t("conflict"), "error");
+                        return;
+                    }
                     replaceOutcome(r.outcome);
+                    set("scan", "execution", r.execution);
                     set("scan", "revision", r.revision);
+                    set("scan", "integrity", r.integrity);
                     set("scan", "summary_mismatch", r.summary_mismatch);
                     set("scan", "storage_status", r.storage_status);
                     set("scan", "identityClusters", r.identity_clusters ?? []);
                     if (r.outcome.kind === "found") {
-                        toast(`${site}: found`, "success");
+                        toast(`${site}: ${t("found")}`, "success");
                     } else if (r.outcome.kind === "not_found") {
-                        toast(`${site}: not found`, "info");
+                        toast(`${site}: ${t("negative")}`, "info");
                     } else {
-                        toast(`${site}: still uncertain`, "info");
+                        toast(`${site}: ${t("uncertain")}`, "info");
                     }
                 }
             } catch (e) {
-                if (!active()) return;
+                if (!active() || store.scan?.revision !== revision) return;
                 if (e instanceof ApiClientError && e.code === "revision_conflict") {
                     toast(t("conflict"), "error");
                     return;
                 }
                 const msg = e instanceof ApiClientError ? e.message : String(e);
-                toast(`Retry failed: ${msg}`, "error");
+                toast(`${t("retryFailed")}: ${msg}`, "error");
             } finally {
                 if (active()) setRetrying(site, false);
             }
@@ -228,9 +240,12 @@ export function createScanActions({
                     if (!s) return;
                     s.status = "finished";
                     s.revision = storage.revision;
+                    s.execution = storage.execution;
                     s.storage_status = storage.storage_status;
                     s.undated = storage.undated;
+                    s.integrity = storage.integrity;
                     s.summary_mismatch = storage.summary_mismatch;
+                    s.history_unavailable = storage.history_unavailable;
                     s.summary = summary;
                     s.outcomes = outcomes;
                     s.outcomeSites = sites;
@@ -288,8 +303,17 @@ export function createScanActions({
             if (!store.scan || store.scan.status !== "running") return;
             set("scan", "elapsedMs", Date.now() - store.scan.startedAtMs);
         },
-        markCancelled(id: string, elapsedMs?: number) {
-            if (store.scan?.id !== id || store.scan.status === "finished") return;
+        markCancelled(id: string, elapsedMs?: number, data?: CancelledScan) {
+            if (store.scan?.id !== id || store.scan.status !== "running") return;
+            if (data?.partial) {
+                const rows = data.partial;
+                set("scan", {
+                    outcomes: rows,
+                    outcomeSites: Object.fromEntries(rows.map(row => [row.site, true as const])),
+                    bucketsByCategory: bucketsFrom(rows, store.categoryBySite),
+                });
+            }
+            set("scan", "execution", data?.execution);
             if (elapsedMs !== undefined) set("scan", "elapsedMs", elapsedMs);
             set("scan", "status", "cancelled");
         },

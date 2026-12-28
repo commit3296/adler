@@ -1,3 +1,4 @@
+import { reasonTag } from "../types";
 import { t } from "../lib/i18n";
 import { displayUrl } from "../lib/format";
 import { actions, store } from "../store";
@@ -31,8 +32,11 @@ export function useResultExport(): (kind: ExportKind) => void {
                     username: store.scan.username,
                     scan_id: store.scan.id,
                     revision: store.scan.revision,
+                    execution: store.scan.execution,
                     undated: store.scan.undated,
+                    integrity: store.scan.integrity,
                     summary_mismatch: store.scan.summary_mismatch,
+                    history_unavailable: store.scan.history_unavailable,
                     storage_status: store.scan.storage_status,
                     summary: store.scan.summary,
                     outcomes: store.scan.outcomes,
@@ -46,12 +50,7 @@ export function useResultExport(): (kind: ExportKind) => void {
             const csvEscape = (v: string) =>
                 /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
             for (const o of store.scan.outcomes) {
-                const reason =
-                    o.reason === undefined
-                        ? ""
-                        : typeof o.reason === "string"
-                          ? o.reason
-                          : Object.keys(o.reason)[0]!;
+                const reason = reasonTag(o.reason) ?? "";
                 lines.push(
                     [
                         csvEscape(o.site),

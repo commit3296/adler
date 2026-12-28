@@ -9,6 +9,7 @@ use crate::{FinishedScan, PersistedScan, ScanId, persist};
 fn fixture(index: usize) -> PersistedScan {
     let outcomes = (0..32)
         .map(|n| CheckOutcome {
+            provenance: None,
             site: format!("Fixture {n}"),
             url: format!("https://example.invalid/{n}"),
             kind: MatchKind::Found,
@@ -82,3 +83,5 @@ async fn history_retention_timings() {
         );
     }
 }
+
+mod stage08;

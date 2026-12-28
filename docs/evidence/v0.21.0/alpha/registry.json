@@ -1,0 +1,98 @@
+{
+  "as_of": "2026-12-28",
+  "cohorts": {
+    "base_default": {
+      "constraints": {
+        "compiled": 638,
+        "conflict": 1,
+        "none": 1174,
+        "unsupported": 8
+      },
+      "entries": 1821,
+      "maintenance": {
+        "recent": 0,
+        "stale": 0,
+        "unknown": 1821
+      },
+      "missing_attribution": 304,
+      "plaintext_blocked": 629,
+      "validation": {
+        "current": 0,
+        "expired": 0,
+        "unknown": 1821
+      }
+    },
+    "default": {
+      "constraints": {
+        "compiled": 638,
+        "conflict": 1,
+        "none": 1558,
+        "unsupported": 8
+      },
+      "entries": 2205,
+      "maintenance": {
+        "recent": 0,
+        "stale": 0,
+        "unknown": 2205
+      },
+      "missing_attribution": 304,
+      "plaintext_blocked": 638,
+      "validation": {
+        "current": 0,
+        "expired": 0,
+        "unknown": 2205
+      }
+    },
+    "enabled": {
+      "constraints": {
+        "compiled": 639,
+        "conflict": 1,
+        "none": 1598,
+        "unsupported": 8
+      },
+      "entries": 2246,
+      "maintenance": {
+        "recent": 0,
+        "stale": 0,
+        "unknown": 2246
+      },
+      "missing_attribution": 312,
+      "plaintext_blocked": 638,
+      "validation": {
+        "current": 0,
+        "expired": 0,
+        "unknown": 2246
+      }
+    },
+    "raw": {
+      "constraints": {
+        "compiled": 645,
+        "conflict": 1,
+        "none": 1921,
+        "unsupported": 8
+      },
+      "entries": 2575,
+      "maintenance": {
+        "recent": 0,
+        "stale": 0,
+        "unknown": 2575
+      },
+      "missing_attribution": 360,
+      "plaintext_blocked": 644,
+      "validation": {
+        "current": 0,
+        "expired": 0,
+        "unknown": 2575
+      }
+    }
+  },
+  "dispositions": {
+    "default": 2205,
+    "disabled": 65,
+    "overlap_both": 139,
+    "overlap_name_only": 74,
+    "overlap_url_only": 51,
+    "restricted": 41
+  },
+  "maintenance_interval_days": 365
+}

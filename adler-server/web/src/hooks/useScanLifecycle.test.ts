@@ -245,6 +245,58 @@ describe("useScanLifecycle", () => {
         lifecycle.dispose();
     });
 
+    it("keeps a saved scan when history is unavailable and clears the warning on the next scan", async () => {
+        const { lifecycle, streams } = setup();
+        const first = lifecycle.startScan("A");
+        await Promise.resolve();
+        streams[0]!.onDone({ ...snapshot, storage_status: "saved", history_unavailable: true });
+        expect(await first).toBe("A");
+        expect(store.scan).toMatchObject({ status: "finished", storage_status: "saved", history_unavailable: true });
+        const second = lifecycle.startScan("B");
+        await Promise.resolve();
+        expect(store.scan?.history_unavailable).toBeUndefined();
+        streams[1]!.onDone(snapshot);
+        expect(await second).toBe("B");
+        expect(store.scan?.history_unavailable).toBeUndefined();
+        lifecycle.dispose();
+    });
+
+    it("reconciles duplicate replay, stale terminal events and cancellation after reconnect", async () => {
+        const frames: FrameRequestCallback[] = [];
+        vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => frames.push(fn));
+        vi.stubGlobal("cancelAnimationFrame", vi.fn());
+        const { lifecycle, streams } = setup();
+        const item = lifecycle.startScan("A");
+        await Promise.resolve();
+        const row = { site: "Fixture", url: "https://example.invalid", kind: "uncertain" as const,
+            reason: "deadline" as const, elapsed_ms: 3 };
+        streams[0]!.onOutcome(row);
+        streams[0]!.onError?.();
+        expect(store.scan?.outcomes).toEqual([row]);
+        lifecycle.continueScan();
+        streams[1]!.onOutcome(row);
+        streams[1]!.onOutcome(row);
+        frames[1]!(1);
+        streams[0]!.onDone(snapshot);
+        expect(store.scan?.outcomes).toEqual([row]);
+        const execution = { selected: 2, excluded: 4, completed: 0, unresolved: 1, cancelled: 1,
+            unreturned: 0, status: "interrupted" as const };
+        const finalRow = { ...row, reason: "scheduler_closed" as const };
+        streams[1]!.onCancelled?.({ execution, partial: [finalRow] });
+        streams[1]!.onDone(snapshot);
+        expect(await item).toBeNull();
+        expect(store.scan?.execution).toEqual(execution);
+        expect(store.scan?.summary).toBeNull();
+        expect(store.scan?.outcomes).toEqual([finalRow]);
+        expect(Object.values(store.scan!.bucketsByCategory).flat()).toEqual([finalRow]);
+        lifecycle.leaveView();
+        mocks.scan.mockResolvedValue({ status: "cancelled", username: "A", site_count: 2,
+            execution, partial: [finalRow], elapsed_ms: 4 });
+        await lifecycle.loadScan("A");
+        expect(store.scan).toMatchObject({ status: "cancelled", execution, outcomes: [finalRow] });
+        lifecycle.dispose();
+    });
+
     it("cleans up a cancelled stream and ignores duplicate terminal events", async () => {
         const { lifecycle, streams } = setup();
         const run = lifecycle.startScan("A");

@@ -78,6 +78,14 @@ fn manifest_is_private_exact_and_fails_closed() {
     seed(root, "unlisted", 2);
     fs::remove_file(root.join("history/later.json")).unwrap();
     replay().success().stdout(original);
+    let mut old = data.clone();
+    old["interpretation"] = json!("saved_report_v5_points_v2_timeline_v1");
+    fs::write(&path, old.to_string()).unwrap();
+    replay()
+        .failure()
+        .stdout("")
+        .stderr(contains("unsupported manifest or interpretation"));
+    fs::write(&path, &manifest).unwrap();
     seed(root, "prior", 1);
     replay()
         .failure()

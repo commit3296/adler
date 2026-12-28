@@ -25,6 +25,8 @@ mod dto;
 mod error;
 mod filter;
 mod handlers;
+#[cfg(test)]
+pub(crate) mod history_profile;
 
 use self::handlers::{
     diff_scans, get_scan, get_scan_report, health, list_access, list_scan_timeline, list_scans,
@@ -86,6 +88,7 @@ mod tests {
 
     fn site(name: &str, base: &str, segment: &str) -> Site {
         Site {
+            bundled: None,
             name: name.into(),
             url: UrlTemplate::new(format!("{base}/{segment}/{{username}}")).unwrap(),
             signals: vec![
@@ -113,6 +116,7 @@ mod tests {
 
     fn outcome(site: &str, kind: MatchKind) -> CheckOutcome {
         CheckOutcome {
+            provenance: None,
             site: site.into(),
             url: format!("https://{site}.example/alice"),
             kind,
@@ -1314,6 +1318,64 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn live_done_matches_reconnect_with_history_and_keeps_original_revision() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let row = found_with_website("Fixture", "https://fixture.invalid");
+        for (key, time) in [("first", 1), ("second", 2)] {
+            crate::persist::save(tmp.path(), &persisted_scan(key, time, vec![row.clone()]))
+                .await
+                .unwrap();
+        }
+        let state = AppState::new(Vec::new(), Client::builder().build().unwrap(), 16)
+            .with_scans_dir(tmp.path().to_owned());
+        let id = ScanId::new();
+        let handle = ScanHandle::new("alice", 1, 1);
+        handle.extend_outcomes(vec![row]).await;
+        state.insert_scan(id.clone(), handle.clone()).await;
+        let app = router(state.clone());
+        let subscribe = || {
+            app.clone().oneshot(
+                Request::builder()
+                    .uri(format!("/api/scan/{id}/stream"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+        };
+        let active = subscribe().await.unwrap();
+        crate::scan::worker(
+            handle,
+            state.client.clone(),
+            Vec::new().into(),
+            adler_core::Username::new("alice").unwrap(),
+            adler_core::ExecutorOptions::default(),
+            Some(crate::scan::PersistContext {
+                scan_id: id.clone(),
+                dir: state.scans_dir.unwrap(),
+            }),
+        )
+        .await;
+        let mut terminals = Vec::new();
+        for response in [active, subscribe().await.unwrap()] {
+            let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+            let (_, data) = std::str::from_utf8(&bytes)
+                .unwrap()
+                .split_once("event: done\ndata: ")
+                .unwrap();
+            terminals.push(serde_json::from_str::<serde_json::Value>(data).unwrap());
+        }
+        assert_eq!(terminals[0], terminals[1]);
+        let raw = crate::history_store::read_scan(tmp.path(), id.as_str()).unwrap();
+        assert_eq!(terminals[0]["revision"], raw.revision());
+        assert!(
+            terminals[0]["outcomes"][0]["confidence"]["reasons"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|r| r["kind"] == "historical_consistency" && r["count"] == 2)
+        );
+    }
+
+    #[tokio::test]
     async fn get_scan_from_persisted_dir_applies_historical_confidence_overlay() {
         let tmp = tempfile::TempDir::new().unwrap();
         let older = persisted_scan(
@@ -1884,6 +1946,7 @@ mod tests {
         let handle = ScanHandle::new("bob", 2, 16);
         // Match a live result, including the score recomputed on reload.
         let mut carried = adler_core::CheckOutcome {
+            provenance: None,
             site: "A".to_owned(),
             url: "https://a.test/bob".to_owned(),
             kind: adler_core::MatchKind::Found,
@@ -1947,6 +2010,8 @@ mod tests {
         expected["storage_status"] = serde_json::json!("saved");
         expected["undated"] = serde_json::json!(false);
         expected["summary_mismatch"] = serde_json::json!(false);
+        expected["execution"] = serde_json::json!({"selected":1, "excluded":1, "completed":1,
+            "unresolved":0, "cancelled":0, "unreturned":0, "status":"finished"});
         assert_eq!(live, expected);
         let restarted = AppState::new(Vec::new(), Client::builder().build().unwrap(), 16)
             .with_scans_dir(tmp.path().to_owned());
@@ -2083,6 +2148,8 @@ mod tests {
         assert!(futures::poll!(live.next()).is_pending());
         assert!(state.abort_scan(&id).await);
         let late = subscribe().await.unwrap().into_body().into_data_stream();
+        let execution = serde_json::json!({"selected":2,"excluded":null,"completed":1,
+            "unresolved":0,"cancelled":1,"unreturned":0,"status":"interrupted"});
         for mut stream in [live, late] {
             let body = tokio::time::timeout(Duration::from_secs(2), async {
                 let mut text = String::new();
@@ -2094,6 +2161,10 @@ mod tests {
             .await
             .unwrap();
             assert_eq!(body.matches("event: cancelled").count(), 1);
+            let (_, data) = body.split_once("event: cancelled\ndata: ").unwrap();
+            let terminal: serde_json::Value = serde_json::from_str(data).unwrap();
+            assert_eq!(terminal["execution"], execution);
+            assert_eq!(terminal["partial"].as_array().unwrap().len(), 1);
             assert!(!body.contains("event: done"));
         }
         for path in [format!("/api/scan/{id}"), "/api/scans".into()] {
@@ -2102,6 +2173,7 @@ mod tests {
             let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
             let row = value.get(0).unwrap_or(&value);
             assert_eq!(row["status"], "cancelled");
+            assert_eq!(row["execution"], execution);
             assert!(row["summary"].is_null());
         }
     }

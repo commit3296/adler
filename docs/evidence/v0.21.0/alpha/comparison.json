@@ -1,0 +1,16 @@
+{
+  "baseline": "v0.20.0",
+  "current": "v0.20.0 (working tree)",
+  "changed_inputs": [],
+  "metadata_changes": {},
+  "case_changes": {},
+  "status": "ok",
+  "class_sizes": {
+    "positive": 6,
+    "negative": 6
+  },
+  "regressions": [],
+  "total": 12,
+  "unresolved": 4,
+  "synthetic_changes": {}
+}

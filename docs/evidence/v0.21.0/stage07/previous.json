@@ -1,0 +1,41 @@
+{
+  "execution_checked": false,
+  "fixture_sha256": "796aa5cb75b9b630f7448c2d713dc990ae5d7587376d02197df3e232e19541b9",
+  "historical_unknown": "rejected",
+  "loopback": [
+    "cli_json",
+    "web_snapshot",
+    "sse_completion",
+    "sse_reconnect",
+    "stale_retry",
+    "web_restart",
+    "sse_restart",
+    "mcp_reload"
+  ],
+  "missing_replay_rejected": true,
+  "model": 2,
+  "no_vote_reason": null,
+  "redaction_leaks": 0,
+  "saved": [
+    "web_snapshot",
+    "sse_replay",
+    "mcp_scan_resource",
+    "mcp_history_tool",
+    "mcp_report_resource",
+    "mcp_report_tool",
+    "cli_full_json",
+    "cli_redacted_json",
+    "web_full_json",
+    "web_redacted_json",
+    "mcp_markdown_tool",
+    "cli_full_markdown",
+    "cli_redacted_markdown",
+    "web_full_markdown",
+    "web_redacted_markdown",
+    "cli_full_html",
+    "cli_redacted_html",
+    "web_full_html",
+    "web_redacted_html"
+  ],
+  "source_preserved": true
+}

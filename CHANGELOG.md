@@ -9,6 +9,37 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+## [0.21.0](https://github.com/commit3296/adler/compare/v0.20.0...v0.21.0) - 2026-12-28
+
+### Upgrade notes
+- Read the [upgrade guide](https://adler-docs.pages.dev/upgrade-021/) before migrating saved scans or updating API clients.
+
+### Added
+- An aggregate quality report separates registry coverage, rule validation,
+  regression checks, synthetic outcomes and local history performance.
+
+### Changed
+- History lists and reports can use up to three additional reader threads
+  across requests. They retain the existing JSON format and revision rules.
+- Inconclusive checks now include a reason. Rust consumers should handle
+  `InconclusiveEvidence`, `InvalidInput` and `UnknownHistorical`. CSV uses
+  stable reason codes. MCP scan rows add `reason_code` and `reason_category`.
+- Web and MCP expose distinct-site execution counts. An interrupted scan
+  keeps partial results. Unknown saved reasons remain private diagnostics
+  and cannot support a definite verdict.
+- Saved history flags ambiguous and invalid observations. Row totals and
+  distinct definite sites are separated on affected private reports.
+  Replay uses points model 3 and timeline interpretation 2.
+- Bundled observations carry optional rule provenance. Cache v2 checks
+  eligibility before reuse. The first fresh write replaces v1 entries.
+- Remote HTTP templates and unsupported constraints return uncertainty
+  before dispatch. The default catalog keeps 2,205 entries, including
+  645 blocked by these policies. See the [review](docs/v0.21.0-registry-review.md).
+- Rust consumers should update struct literals for optional fields and
+  handle three additional reasons, `invalid_saved_outcome`,
+  `unsupported_constraint` and `plaintext_blocked`. See the
+  [development notes](docs/v0.21.0-alpha.md) for compatibility and limits.
+
 ## [0.20.0](https://github.com/commit3296/adler/compare/v0.19.0...v0.20.0) - 2026-12-28
 
 ### Upgrade notes
@@ -578,6 +609,6 @@ Pass `&BTreeMap::new()` from callers that don't need custom headers.
 
 Initial public release.
 
-[Unreleased]: https://github.com/commit3296/adler/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/commit3296/adler/compare/v0.21.0...HEAD
 [0.2.0]: https://github.com/commit3296/adler/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/commit3296/adler/releases/tag/v0.1.0

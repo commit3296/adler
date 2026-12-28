@@ -216,6 +216,7 @@ mod tests {
 
     fn outcome(site: &str, kind: MatchKind, reason: Option<UncertainReason>) -> CheckOutcome {
         CheckOutcome {
+            provenance: None,
             site: site.to_owned(),
             url: format!("https://{site}.example/foo"),
             kind,
@@ -232,6 +233,7 @@ mod tests {
 
     fn outcome_browser_escalated(site: &str) -> CheckOutcome {
         CheckOutcome {
+            provenance: None,
             site: site.to_owned(),
             url: format!("https://{site}.example/foo"),
             kind: MatchKind::Found,

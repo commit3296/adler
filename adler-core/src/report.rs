@@ -30,6 +30,9 @@ pub struct InvestigationReport {
     /// Stored summary disagreed with the normalized outcomes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub summary_mismatch: bool,
+    /// Private diagnostics derived from the source outcomes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub integrity: Option<crate::integrity::Integrity>,
     /// Source scan revision before history overlays, absent on standalone reports.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<String>,
@@ -144,6 +147,7 @@ impl InvestigationReportBuilder {
     #[must_use]
     pub fn build(self) -> InvestigationReport {
         let mut sections = collect_report_sections(
+            &self.username,
             &self.outcomes,
             &self.identity_clusters,
             &self.disabled_sites,
@@ -164,6 +168,7 @@ impl InvestigationReportBuilder {
             schema_version: INVESTIGATION_REPORT_SCHEMA_VERSION,
             undated: false,
             summary_mismatch: false,
+            integrity: None,
             revision: None,
             username: self.username,
             generated_at_ms: self.generated_at_ms,
@@ -189,6 +194,7 @@ struct ReportSections {
 }
 
 fn collect_report_sections(
+    username: &str,
     outcomes: &[CheckOutcome],
     identity_clusters: &[IdentityCluster],
     disabled_sites: &[ReportDisabledSite],
@@ -197,7 +203,7 @@ fn collect_report_sections(
     let mut sections = ReportSections::default();
 
     for outcome in outcomes {
-        collect_outcome_sections(outcome, &cluster_ids, &mut sections);
+        collect_outcome_sections(username, outcome, &cluster_ids, &mut sections);
     }
     for disabled in disabled_sites {
         sections.limitations.push(ReportLimitation {
@@ -211,12 +217,13 @@ fn collect_report_sections(
 }
 
 fn collect_outcome_sections(
+    username: &str,
     outcome: &CheckOutcome,
     cluster_ids: &BTreeMap<(String, String), Vec<String>>,
     sections: &mut ReportSections,
 ) {
     match outcome.kind {
-        MatchKind::Found => collect_found_sections(outcome, cluster_ids, sections),
+        MatchKind::Found => collect_found_sections(username, outcome, cluster_ids, sections),
         MatchKind::Uncertain => {
             sections
                 .uncertain_accounts
@@ -240,11 +247,13 @@ fn collect_outcome_sections(
 }
 
 fn collect_found_sections(
+    username: &str,
     outcome: &CheckOutcome,
     cluster_ids: &BTreeMap<(String, String), Vec<String>>,
     sections: &mut ReportSections,
 ) {
     let account = ReportAccount::from_outcome(
+        username,
         outcome,
         cluster_ids
             .get(&(outcome.site.clone(), outcome.url.clone()))
@@ -263,10 +272,10 @@ fn collect_found_sections(
             &account.site,
         ));
     }
-    sections.found_accounts.push(account);
     sections
         .evidence_table
-        .extend(outcome.profile_evidence.iter().map(ReportEvidence::from));
+        .extend(account.profile_evidence.iter().map(ReportEvidence::from));
+    sections.found_accounts.push(account);
 }
 
 fn sort_report_sections(sections: &mut ReportSections) {
@@ -390,6 +399,9 @@ impl ReportSummary {
 /// Found account row used by report sections.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportAccount {
+    /// Original bundled identity if recorded on this observation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<crate::provenance::RuleProvenance>,
     /// Site name.
     pub site: String,
     /// Concrete profile URL.
@@ -416,13 +428,14 @@ pub struct ReportAccount {
 }
 
 impl ReportAccount {
-    fn from_outcome(outcome: &CheckOutcome, cluster_ids: Vec<String>) -> Self {
+    fn from_outcome(username: &str, outcome: &CheckOutcome, cluster_ids: Vec<String>) -> Self {
         Self {
+            provenance: outcome.provenance.clone(),
             site: outcome.site.clone(),
             url: outcome.url.clone(),
             confidence: outcome.confidence.clone(),
             signal_evidence: outcome.evidence.clone(),
-            profile_evidence: outcome.profile_evidence.clone(),
+            profile_evidence: outcome.usable_evidence(username).cloned().collect(),
             cluster_ids,
             transport: outcome.transport,
             escalations: outcome.escalations,
@@ -434,6 +447,9 @@ impl ReportAccount {
 /// Inconclusive account row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportUncertainAccount {
+    /// Original bundled identity if recorded on this observation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<crate::provenance::RuleProvenance>,
     /// Site name.
     pub site: String,
     /// URL that was attempted.
@@ -456,6 +472,7 @@ pub struct ReportUncertainAccount {
 impl ReportUncertainAccount {
     fn from_outcome(outcome: &CheckOutcome) -> Self {
         Self {
+            provenance: outcome.provenance.clone(),
             site: outcome.site.clone(),
             url: outcome.url.clone(),
             reason: outcome.reason.clone(),
@@ -629,10 +646,16 @@ fn push_uncertain_limitations(outcome: &CheckOutcome, limitations: &mut Vec<Repo
         | UncertainReason::ClientChallenge
         | UncertainReason::BrowserFailed(_)
         | UncertainReason::Network(_)
+        | UncertainReason::PlaintextBlocked
         | UncertainReason::BodyRead(_) => Some(ReportLimitationKind::TransportBlocked),
-        UncertainReason::RobotsDisallowed
+        UncertainReason::InconclusiveEvidence
+        | UncertainReason::InvalidInput
+        | UncertainReason::UnknownHistorical(_)
+        | UncertainReason::RobotsDisallowed
         | UncertainReason::Deadline
         | UncertainReason::SchedulerClosed
+        | UncertainReason::UnsupportedConstraint
+        | UncertainReason::InvalidSavedOutcome
         | UncertainReason::UsernameNotAllowed
         | UncertainReason::Other(_) => None,
     };
@@ -674,6 +697,7 @@ mod tests {
 
     fn outcome(site: &str, kind: MatchKind, label: ConfidenceLabel, score: u8) -> CheckOutcome {
         CheckOutcome {
+            provenance: None,
             site: site.to_owned(),
             url: format!("https://{}.example/alice", site.to_lowercase()),
             kind,
@@ -702,6 +726,39 @@ mod tests {
             website,
         )];
         outcome
+    }
+
+    #[test]
+    fn report_facts_and_missing_warning_share_the_score_filter() {
+        let mut row = found_with_website("Example", "  ", 70);
+        row.profile_evidence.push(ProfileEvidence::from_enrichment(
+            "Foreign",
+            &row.url,
+            "bio",
+            "unrelated",
+        ));
+        row.refresh_confidence_for("alice");
+        let report = InvestigationReport::from_scan("alice", std::slice::from_ref(&row), vec![]);
+        assert_eq!(report.summary.found_with_profile_evidence, 0);
+        assert_eq!(report.summary.profile_evidence_items, 0);
+        assert!(
+            report
+                .limitations
+                .iter()
+                .any(|item| item.kind == ReportLimitationKind::MissingProfileEvidence)
+        );
+        for text in ["First  value", "First value "] {
+            row.profile_evidence.push(ProfileEvidence::from_enrichment(
+                "Example", &row.url, "bio", text,
+            ));
+        }
+        row.refresh_confidence_for("alice");
+        let report = InvestigationReport::from_scan("alice", &[row], vec![]);
+        assert_eq!(report.summary.profile_evidence_items, 1);
+        assert_eq!(
+            report.found_accounts[0].profile_evidence[0].value,
+            "First  value"
+        );
     }
 
     #[test]

@@ -56,6 +56,9 @@ pub struct PersistedScan {
     /// Read-time diagnostic. Never trust a stored diagnostic.
     #[serde(skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
     pub summary_mismatch: bool,
+    /// Private diagnostics derived from the source outcomes.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub integrity: Option<adler_core::integrity::Integrity>,
     /// Per-verdict tally over [`Self::outcomes`].
     pub summary: Summary,
     /// All outcomes, in completion order.
@@ -85,6 +88,7 @@ impl PersistedScan {
             request_context: None,
             undated: false,
             summary_mismatch: false,
+            integrity: None,
             site_count,
             created_at_ms,
             summary: finished.summary,
@@ -104,8 +108,15 @@ impl PersistedScan {
     }
 
     pub(crate) fn refresh_derived_fields(&mut self) {
+        #[cfg(test)]
+        crate::api::history_profile::begin("integrity");
+        if self.integrity.is_none() {
+            self.integrity = adler_core::integrity::normalize(&mut self.outcomes, false);
+        }
+        #[cfg(test)]
+        crate::api::history_profile::begin("derived_evidence");
         for outcome in &mut self.outcomes {
-            outcome.refresh_confidence();
+            outcome.refresh_confidence_for(&self.username);
         }
         self.summary = Summary::from_outcomes(&self.outcomes);
         self.identity_clusters =
@@ -131,7 +142,7 @@ pub fn apply_historical_confidence_overlay(
 
     for outcome in &mut current.outcomes {
         let count = history_counts.get(&outcome.site).copied().unwrap_or(0);
-        outcome.refresh_confidence_with_history(count);
+        outcome.refresh_confidence_for_with_history(&current.username, count);
     }
 
     current.identity_clusters = historical_identity_clusters(current, related_scans);
@@ -166,6 +177,22 @@ pub fn build_investigation_report(
         })
         .unwrap_or_default();
 
+    let mut previous = BTreeMap::new();
+    for prior in related_scans
+        .iter()
+        .filter(|other| crate::history_store::earlier(other, &scan))
+    {
+        for row in &prior.outcomes {
+            if let Some(p) = &row.provenance {
+                let entry = previous
+                    .entry(&p.site_id)
+                    .or_insert_with(|| (timeline_key(prior), &p.rule_revision));
+                if entry.0 < timeline_key(prior) {
+                    *entry = (timeline_key(prior), &p.rule_revision);
+                }
+            }
+        }
+    }
     let mut report = InvestigationReport::builder(scan.username, &scan.outcomes)
         .identity_clusters(scan.identity_clusters)
         .timeline(timeline)
@@ -174,6 +201,30 @@ pub fn build_investigation_report(
     report.revision = Some(revision);
     report.undated = scan.undated;
     report.summary_mismatch = scan.summary_mismatch;
+    report.integrity = scan.integrity;
+    for (index, row) in scan.outcomes.iter().enumerate() {
+        if row.provenance.as_ref().is_some_and(|p| {
+            previous
+                .get(&p.site_id)
+                .is_some_and(|(_, rev)| **rev != p.rule_revision)
+        }) {
+            report
+                .integrity
+                .get_or_insert_with(|| adler_core::integrity::Integrity {
+                    source_rows: scan.outcomes.len(),
+                    definite_sites: outcomes_by_site(&scan.outcomes)
+                        .values()
+                        .filter(|o| o.kind != MatchKind::Uncertain)
+                        .count(),
+                    issues: Vec::new(),
+                })
+                .issues
+                .push(adler_core::integrity::Issue {
+                    kind: adler_core::integrity::IssueKind::RuleChanged,
+                    offsets: vec![index],
+                });
+        }
+    }
     report
 }
 
@@ -280,6 +331,9 @@ const fn default_schema_version() -> u16 {
 /// scope.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScanRequestContext {
+    /// Startup catalog size including parked entries, unknown on older scans.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_size: Option<usize>,
     /// Username supplied by the operator.
     pub username: String,
     /// Previous scan id when this scan was created by refiltering.
@@ -492,6 +546,9 @@ pub fn diff_scans(previous: &PersistedScan, current: &PersistedScan) -> ScanDiff
 
     for (site, current_outcome) in &current_by_site {
         let previous_outcome = previous_by_site.get(site);
+        if previous_outcome.is_some_and(|o| o.provenance != current_outcome.provenance) {
+            continue;
+        }
         if current_outcome.kind == MatchKind::Found
             && previous_outcome.is_none_or(|o| o.kind != MatchKind::Found)
         {
@@ -500,17 +557,18 @@ pub fn diff_scans(previous: &PersistedScan, current: &PersistedScan) -> ScanDiff
         if let Some(previous_outcome) = previous_outcome {
             if previous_outcome.kind != current_outcome.kind {
                 verdict_changes.push(VerdictChange {
-                    site: site.clone(),
+                    site: current_outcome.site.clone(),
                     before: previous_outcome.kind,
                     after: current_outcome.kind,
                 });
             }
             if previous_outcome.kind == MatchKind::Found
                 && current_outcome.kind == MatchKind::Found
-                && profile_evidence_changed(previous_outcome, current_outcome)
+                && previous_outcome.profile_content_for(&previous.username)
+                    != current_outcome.profile_content_for(&current.username)
             {
                 evidence_changes.push(EvidenceChange {
-                    site: site.clone(),
+                    site: current_outcome.site.clone(),
                     before_enrichment: previous_outcome.enrichment.clone(),
                     after_enrichment: current_outcome.enrichment.clone(),
                     before_profile_evidence: previous_outcome.profile_evidence.clone(),
@@ -522,9 +580,9 @@ pub fn diff_scans(previous: &PersistedScan, current: &PersistedScan) -> ScanDiff
 
     for (site, previous_outcome) in &previous_by_site {
         if previous_outcome.kind == MatchKind::Found
-            && current_by_site
-                .get(site)
-                .is_some_and(|o| o.kind == MatchKind::NotFound)
+            && current_by_site.get(site).is_some_and(|o| {
+                o.kind == MatchKind::NotFound && o.provenance == previous_outcome.provenance
+            })
         {
             removed_found.push((*previous_outcome).clone());
         }
@@ -583,9 +641,9 @@ fn timeline_from_refs(mut ordered: Vec<&PersistedScan>) -> ScanTimeline {
     }
 
     let profiles = states
-        .into_iter()
-        .map(|(site, state)| TimelineProfile {
-            site,
+        .into_values()
+        .map(|state| TimelineProfile {
+            site: state.label,
             url: state.url,
             first_seen_ms: state.first_seen_ms,
             last_seen_ms: state.last_seen_ms,
@@ -626,6 +684,19 @@ fn apply_timeline_site(
     states: &mut BTreeMap<String, TimelineProfileState>,
     events: &mut Vec<TimelineEvent>,
 ) {
+    if let (Some(row), Some(state)) = (current, states.get_mut(site)) {
+        if row.provenance != state.provenance {
+            // A new rule starts an independent baseline. It cannot remove
+            // a previous match or retroactively change the earlier facts.
+            if row.kind.is_found() {
+                state.update_found(row, scan.created_at_ms, &scan.username);
+            } else {
+                state.last_verdict = Some(MatchKind::Uncertain);
+            }
+            return;
+        }
+        state.label.clone_from(&row.site);
+    }
     let current_kind = current.map(|outcome| outcome.kind);
     let was_present = states
         .get(site)
@@ -658,12 +729,12 @@ fn apply_found_timeline_site(
         .is_some_and(|state| state.last_confirmed_found);
     let state = states
         .entry(site.to_owned())
-        .or_insert_with(|| TimelineProfileState::new(outcome, scan.created_at_ms));
+        .or_insert_with(|| TimelineProfileState::new(outcome, scan.created_at_ms, &scan.username));
 
     if !had_state {
         events.push(timeline_event(
             scan,
-            site,
+            &outcome.site,
             &outcome.url,
             TimelineEventKind::FirstSeen,
             None,
@@ -673,23 +744,23 @@ fn apply_found_timeline_site(
     } else if !was_present {
         events.push(timeline_event(
             scan,
-            site,
+            &outcome.site,
             &outcome.url,
             TimelineEventKind::Reappeared,
             Some(MatchKind::NotFound),
             current_kind,
             None,
         ));
-    } else if state.profile_evidence_changed(outcome) {
+    } else if state.content != outcome.profile_content_for(&scan.username) {
         events.push(timeline_event(
             scan,
-            site,
+            &outcome.site,
             &outcome.url,
             TimelineEventKind::EvidenceChanged,
             Some(MatchKind::Found),
             current_kind,
             Some(EvidenceChange {
-                site: site.to_owned(),
+                site: outcome.site.clone(),
                 before_enrichment: state.last_found_enrichment.clone(),
                 after_enrichment: outcome.enrichment.clone(),
                 before_profile_evidence: state.last_found_profile_evidence.clone(),
@@ -701,7 +772,7 @@ fn apply_found_timeline_site(
     states
         .get_mut(site)
         .expect("state inserted before found update")
-        .update_found(outcome, scan.created_at_ms);
+        .update_found(outcome, scan.created_at_ms, &scan.username);
 }
 
 fn apply_disappeared_timeline_site(
@@ -718,7 +789,7 @@ fn apply_disappeared_timeline_site(
     let url = current.map_or_else(|| state.url.clone(), |outcome| outcome.url.clone());
     events.push(timeline_event(
         scan,
-        site,
+        &state.label,
         &url,
         TimelineEventKind::Disappeared,
         Some(MatchKind::Found),
@@ -755,29 +826,38 @@ fn timeline_event(
 
 #[derive(Debug, Clone)]
 struct TimelineProfileState {
+    label: String,
+    provenance: Option<adler_core::provenance::RuleProvenance>,
     url: String,
     first_seen_ms: u64,
     last_seen_ms: u64,
     last_confirmed_found: bool,
     last_verdict: Option<MatchKind>,
+    content: adler_core::ProfileContent,
     last_found_enrichment: BTreeMap<String, String>,
     last_found_profile_evidence: Vec<ProfileEvidence>,
 }
 
 impl TimelineProfileState {
-    fn new(outcome: &CheckOutcome, at_ms: u64) -> Self {
+    fn new(outcome: &CheckOutcome, at_ms: u64, username: &str) -> Self {
         Self {
+            label: outcome.site.clone(),
+            provenance: outcome.provenance.clone(),
             url: outcome.url.clone(),
             first_seen_ms: at_ms,
             last_seen_ms: at_ms,
             last_confirmed_found: true,
             last_verdict: Some(outcome.kind),
+            content: outcome.profile_content_for(username),
             last_found_enrichment: outcome.enrichment.clone(),
             last_found_profile_evidence: outcome.profile_evidence.clone(),
         }
     }
 
-    fn update_found(&mut self, outcome: &CheckOutcome, at_ms: u64) {
+    fn update_found(&mut self, outcome: &CheckOutcome, at_ms: u64, username: &str) {
+        self.label.clone_from(&outcome.site);
+        self.provenance.clone_from(&outcome.provenance);
+        self.content = outcome.profile_content_for(username);
         self.url.clone_from(&outcome.url);
         self.last_seen_ms = at_ms;
         self.last_confirmed_found = true;
@@ -786,23 +866,10 @@ impl TimelineProfileState {
         self.last_found_profile_evidence
             .clone_from(&outcome.profile_evidence);
     }
-
-    fn profile_evidence_changed(&self, outcome: &CheckOutcome) -> bool {
-        self.last_found_enrichment != outcome.enrichment
-            || self.last_found_profile_evidence != outcome.profile_evidence
-    }
 }
 
 fn outcomes_by_site(outcomes: &[CheckOutcome]) -> BTreeMap<String, &CheckOutcome> {
-    outcomes
-        .iter()
-        .map(|outcome| (outcome.site.clone(), outcome))
-        .collect()
-}
-
-fn profile_evidence_changed(previous: &CheckOutcome, current: &CheckOutcome) -> bool {
-    previous.enrichment != current.enrichment
-        || previous.profile_evidence != current.profile_evidence
+    adler_core::integrity::decisions(outcomes)
 }
 
 /// Default directory for persisted scans.
@@ -840,7 +907,17 @@ async fn write_scan(dir: &Path, mut scan: PersistedScan, create: bool) -> Result
         std::fs::create_dir_all(&dir)?;
         let _lock = crate::commit::lock(&dir)?;
         scan.refresh_derived_fields();
-        crate::commit::publish(&dir, &scan.scan_id, &scan, create)
+        if crate::history_store::needs_fallback(&scan) {
+            let mut document = serde_json::to_value(&scan)?;
+            if let Some(rows) = document["outcomes"].as_array_mut() {
+                for row in rows {
+                    crate::history_store::encode_reason(row);
+                }
+            }
+            crate::commit::publish(&dir, &scan.scan_id, &document, create)
+        } else {
+            crate::commit::publish(&dir, &scan.scan_id, &scan, create)
+        }
     })
     .await
     .map_err(|e| Error::Persist(std::io::Error::other(e)))?
@@ -1050,6 +1127,7 @@ mod tests {
             request_context: None,
             undated: false,
             summary_mismatch: false,
+            integrity: None,
             site_count: 2,
             created_at_ms: ts,
             summary: Summary {
@@ -1059,6 +1137,7 @@ mod tests {
             },
             outcomes: vec![
                 CheckOutcome {
+                    provenance: None,
                     site: "GitHub".into(),
                     url: "https://github.com/alice".into(),
                     kind: MatchKind::Found,
@@ -1072,6 +1151,7 @@ mod tests {
                     escalations: 0,
                 },
                 CheckOutcome {
+                    provenance: None,
                     site: "GitLab".into(),
                     url: "https://gitlab.com/alice".into(),
                     kind: MatchKind::NotFound,
@@ -1092,6 +1172,7 @@ mod tests {
 
     fn outcome(site: &str, kind: MatchKind) -> CheckOutcome {
         CheckOutcome {
+            provenance: None,
             site: site.into(),
             url: format!("https://{site}.example/alice"),
             kind,
@@ -1119,6 +1200,7 @@ mod tests {
             request_context: None,
             undated: false,
             summary_mismatch: false,
+            integrity: None,
             site_count: outcomes.len(),
             created_at_ms: ts,
             summary: Summary::from_outcomes(&outcomes),
@@ -1181,6 +1263,7 @@ mod tests {
         }
 
         let mut outcome = CheckOutcome {
+            provenance: None,
             site: site.clone(),
             url: url.clone(),
             kind,
@@ -1564,6 +1647,7 @@ mod tests {
     async fn save_roundtrips_request_context() {
         let tmp = TempDir::new().unwrap();
         let context = ScanRequestContext {
+            catalog_size: Some(12),
             username: "alice".into(),
             derived_from: Some(ScanId::from("previous".to_owned())),
             only: vec!["Git".into()],
@@ -1720,13 +1804,86 @@ mod tests {
     }
 
     #[test]
+    fn saved_conflict_is_read_only_and_does_not_erase_a_confirmed_match() {
+        let found = outcome("Example", MatchKind::Found);
+        let absent = outcome("Example", MatchKind::NotFound);
+        let old = scan_with_outcomes("old", "alice", 1, vec![found.clone()]);
+        let new = scan_with_outcomes("new", "alice", 3, vec![absent.clone()]);
+        let input = scan_with_outcomes("bad", "alice", 2, vec![found, absent]);
+        let bytes = serde_json::to_vec(&input).unwrap();
+        assert_eq!(
+            crate::history_store::classify_snapshot("bad", &bytes),
+            (true, false)
+        );
+        let bad = crate::history_store::decode(serde_json::from_slice(&bytes).unwrap(), "bad")
+            .unwrap()
+            .scan;
+        assert!(bad.row_index("Example").is_err());
+        assert_eq!(bad.summary.uncertain, 2);
+        assert!(diff_scans(&old, &bad).removed_found.is_empty());
+        let timeline = build_scan_timeline(&[old, bad, new]);
+        assert_eq!(timeline.events.len(), 2);
+        assert_eq!(timeline.events[1].at_ms, 3);
+        assert_eq!(timeline.events[1].kind, TimelineEventKind::Disappeared);
+    }
+
+    #[test]
+    fn saved_identity_and_rule_comparability() {
+        let mut row = outcome("Before", MatchKind::Found);
+        row.provenance = Some(adler_core::provenance::RuleProvenance {
+            site_id: "stable".into(),
+            rule_revision: "r1".into(),
+        });
+        let first = scan_with_outcomes("first", "alice", 1, vec![row.clone()]);
+        row.site = "After".into();
+        let second = scan_with_outcomes("second", "alice", 2, vec![row.clone()]);
+        assert!(diff_scans(&first, &second).added_found.is_empty());
+        let timeline = build_scan_timeline(&[first.clone(), second]);
+        assert_eq!(timeline.profiles.len(), 1);
+        assert_eq!(timeline.profiles[0].site, "After");
+        row.kind = MatchKind::NotFound;
+        row.provenance.as_mut().unwrap().rule_revision = "r2".into();
+        let changed = scan_with_outcomes("changed", "alice", 3, vec![row.clone()]);
+        assert!(diff_scans(&first, &changed).removed_found.is_empty());
+        let report = build_investigation_report(changed, std::slice::from_ref(&first));
+        assert_eq!(
+            report.integrity.unwrap().issues[0].kind,
+            adler_core::integrity::IssueKind::RuleChanged
+        );
+        row.site = "Before".into();
+        row.provenance.as_mut().unwrap().site_id = "another".into();
+        let other = scan_with_outcomes("other", "alice", 4, vec![row]);
+        assert!(diff_scans(&first, &other).removed_found.is_empty());
+    }
+
+    #[test]
+    fn invalid_saved_reasons_and_empty_labels_are_never_negative() {
+        for (site, kind, reason) in [
+            ("", "not_found", None),
+            ("Example", "uncertain", None),
+            ("Example", "not_found", Some("future_reason")),
+            ("Example", "found", Some("deadline")),
+        ] {
+            let mut value = serde_json::to_value(sample("bad", 2)).unwrap();
+            value["outcomes"] = serde_json::json!([{"site":site,"kind":kind,"reason":reason,"url":"about:blank","elapsed_ms":1}]);
+            let scan = crate::history_store::decode(value, "bad").unwrap().scan;
+            assert_eq!(scan.summary.uncertain, 1);
+            assert_eq!(scan.integrity.unwrap().definite_sites, 0);
+        }
+    }
+
+    #[test]
     fn gaps_preserve_the_last_conclusive_observation() {
         let mut first = sample("first", 1_000);
         first.outcomes = vec![outcome("Example", MatchKind::Found)];
         for gap in [None, Some(MatchKind::Uncertain)] {
             let mut second = sample("second", 2_000);
             second.outcomes = gap
-                .map(|kind| outcome("Example", kind))
+                .map(|kind| {
+                    let mut row = outcome("Example", kind);
+                    row.reason = Some(adler_core::UncertainReason::Captcha);
+                    row
+                })
                 .into_iter()
                 .collect();
             assert!(diff_scans(&first, &second).removed_found.is_empty());
@@ -1762,6 +1919,27 @@ mod tests {
             events.iter().map(|e| e.site.as_deref()).collect::<Vec<_>>(),
             [Some("Earlier"), Some("Current")]
         );
+    }
+
+    #[test]
+    fn diff_and_timeline_compare_facts_independently_of_observation_time() {
+        let make = |id, time, value: &str| {
+            scan_with_outcomes(
+                id,
+                "alice",
+                time,
+                vec![found_with_website_at("Example", value, Some(time))],
+            )
+        };
+        let first = make("first", 1, "https://example.invalid/a");
+        let second = make("second", 2, "https://example.invalid/a");
+        let third = make("third", 3, "https://example.invalid/b");
+        assert!(diff_scans(&first, &second).evidence_changes.is_empty());
+        assert_eq!(diff_scans(&second, &third).evidence_changes.len(), 1);
+        let timeline = build_scan_timeline(&[first, second, third]);
+        assert_eq!(timeline.events.len(), 2);
+        assert_eq!(timeline.events[1].at_ms, 3);
+        assert_eq!(timeline.events[1].kind, TimelineEventKind::EvidenceChanged);
     }
 
     #[test]

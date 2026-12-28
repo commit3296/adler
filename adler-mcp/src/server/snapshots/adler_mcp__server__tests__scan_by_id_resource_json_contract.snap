@@ -58,7 +58,7 @@ expression: pretty_json(&parsed)
         }
       ],
       "confidence": {
-        "model_version": 2,
+        "model_version": 3,
         "verification": "unknown",
         "origin": "unknown",
         "score": 85,
@@ -120,7 +120,7 @@ expression: pretty_json(&parsed)
         }
       ],
       "confidence": {
-        "model_version": 2,
+        "model_version": 3,
         "verification": "unknown",
         "origin": "unknown",
         "score": 85,
@@ -195,7 +195,7 @@ expression: pretty_json(&parsed)
             }
           ],
           "confidence": {
-            "model_version": 2,
+            "model_version": 3,
             "verification": "unknown",
             "origin": "unknown",
             "score": 85,
@@ -248,7 +248,7 @@ expression: pretty_json(&parsed)
             }
           ],
           "confidence": {
-            "model_version": 2,
+            "model_version": 3,
             "verification": "unknown",
             "origin": "unknown",
             "score": 85,
@@ -289,7 +289,16 @@ expression: pretty_json(&parsed)
       "uncertain": false
     }
   ],
-  "revision": "dcd213b804a28709df98655b8d52247ffde4162f6e76a95e861787617093f0d6",
+  "execution": {
+    "selected": 2,
+    "excluded": null,
+    "completed": 2,
+    "unresolved": 0,
+    "cancelled": 0,
+    "unreturned": 0,
+    "status": "finished"
+  },
+  "revision": "d4de48d70a18532f850c641f5b92c2e21a21d40e0313f1555e714c2ac6b24268",
   "summary": {
     "found": 2,
     "not_found": 0,

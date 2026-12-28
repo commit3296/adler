@@ -37,9 +37,7 @@ expression: pretty_json(&parsed)
       "before": "Found",
       "after": "Found",
       "changed_fields": [
-        "bio",
-        "name",
-        "website"
+        "bio"
       ]
     },
     {

@@ -1,0 +1,183 @@
+{
+  "suite": "result-integrity-v1",
+  "version": "adler 0.20.0",
+  "saved": {
+    "control": {
+      "legacy_model": null,
+      "score": 70,
+      "model": 3,
+      "label": "medium",
+      "verification": "unknown",
+      "reasons": [
+        "found_by_signal",
+        "signal_evidence",
+        "weak_status_only"
+      ],
+      "profile_count": 0,
+      "limitations": [
+        "missing_profile_evidence"
+      ]
+    },
+    "repeat": {
+      "legacy_model": null,
+      "score": 70,
+      "model": 3,
+      "label": "medium",
+      "verification": "unknown",
+      "reasons": [
+        "found_by_signal",
+        "signal_evidence",
+        "weak_status_only"
+      ],
+      "profile_count": 0,
+      "limitations": [
+        "missing_profile_evidence"
+      ]
+    },
+    "case_change": {
+      "legacy_model": null,
+      "score": 70,
+      "model": 3,
+      "label": "medium",
+      "verification": "unknown",
+      "reasons": [
+        "found_by_signal",
+        "signal_evidence",
+        "weak_status_only"
+      ],
+      "profile_count": 0,
+      "limitations": [
+        "missing_profile_evidence"
+      ]
+    },
+    "foreign": {
+      "legacy_model": null,
+      "score": 70,
+      "model": 3,
+      "label": "medium",
+      "verification": "unknown",
+      "reasons": [
+        "found_by_signal",
+        "signal_evidence",
+        "weak_status_only"
+      ],
+      "profile_count": 0,
+      "limitations": [
+        "missing_profile_evidence"
+      ]
+    },
+    "blank": {
+      "legacy_model": null,
+      "score": 70,
+      "model": 3,
+      "label": "medium",
+      "verification": "unknown",
+      "reasons": [
+        "found_by_signal",
+        "signal_evidence",
+        "weak_status_only"
+      ],
+      "profile_count": 0,
+      "limitations": [
+        "missing_profile_evidence"
+      ]
+    },
+    "unknown_model": {
+      "legacy_model": 500,
+      "score": 70,
+      "model": 3,
+      "label": "medium",
+      "verification": "unknown",
+      "reasons": [
+        "found_by_signal",
+        "signal_evidence",
+        "weak_status_only"
+      ],
+      "profile_count": 0,
+      "limitations": [
+        "missing_profile_evidence"
+      ]
+    },
+    "negative": {
+      "redacted": {
+        "redacted": true,
+        "replayable": false,
+        "total": 1,
+        "found": 0,
+        "not_found": 1,
+        "uncertain": 0
+      },
+      "events": [
+        "removed_found"
+      ],
+      "limitations": []
+    },
+    "unknown": {
+      "redacted": {
+        "redacted": true,
+        "replayable": false,
+        "total": 1,
+        "found": 0,
+        "not_found": 0,
+        "uncertain": 1
+      },
+      "events": [],
+      "limitations": [
+        "uncertain_outcome"
+      ]
+    },
+    "contradiction": {
+      "redacted": {
+        "redacted": true,
+        "replayable": false,
+        "total": 1,
+        "found": 0,
+        "not_found": 0,
+        "uncertain": 1
+      },
+      "events": [],
+      "limitations": [
+        "uncertain_outcome"
+      ]
+    },
+    "same": [],
+    "time_only": [],
+    "changed": [
+      "evidence_changed"
+    ],
+    "markdown": true,
+    "html": true
+  },
+  "loopback": {
+    "seed": {
+      "kind": "found",
+      "reason": null,
+      "origin": "fresh",
+      "requests": 1
+    },
+    "unchanged": {
+      "kind": "found",
+      "reason": null,
+      "origin": "reused",
+      "requests": 0
+    },
+    "eligibility_changed": {
+      "kind": "uncertain",
+      "reason": "username_not_allowed",
+      "origin": "unknown",
+      "requests": 0
+    },
+    "eligibility_cold": {
+      "kind": "uncertain",
+      "reason": "username_not_allowed",
+      "origin": "unknown",
+      "requests": 0
+    },
+    "signal_changed": {
+      "kind": "uncertain",
+      "reason": null,
+      "origin": "fresh",
+      "requests": 1
+    }
+  }
+}

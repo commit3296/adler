@@ -24,11 +24,15 @@ impl PersistedScan {
     /// Opaque to clients. Excludes unrelated extensions of the source JSON.
     #[must_use]
     pub fn revision(&self) -> String {
-        use std::fmt::Write;
-        let bytes = serde_json::to_vec(self).expect("scan fields serialize to JSON");
+        // Reserve once for typical rows. Never size this from a declared
+        // site_count, which can be arbitrarily large in imported history.
+        let mut bytes = Vec::with_capacity(256 + 384 * self.outcomes.len().min(128));
+        serde_json::to_writer(&mut bytes, self).expect("scan fields serialize to JSON");
         let mut revision = String::with_capacity(64);
+        let hex = b"0123456789abcdef";
         for byte in Sha256::digest(bytes) {
-            write!(revision, "{byte:02x}").expect("writing to a string cannot fail");
+            revision.push(char::from(hex[usize::from(byte >> 4)]));
+            revision.push(char::from(hex[usize::from(byte & 15)]));
         }
         revision
     }
@@ -42,7 +46,7 @@ impl PersistedScan {
             .enumerate()
             .filter_map(|(index, row)| (row.site == site).then_some(index));
         match (indices.next(), indices.next()) {
-            (Some(index), None) if !self.undated => Ok(index),
+            (Some(index), None) if !self.undated && self.integrity.is_none() => Ok(index),
             _ => Err(EditError::InvalidRow),
         }
     }
@@ -136,6 +140,7 @@ pub(crate) async fn retry(
         // Keep unknown top-level metadata, the original scope and other rows
         // intact. Only the retried observation and its derived values change.
         source["outcomes"][index] = serde_json::json!(scan.outcomes[index]);
+        crate::history_store::encode_reason(&mut source["outcomes"][index]);
         source["summary"] = serde_json::json!(scan.summary);
         source["identity_clusters"] = serde_json::json!(scan.identity_clusters);
         publish(&dir, &id, &source, false)?;
@@ -149,6 +154,7 @@ pub(crate) async fn retry(
 mod tests {
     use super::*;
     use crate::persist;
+    use std::fmt::Write;
     use std::fs;
     use tempfile::TempDir;
 
@@ -164,6 +170,100 @@ mod tests {
         })).unwrap();
         scan.refresh_derived_fields();
         scan
+    }
+
+    #[test]
+    fn revision_matches_original_json_bytes_across_buffer_sizes() {
+        let mut scan = fixture();
+        scan.site_count = usize::MAX;
+        scan.username = "ä\n\"".into();
+        let row = scan.outcomes[0].clone();
+        for count in [0, 1, 32, 128, 260] {
+            scan.outcomes.resize(count, row.clone());
+            let digest = Sha256::digest(serde_json::to_vec(&scan).unwrap());
+            let mut expected = String::new();
+            for byte in digest {
+                write!(expected, "{byte:02x}").unwrap();
+            }
+            assert_eq!(scan.revision(), expected);
+        }
+    }
+
+    #[tokio::test]
+    async fn disk_reason_fallback_survives_retry_and_reopen_without_reinterpreting_legacy_text() {
+        use adler_core::{MatchKind, UncertainReason};
+        let root = TempDir::new().unwrap();
+        let dir = root.path();
+        let mut scan = fixture();
+        for row in &mut scan.outcomes {
+            row.kind = MatchKind::Uncertain;
+        }
+        scan.outcomes[0].reason = Some(UncertainReason::InconclusiveEvidence);
+        scan.outcomes[1].reason = Some(UncertainReason::Other("inconclusive_evidence".into()));
+        scan.refresh_derived_fields();
+        persist::create(dir, scan.clone()).await.unwrap();
+        let mut previous = scan;
+        for reason in [
+            UncertainReason::InvalidInput,
+            UncertainReason::PlaintextBlocked,
+            UncertainReason::UnsupportedConstraint,
+            UncertainReason::InconclusiveEvidence,
+        ] {
+            let (record, raw) = crate::history_store::read_document(dir, "local").unwrap();
+            let row = &raw["outcomes"][0];
+            let code = previous.outcomes[0].reason.as_ref().unwrap().code();
+            assert_eq!(row["reason"], serde_json::json!({"other":code}));
+            assert_eq!(row["adler_reason_v1"], code);
+            assert!(raw["outcomes"][1].get("adler_reason_v1").is_none());
+            assert!(matches!(
+                record.scan.outcomes[1].reason,
+                Some(UncertainReason::Other(_))
+            ));
+            assert_eq!(record.scan.revision(), previous.revision());
+            assert_eq!(record.scan.execution().unresolved, 2);
+            let mut next = previous.outcomes[0].clone();
+            next.reason = Some(reason);
+            previous = retry(dir, previous.scan_id.clone(), previous.revision(), next)
+                .await
+                .unwrap();
+        }
+        let bytes = fs::read(dir.join("local.json")).unwrap();
+        assert_eq!(
+            crate::history_store::classify_snapshot("local", &bytes),
+            (true, true)
+        );
+    }
+
+    #[test]
+    fn unknown_history_is_preserved_on_private_rows_and_never_retried_or_pruned() {
+        use adler_core::{MatchKind, UncertainReason};
+        for unknown in [
+            serde_json::json!("future_reason"),
+            serde_json::json!({"future":{"private":"marker"}}),
+        ] {
+            let mut raw = serde_json::json!(fixture());
+            raw["outcomes"][0]["reason"] = unknown.clone();
+            raw["outcomes"][1]["kind"] = serde_json::json!("uncertain");
+            raw["outcomes"][1]["reason"] = unknown.clone();
+            let bytes = serde_json::to_vec(&raw).unwrap();
+            let scan = crate::history_store::decode(raw, "local").unwrap().scan;
+            for row in &scan.outcomes {
+                assert_eq!(row.kind, MatchKind::Uncertain);
+                assert_eq!(
+                    row.reason,
+                    Some(UncertainReason::UnknownHistorical(unknown.clone()))
+                );
+                assert!(scan.row_index(&row.site).is_err());
+            }
+            assert_eq!(scan.execution().unresolved, 2);
+            assert_eq!(
+                crate::history_store::classify_snapshot("local", &bytes),
+                (true, false)
+            );
+            let private = crate::build_investigation_report(scan, &[]);
+            let redacted = crate::RedactedReport::from(&private);
+            assert!(!serde_json::to_string(&redacted).unwrap().contains("marker"));
+        }
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

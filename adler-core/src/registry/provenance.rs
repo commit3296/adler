@@ -4,7 +4,66 @@
 //! name, so it must never inherit a bundled ID or validation by name alone.
 //! The supplementary ledger, like its source, is distributed under CC BY-SA 4.0.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::Site;
+
+/// Source identity of one resolved bundled rule, independent of a scan or observation ID.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuleProvenance {
+    /// Persistent identifier from the bundled ledger.
+    pub site_id: String,
+    /// Ledger revision, including inherited engine settings.
+    pub rule_revision: String,
+}
+
+/// Runtime binding. Public site fields can change after registry loading, so
+/// verify their effective definition before attributing a result to the ledger.
+#[derive(Debug, Clone)]
+pub struct BundledRule {
+    source: RuleProvenance,
+    definition: [u8; 32],
+}
+
+impl Site {
+    /// Identify an unmodified bundled definition. Never infer identity from a label.
+    #[must_use]
+    pub fn rule_provenance(&self) -> Option<&RuleProvenance> {
+        let binding = self.bundled.as_ref()?;
+        (binding.definition == self.definition_digest()?).then_some(&binding.source)
+    }
+
+    pub(crate) fn definition_digest(&self) -> Option<[u8; 32]> {
+        Some(Sha256::digest(serde_json::to_vec(self).ok()?).into())
+    }
+}
+
+/// Only called on the corresponding embedded input after resolution and merge.
+/// A supplement can omit overlapping rows, so match retained names within
+/// that source only. Never call this on a custom registry.
+pub(super) fn bind(sites: &mut [Site], source: Source) -> serde_json::Result<()> {
+    let ledger = Ledger::bundled(source)?;
+    let mut rows: std::collections::HashMap<_, _> = ledger
+        .rows
+        .into_iter()
+        .map(|entry| (entry.name.clone(), entry))
+        .collect();
+    for site in sites {
+        if let Some(entry) = rows.remove(&site.name)
+            && let Some(definition) = site.definition_digest()
+        {
+            site.bundled = Some(BundledRule {
+                source: RuleProvenance {
+                    site_id: entry.id,
+                    rule_revision: entry.rule_revision,
+                },
+                definition,
+            });
+        }
+    }
+    Ok(())
+}
 
 /// A bundled source before overlapping entries are removed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,6 +217,9 @@ mod tests {
             match entry.disposition {
                 Disposition::Default | Disposition::Restricted | Disposition::Disabled => {
                     let site = by_name[&entry.name];
+                    let source = site.rule_provenance().unwrap();
+                    assert_eq!(source.site_id, entry.id);
+                    assert_eq!(source.rule_revision, entry.rule_revision);
                     assert!(retained.insert(&entry.name));
                     assert_eq!(entry.winner_ids, Vec::<String>::new());
                     assert_eq!(site.disabled, entry.disposition == Disposition::Disabled);
@@ -174,6 +236,19 @@ mod tests {
             }
         }
         assert_eq!(retained.len(), catalog.len());
+    }
+
+    #[test]
+    fn imported_and_edited_rules_have_no_implicit_identity() {
+        let registry = Registry::default_embedded().unwrap();
+        let mut site = registry.sites()[0].clone();
+        assert!(site.rule_provenance().is_some());
+        let value = serde_json::to_value(&site).unwrap();
+        assert!(value.get("bundled").is_none());
+        let custom: Site = serde_json::from_value(value).unwrap();
+        assert!(custom.rule_provenance().is_none());
+        site.regex_check = Some("^changed$".into());
+        assert!(site.rule_provenance().is_none());
     }
 
     #[test]

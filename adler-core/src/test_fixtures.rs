@@ -43,6 +43,7 @@ pub(crate) fn test_client() -> Client {
 /// `format!("{}/{{username}}", server.uri())`.
 pub(crate) fn default_site(name: &str, url_template: &str) -> Site {
     Site {
+        bundled: None,
         name: name.into(),
         url: UrlTemplate::new(url_template)
             .expect("test_fixtures::default_site: caller passed a malformed URL template"),

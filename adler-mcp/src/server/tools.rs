@@ -9,7 +9,7 @@
 //! by both the `get_scan_history` tool and the
 //! `adler://scans/recent` resource.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use adler_core::{
@@ -190,6 +190,9 @@ pub struct InvestigationReportArgs {
 /// Per-site row inside [`ScanOutput`].
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct OutcomeRow {
+    /// Bundled attribution for the original observation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<RuleRow>,
     /// Site name.
     pub site: String,
     /// Verdict — `Found`, `NotFound`, `Uncertain`.
@@ -201,6 +204,12 @@ pub struct OutcomeRow {
     /// Free-form reason string when `kind == Uncertain` (rate-limit,
     /// timeout, Cloudflare challenge, …).
     pub reason: Option<String>,
+    /// Stable `snake_case` reason independent of presentation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason_code: Option<String>,
+    /// Coarse uncertainty class, absent for definite outcomes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason_category: Option<String>,
     /// Human-readable detection evidence lines.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub evidence: Vec<String>,
@@ -218,6 +227,15 @@ pub struct OutcomeRow {
     pub escalations: u8,
 }
 
+/// Public rule references, without transport configuration.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct RuleRow {
+    /// Stable bundled site identifier.
+    pub site_id: String,
+    /// Source revision including inherited rules.
+    pub rule_revision: String,
+}
+
 impl From<CheckOutcome> for OutcomeRow {
     fn from(o: CheckOutcome) -> Self {
         Self::from(&o)
@@ -227,11 +245,20 @@ impl From<CheckOutcome> for OutcomeRow {
 impl From<&CheckOutcome> for OutcomeRow {
     fn from(o: &CheckOutcome) -> Self {
         Self {
+            provenance: o.provenance.as_ref().map(|p| RuleRow {
+                site_id: p.site_id.clone(),
+                rule_revision: p.rule_revision.clone(),
+            }),
             site: o.site.clone(),
             kind: format!("{:?}", o.kind),
             url: o.url.clone(),
             elapsed_ms: o.elapsed_ms,
-            reason: o.reason.as_ref().map(|r| format!("{r:?}")),
+            reason: o.reason.as_ref().map(|r| match r {
+                adler_core::UncertainReason::UnknownHistorical(_) => r.to_string(),
+                _ => format!("{r:?}"),
+            }),
+            reason_code: o.reason.as_ref().map(|r| r.code().to_owned()),
+            reason_category: o.reason.as_ref().map(|r| r.category().to_owned()),
             evidence: o.evidence.clone(),
             profile_evidence: o.profile_evidence.iter().map(Into::into).collect(),
             confidence: ConfidenceRow::from_score(&o.confidence),
@@ -337,6 +364,9 @@ pub struct ConfidenceRow {
     /// Stored heuristic before interpreting a legacy row.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub legacy_score: Option<u8>,
+    /// Model of the imported score, including unsupported versions.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub legacy_model_version: Option<u16>,
     /// Numeric confidence score, 0-100.
     pub score: u8,
     /// Coarse confidence label.
@@ -353,6 +383,7 @@ impl ConfidenceRow {
             origin: serde_string(&score.origin),
             observation_id: score.observation_id.clone(),
             legacy_score: score.legacy_score,
+            legacy_model_version: score.legacy_model_version,
             score: score.score,
             label: serde_string(&score.label),
             reasons: score.reasons.iter().map(Into::into).collect(),
@@ -551,6 +582,39 @@ impl ScanSummary {
     }
 }
 
+/// Execution scope counts distinct sites. The summary counts returned rows.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ExecutionRow {
+    /// Distinct sites selected for this execution.
+    pub selected: usize,
+    /// Catalog sites outside the selection, unknown for legacy imports.
+    pub excluded: Option<usize>,
+    /// Sites with a conclusive decision.
+    pub completed: usize,
+    /// Sites with an uncertain or inconsistent decision.
+    pub unresolved: usize,
+    /// Selected sites without a row when interrupted.
+    pub cancelled: usize,
+    /// Missing rows without recorded cancellation.
+    pub unreturned: usize,
+    /// Execution state independent of any one verdict.
+    pub status: String,
+}
+
+impl From<adler_server::ExecutionCounts> for ExecutionRow {
+    fn from(value: adler_server::ExecutionCounts) -> Self {
+        Self {
+            selected: value.selected,
+            excluded: value.excluded,
+            completed: value.completed,
+            unresolved: value.unresolved,
+            cancelled: value.cancelled,
+            unreturned: value.unreturned,
+            status: serde_string(&value.status),
+        }
+    }
+}
+
 /// Envelope for `scan_username` (also the per-username row inside
 /// [`BatchScanOutput`]).
 #[derive(Debug, Serialize, JsonSchema)]
@@ -559,6 +623,9 @@ pub struct ScanOutput {
     pub username: String,
     /// Number of sites actually probed (after filtering).
     pub total_probed: usize,
+    /// Absent for validation failures before selection.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub execution: Option<ExecutionRow>,
     /// Aggregated counts.
     pub summary: ScanSummary,
     /// Per-site outcomes, in registry order.
@@ -573,9 +640,14 @@ impl ScanOutput {
     pub(super) fn from_outcomes(
         username: String,
         total_probed: usize,
+        catalog_size: usize,
         outcomes: &[CheckOutcome],
     ) -> Self {
         let summary = ScanSummary::from_outcomes(outcomes);
+        let execution = Some(
+            adler_server::ExecutionCounts::finished(total_probed, Some(catalog_size), outcomes)
+                .into(),
+        );
         let identity_clusters = build_identity_clusters(&username, outcomes)
             .iter()
             .map(Into::into)
@@ -584,6 +656,7 @@ impl ScanOutput {
         Self {
             username,
             total_probed,
+            execution,
             summary,
             outcomes,
             identity_clusters,
@@ -614,6 +687,8 @@ pub struct DoctorCheckOutput {
 /// One persisted-scan summary row.
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ScanHistoryRow {
+    /// Counts recovered from the original request and interpreted rows.
+    pub execution: ExecutionRow,
     /// Content revision before history overlays.
     pub revision: String,
     /// True if the stored summary disagreed with outcomes.
@@ -833,6 +908,7 @@ pub(super) fn read_scan_history(
         .into_iter()
         .take(limit)
         .map(|record| ScanHistoryRow {
+            execution: record.execution.into(),
             revision: record.revision,
             summary_mismatch: record.summary_mismatch,
             id: record.id.to_string(),
@@ -950,14 +1026,14 @@ fn build_timeline(username: &str, scans: &[PersistedScanForTimeline]) -> ScanTim
 
         for site in sites {
             let current = current_by_site.get(&site).copied();
-            apply_timeline_site(scan, &site, current, &mut states, &mut events);
+            apply_timeline_site(username, scan, &site, current, &mut states, &mut events);
         }
     }
 
     let profiles = states
-        .into_iter()
-        .map(|(site, state)| TimelineProfileRow {
-            site,
+        .into_values()
+        .map(|state| TimelineProfileRow {
+            site: state.label,
             url: state.url,
             first_seen_ms: state.first_seen_ms,
             last_seen_ms: state.last_seen_ms,
@@ -977,12 +1053,26 @@ fn build_timeline(username: &str, scans: &[PersistedScanForTimeline]) -> ScanTim
 }
 
 fn apply_timeline_site(
+    username: &str,
     scan: &PersistedScanForTimeline,
     site: &str,
     current: Option<&CheckOutcome>,
     states: &mut BTreeMap<String, TimelineProfileState>,
     events: &mut Vec<TimelineEventRow>,
 ) {
+    if let (Some(row), Some(state)) = (current, states.get_mut(site)) {
+        if row.provenance != state.provenance {
+            // A new rule starts an independent baseline. It cannot remove
+            // a previous match or retroactively change the earlier facts.
+            if row.kind.is_found() {
+                state.update_found(row, scan.created_at_ms, username);
+            } else {
+                state.last_verdict = Some(MatchKind::Uncertain);
+            }
+            return;
+        }
+        state.label.clone_from(&row.site);
+    }
     let current_kind = current.map(|outcome| outcome.kind);
     let had_state = states.contains_key(site);
     let was_present = states
@@ -993,11 +1083,11 @@ fn apply_timeline_site(
         let outcome = current.expect("found outcome exists");
         let state = states
             .entry(site.to_owned())
-            .or_insert_with(|| TimelineProfileState::new(outcome, scan.created_at_ms));
+            .or_insert_with(|| TimelineProfileState::new(outcome, scan.created_at_ms, username));
         if !had_state {
             events.push(timeline_event(
                 scan,
-                site,
+                &outcome.site,
                 &outcome.url,
                 TimelineEventKind::FirstSeen,
                 None,
@@ -1007,28 +1097,30 @@ fn apply_timeline_site(
         } else if !was_present {
             events.push(timeline_event(
                 scan,
-                site,
+                &outcome.site,
                 &outcome.url,
                 TimelineEventKind::Reappeared,
                 Some(MatchKind::NotFound),
                 current_kind,
                 Vec::new(),
             ));
-        } else if state.profile_evidence_changed(outcome) {
+        } else if state.content != outcome.profile_content_for(username) {
             events.push(timeline_event(
                 scan,
-                site,
+                &outcome.site,
                 &outcome.url,
                 TimelineEventKind::EvidenceChanged,
                 Some(MatchKind::Found),
                 current_kind,
-                changed_fields_for_state(state, outcome),
+                state
+                    .content
+                    .changed_fields(&outcome.profile_content_for(username)),
             ));
         }
         states
             .get_mut(site)
             .expect("state inserted before found update")
-            .update_found(outcome, scan.created_at_ms);
+            .update_found(outcome, scan.created_at_ms, username);
     } else if was_present && current_kind == Some(MatchKind::NotFound) {
         let state = states
             .get_mut(site)
@@ -1036,7 +1128,7 @@ fn apply_timeline_site(
         let url = current.map_or_else(|| state.url.clone(), |outcome| outcome.url.clone());
         events.push(timeline_event(
             scan,
-            site,
+            &state.label,
             &url,
             TimelineEventKind::Disappeared,
             Some(MatchKind::Found),
@@ -1092,67 +1184,39 @@ fn match_kind_name(kind: MatchKind) -> String {
 
 #[derive(Debug, Clone)]
 struct TimelineProfileState {
+    label: String,
+    provenance: Option<adler_core::provenance::RuleProvenance>,
     url: String,
     first_seen_ms: u64,
     last_seen_ms: u64,
     last_confirmed_found: bool,
     last_verdict: Option<MatchKind>,
-    last_found_enrichment: BTreeMap<String, String>,
-    last_found_profile_evidence: Vec<adler_core::ProfileEvidence>,
+    content: adler_core::ProfileContent,
 }
 
 impl TimelineProfileState {
-    fn new(outcome: &CheckOutcome, at_ms: u64) -> Self {
+    fn new(outcome: &CheckOutcome, at_ms: u64, username: &str) -> Self {
         Self {
+            label: outcome.site.clone(),
+            provenance: outcome.provenance.clone(),
             url: outcome.url.clone(),
             first_seen_ms: at_ms,
             last_seen_ms: at_ms,
             last_confirmed_found: true,
             last_verdict: Some(outcome.kind),
-            last_found_enrichment: outcome.enrichment.clone(),
-            last_found_profile_evidence: outcome.profile_evidence.clone(),
+            content: outcome.profile_content_for(username),
         }
     }
 
-    fn update_found(&mut self, outcome: &CheckOutcome, at_ms: u64) {
+    fn update_found(&mut self, outcome: &CheckOutcome, at_ms: u64, username: &str) {
+        self.label.clone_from(&outcome.site);
+        self.provenance.clone_from(&outcome.provenance);
+        self.content = outcome.profile_content_for(username);
         self.url.clone_from(&outcome.url);
         self.last_seen_ms = at_ms;
         self.last_confirmed_found = true;
         self.last_verdict = Some(outcome.kind);
-        self.last_found_enrichment = outcome.enrichment.clone();
-        self.last_found_profile_evidence
-            .clone_from(&outcome.profile_evidence);
     }
-
-    fn profile_evidence_changed(&self, outcome: &CheckOutcome) -> bool {
-        self.last_found_enrichment != outcome.enrichment
-            || self.last_found_profile_evidence != outcome.profile_evidence
-    }
-}
-
-fn changed_fields_for_state(state: &TimelineProfileState, current: &CheckOutcome) -> Vec<String> {
-    let mut fields = BTreeSet::new();
-    for key in state
-        .last_found_enrichment
-        .keys()
-        .chain(current.enrichment.keys())
-    {
-        if state.last_found_enrichment.get(key) != current.enrichment.get(key) {
-            fields.insert(key.clone());
-        }
-    }
-    for item in state
-        .last_found_profile_evidence
-        .iter()
-        .chain(current.profile_evidence.iter())
-    {
-        fields.insert(
-            item.field
-                .clone()
-                .unwrap_or_else(|| format!("{:?}", item.kind)),
-        );
-    }
-    fields.into_iter().collect()
 }
 
 fn read_scan_for_diff(
@@ -1188,7 +1252,7 @@ fn apply_diff_historical_overlay(
 ) {
     if current.undated || current.username.is_empty() {
         for outcome in &mut current.outcomes {
-            outcome.refresh_confidence();
+            outcome.refresh_confidence_for(&current.username);
         }
         return;
     }
@@ -1212,7 +1276,7 @@ fn apply_diff_historical_overlay(
 
     for outcome in &mut current.outcomes {
         let count = counts.get(&outcome.site).copied().unwrap_or(0);
-        outcome.refresh_confidence_with_history(count);
+        outcome.refresh_confidence_for_with_history(&current.username, count);
     }
 }
 
@@ -1232,6 +1296,9 @@ fn diff_persisted_scans(
 
     for (site, current_outcome) in &current_by_site {
         let previous_outcome = previous_by_site.get(site);
+        if previous_outcome.is_some_and(|o| o.provenance != current_outcome.provenance) {
+            continue;
+        }
         if current_outcome.kind == MatchKind::Found
             && previous_outcome.is_none_or(|o| o.kind != MatchKind::Found)
         {
@@ -1240,20 +1307,23 @@ fn diff_persisted_scans(
         if let Some(previous_outcome) = previous_outcome {
             if previous_outcome.kind != current_outcome.kind {
                 verdict_changes.push(VerdictChangeRow {
-                    site: site.clone(),
+                    site: current_outcome.site.clone(),
                     before: format!("{:?}", previous_outcome.kind),
                     after: format!("{:?}", current_outcome.kind),
                 });
             }
-            if previous_outcome.kind == MatchKind::Found
-                && current_outcome.kind == MatchKind::Found
-                && profile_evidence_changed(previous_outcome, current_outcome)
+            if previous_outcome.kind == MatchKind::Found && current_outcome.kind == MatchKind::Found
             {
+                let before = previous_outcome.profile_content_for(&previous.username);
+                let after = current_outcome.profile_content_for(&current.username);
+                if before == after {
+                    continue;
+                }
                 evidence_changes.push(EvidenceChangeRow {
-                    site: site.clone(),
-                    changed_fields: changed_fields(previous_outcome, current_outcome),
-                    before_profile_evidence_count: previous_outcome.profile_evidence.len(),
-                    after_profile_evidence_count: current_outcome.profile_evidence.len(),
+                    site: current_outcome.site.clone(),
+                    changed_fields: before.changed_fields(&after),
+                    before_profile_evidence_count: before.fact_count(),
+                    after_profile_evidence_count: after.fact_count(),
                 });
             }
         }
@@ -1261,9 +1331,9 @@ fn diff_persisted_scans(
 
     for (site, previous_outcome) in &previous_by_site {
         if previous_outcome.kind == MatchKind::Found
-            && current_by_site
-                .get(site)
-                .is_some_and(|o| o.kind == MatchKind::NotFound)
+            && current_by_site.get(site).is_some_and(|o| {
+                o.kind == MatchKind::NotFound && o.provenance == previous_outcome.provenance
+            })
         {
             removed_found.push(OutcomeRow::from(*previous_outcome));
         }
@@ -1292,36 +1362,7 @@ fn persisted_scan_id_ref(scan: &PersistedScanForDiff) -> &str {
 }
 
 fn outcomes_by_site(outcomes: &[CheckOutcome]) -> BTreeMap<String, &CheckOutcome> {
-    outcomes
-        .iter()
-        .map(|outcome| (outcome.site.clone(), outcome))
-        .collect()
-}
-
-fn profile_evidence_changed(previous: &CheckOutcome, current: &CheckOutcome) -> bool {
-    previous.enrichment != current.enrichment
-        || previous.profile_evidence != current.profile_evidence
-}
-
-fn changed_fields(previous: &CheckOutcome, current: &CheckOutcome) -> Vec<String> {
-    let mut fields = BTreeSet::new();
-    for key in previous.enrichment.keys().chain(current.enrichment.keys()) {
-        if previous.enrichment.get(key) != current.enrichment.get(key) {
-            fields.insert(key.clone());
-        }
-    }
-    for item in previous
-        .profile_evidence
-        .iter()
-        .chain(current.profile_evidence.iter())
-    {
-        fields.insert(
-            item.field
-                .clone()
-                .unwrap_or_else(|| format!("{:?}", item.kind)),
-        );
-    }
-    fields.into_iter().collect()
+    adler_core::integrity::decisions(outcomes)
 }
 
 fn serde_string<T>(value: &T) -> String
@@ -1355,6 +1396,7 @@ mod tests {
     fn found_with_website(site: &str, website: &str) -> CheckOutcome {
         let url = format!("https://{}.example/alice", site.to_lowercase());
         let mut outcome = CheckOutcome {
+            provenance: None,
             site: site.to_owned(),
             url: url.clone(),
             kind: MatchKind::Found,
@@ -1369,7 +1411,7 @@ mod tests {
             transport: Some(TransportTier::Http),
             escalations: 0,
         };
-        outcome.refresh_confidence();
+        outcome.refresh_confidence_for("alice");
         outcome
     }
 
@@ -1415,6 +1457,7 @@ mod tests {
             .map(|(field, value)| ((*field).to_owned(), (*value).to_owned()))
             .collect();
         let mut outcome = CheckOutcome {
+            provenance: None,
             site: site.to_owned(),
             url,
             kind: MatchKind::Found,
@@ -1430,7 +1473,7 @@ mod tests {
             transport: Some(transport),
             escalations,
         };
-        outcome.refresh_confidence();
+        outcome.refresh_confidence_for("alice");
         outcome
     }
 
@@ -1464,12 +1507,45 @@ mod tests {
     }
 
     #[test]
+    fn timeline_tracks_content_edits_but_ignores_timestamp_only_changes() {
+        let make = |time, value: &str| {
+            let mut row: CheckOutcome = serde_json::from_str(
+                r#"{"site":"Example","url":"https://example.invalid/alice","kind":"found",
+                "elapsed_ms":0,"evidence":["status"]}"#,
+            )
+            .unwrap();
+            row.profile_evidence
+                .push(ProfileEvidence::from_enrichment_with_source(
+                    &row.site,
+                    &row.url,
+                    "bio",
+                    value,
+                    Some(time),
+                    None,
+                ));
+            PersistedScanForTimeline {
+                scan_id: Some(time.to_string()),
+                id: None,
+                created_at_ms: time,
+                outcomes: vec![row],
+            }
+        };
+        let timeline = build_timeline(
+            "alice",
+            &[make(1, "first"), make(2, "first"), make(3, "second")],
+        );
+        assert_eq!(timeline.events.len(), 2);
+        assert_eq!(timeline.events[1].at_ms, 3);
+        assert_eq!(timeline.events[1].changed_fields, ["bio"]);
+    }
+
+    #[test]
     fn scan_output_includes_identity_clusters() {
         let outcomes = vec![
             found_with_website("GitHub", "https://alice.dev"),
             found_with_website("GitLab", "https://alice.dev"),
         ];
-        let output = ScanOutput::from_outcomes("alice".to_owned(), 2, &outcomes);
+        let output = ScanOutput::from_outcomes("alice".to_owned(), 2, 3, &outcomes);
 
         assert_eq!(output.summary.found, 2);
         assert_eq!(output.identity_clusters.len(), 1);
@@ -1498,6 +1574,26 @@ mod tests {
     }
 
     #[test]
+    fn unknown_reason_is_opaque_in_tool_and_counts_as_unresolved() {
+        let mut row = found_with_website("Fixture", "https://fixture.invalid");
+        row.kind = MatchKind::Uncertain;
+        row.reason = Some(adler_core::UncertainReason::UnknownHistorical(
+            serde_json::json!({"private":"Marker07"}),
+        ));
+        row.refresh_confidence_for("alice");
+        let output = ScanOutput::from_outcomes("alice".into(), 2, 3, &[row]);
+        let value = serde_json::to_value(output).unwrap();
+        assert_eq!(value["outcomes"][0]["reason_code"], "unknown_historical");
+        assert_eq!(value["outcomes"][0]["reason_category"], "unknown");
+        assert!(!value.to_string().contains("Marker07"));
+        assert_eq!(
+            value["execution"],
+            serde_json::json!({"selected":2,"excluded":1,"completed":0,
+            "unresolved":1,"cancelled":0,"unreturned":1,"status":"incomplete"})
+        );
+    }
+
+    #[test]
     fn outcome_row_json_contract() {
         let outcomes = contract_outcomes();
         let row = OutcomeRow::from(&outcomes[0]);
@@ -1508,7 +1604,7 @@ mod tests {
     #[test]
     fn scan_output_json_contract() {
         let outcomes = contract_outcomes();
-        let output = ScanOutput::from_outcomes("alice".to_owned(), 2, &outcomes);
+        let output = ScanOutput::from_outcomes("alice".to_owned(), 2, 3, &outcomes);
 
         insta::assert_snapshot!(pretty_json(&output));
     }
@@ -1519,10 +1615,11 @@ mod tests {
         let batch = BatchScanOutput {
             total_usernames: 2,
             per_username: vec![
-                ScanOutput::from_outcomes("alice".to_owned(), 2, &outcomes),
+                ScanOutput::from_outcomes("alice".to_owned(), 2, 3, &outcomes),
                 ScanOutput {
                     username: "bad user".to_owned(),
                     total_probed: 0,
+                    execution: None,
                     summary: ScanSummary {
                         error: Some("invalid username: spaces are not allowed".to_owned()),
                         ..Default::default()

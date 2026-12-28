@@ -145,6 +145,7 @@ mod escalation;
 pub mod executor;
 mod history;
 mod identity;
+pub mod integrity;
 mod permute;
 mod profile;
 mod registry;
@@ -153,6 +154,8 @@ mod report_render;
 mod retry;
 mod robots;
 mod site;
+#[cfg(test)]
+mod synthetic_controls;
 #[cfg(test)]
 mod synthetic_quality;
 pub mod telemetry;
@@ -174,7 +177,7 @@ pub use avatar::{
 };
 pub use browser::{BrowserBackend, BrowserBudget, RenderedPage};
 pub use cache::Cache;
-pub use check::{CheckOutcome, MatchKind, UncertainReason};
+pub use check::{CheckOutcome, MatchKind, ProfileContent, UncertainReason};
 pub use client::{
     BOT_PROTECTED_TAG, Client, ClientBuilder, DEFAULT_BROWSER_BUDGET, DEFAULT_ESCALATION_BUDGET,
     RawResponse,

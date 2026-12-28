@@ -1,0 +1,261 @@
+//! Read-time interpretation of saved verdicts. Offsets are zero-based.
+use crate::{CheckOutcome, MatchKind, UncertainReason};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// Diagnostics on private projections only. Original rows stay on disk.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Integrity {
+    /// Total source rows including duplicates.
+    pub source_rows: usize,
+    /// Distinct, conclusive site decisions.
+    pub definite_sites: usize,
+    /// Groups requiring review.
+    pub issues: Vec<Issue>,
+}
+
+/// A decision and the source offsets that informed it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Issue {
+    /// Reason the source needs review.
+    pub kind: IssueKind,
+    /// Indices in the source outcomes array.
+    pub offsets: Vec<usize>,
+}
+
+/// Issues never confer additional evidence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IssueKind {
+    /// Exact copies count once.
+    Duplicate,
+    /// Nonidentical observations of a single site.
+    Conflict,
+    /// No usable site identity.
+    InvalidIdentity,
+    /// Missing, unsupported or contradictory reason.
+    InvalidReason,
+    /// A previous rule cannot corroborate this one.
+    RuleChanged,
+}
+
+fn site_key(row: &CheckOutcome) -> (&'static str, &str) {
+    row.provenance.as_ref().map_or_else(
+        || ("label", row.site.trim()),
+        |p| ("id", p.site_id.as_str()),
+    )
+}
+
+/// Disjoint namespaces prevent collisions between historical labels and IDs.
+#[must_use]
+pub fn identity(row: &CheckOutcome) -> String {
+    let (namespace, key) = site_key(row);
+    format!("{namespace}:{key}")
+}
+
+fn problem(row: &CheckOutcome) -> Option<IssueKind> {
+    if row.site.trim().is_empty()
+        || row
+            .provenance
+            .as_ref()
+            .is_some_and(|p| p.site_id.trim().is_empty() || p.rule_revision.trim().is_empty())
+    {
+        Some(IssueKind::InvalidIdentity)
+    } else if (row.kind == MatchKind::Uncertain) != row.reason.is_some()
+        || matches!(
+            row.reason,
+            Some(UncertainReason::InvalidSavedOutcome | UncertainReason::UnknownHistorical(_))
+        )
+    {
+        Some(IssueKind::InvalidReason)
+    } else {
+        None
+    }
+}
+
+// Borrow the labels and URLs. Sorting by offset last keeps both the original
+// order within each group and the previous diagnostic order across groups.
+fn visit_groups(rows: &[CheckOutcome], watch: bool, mut visit: impl FnMut(&[usize])) {
+    let key = |i: usize| {
+        let row = &rows[i];
+        (site_key(row), if watch { row.url.as_str() } else { "" })
+    };
+    let mut offsets: Vec<_> = (0..rows.len()).collect();
+    offsets.sort_unstable_by_key(|&i| (key(i), i));
+    for group in offsets.chunk_by(|&a, &b| key(a) == key(b)) {
+        visit(group);
+    }
+}
+
+fn classify(rows: &[CheckOutcome], offsets: &[usize]) -> Option<IssueKind> {
+    let first = &rows[offsets[0]];
+    if offsets.len() > 1 {
+        let Ok(original) = serde_json::to_value(first) else {
+            return Some(IssueKind::Conflict);
+        };
+        if offsets[1..]
+            .iter()
+            .any(|&i| serde_json::to_value(&rows[i]).as_ref().ok() != Some(&original))
+        {
+            return Some(IssueKind::Conflict);
+        }
+    }
+    problem(first).or_else(|| (offsets.len() > 1).then_some(IssueKind::Duplicate))
+}
+
+/// Normalize a private working copy before deriving scores or summaries.
+/// Watch snapshots can contain multiple profile URLs for a site.
+#[must_use]
+pub fn normalize(rows: &mut [CheckOutcome], watch: bool) -> Option<Integrity> {
+    let mut audit = Integrity {
+        source_rows: rows.len(),
+        ..Integrity::default()
+    };
+    visit_groups(rows, watch, |offsets| {
+        let issue = classify(rows, offsets);
+        if matches!(issue, None | Some(IssueKind::Duplicate)) {
+            audit.definite_sites += usize::from(rows[offsets[0]].kind != MatchKind::Uncertain);
+        }
+        if let Some(kind) = issue {
+            audit.issues.push(Issue {
+                kind,
+                offsets: offsets.to_vec(),
+            });
+        }
+    });
+    for issue in &audit.issues {
+        if issue.kind == IssueKind::Duplicate {
+            continue;
+        }
+        for &i in &issue.offsets {
+            let row = &mut rows[i];
+            row.kind = MatchKind::Uncertain;
+            if !matches!(row.reason, Some(UncertainReason::UnknownHistorical(_))) {
+                row.reason = Some(UncertainReason::InvalidSavedOutcome);
+            }
+            row.enrichment.clear();
+            row.evidence.clear();
+            row.profile_evidence.clear();
+            row.confidence = crate::ConfidenceScore::default();
+        }
+    }
+    (!audit.issues.is_empty()).then_some(audit)
+}
+
+/// Count distinct sites and the subset with conclusive decisions, including
+/// when handed unprojected input. Conflicting rows contribute one site only.
+#[must_use]
+pub fn decision_counts(rows: &[CheckOutcome]) -> (usize, usize) {
+    let mut received = 0;
+    let mut completed = 0;
+    visit_groups(rows, false, |offsets| {
+        received += 1;
+        if rows[offsets[0]].kind != MatchKind::Uncertain
+            && matches!(classify(rows, offsets), None | Some(IssueKind::Duplicate))
+        {
+            completed += 1;
+        }
+    });
+    (received, completed)
+}
+
+/// One comparable row per site, including when handed unprojected input.
+#[must_use]
+pub fn decisions(rows: &[CheckOutcome]) -> BTreeMap<String, &CheckOutcome> {
+    let mut result = BTreeMap::new();
+    visit_groups(rows, false, |offsets| {
+        let first = &rows[offsets[0]];
+        if matches!(classify(rows, offsets), None | Some(IssueKind::Duplicate))
+            || (offsets.len() == 1 && first.kind == MatchKind::Uncertain)
+        {
+            result.insert(identity(first), first);
+        }
+    });
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn row(site: &str, url: &str, kind: &str) -> CheckOutcome {
+        serde_json::from_value(json!({
+            "site":site, "url":url, "elapsed_ms":1, "kind":kind,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn grouping_preserves_namespace_watch_urls_and_diagnostic_order() {
+        let mut id = row("same", "b", "found");
+        id.provenance = Some(
+            serde_json::from_value(json!({
+                "site_id":"same", "rule_revision":"r1"
+            }))
+            .unwrap(),
+        );
+        let label = row("same", "b", "found");
+        let mut rows = vec![
+            label.clone(),
+            id.clone(),
+            row(" same ", "a", "not_found"),
+            id,
+            row("  ", "a", "found"),
+            label,
+        ];
+        let watch = normalize(&mut rows.clone(), true).unwrap();
+        assert_eq!(watch.definite_sites, 3);
+        let offsets = |audit: Integrity| {
+            audit
+                .issues
+                .into_iter()
+                .map(|issue| (issue.kind, issue.offsets))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            offsets(watch),
+            vec![
+                (IssueKind::Duplicate, vec![1, 3]),
+                (IssueKind::InvalidIdentity, vec![4]),
+                (IssueKind::Duplicate, vec![0, 5]),
+            ]
+        );
+        assert_eq!(decision_counts(&rows), (3, 1));
+        let audit = normalize(&mut rows, false).unwrap();
+        assert_eq!(audit.definite_sites, 1);
+        assert_eq!(
+            offsets(audit),
+            vec![
+                (IssueKind::Duplicate, vec![1, 3]),
+                (IssueKind::InvalidIdentity, vec![4]),
+                (IssueKind::Conflict, vec![0, 2, 5]),
+            ]
+        );
+        assert_eq!(decision_counts(&rows), (3, 1));
+        assert_eq!(
+            decisions(&rows).keys().cloned().collect::<Vec<_>>(),
+            ["id:same", "label:"]
+        );
+    }
+
+    #[test]
+    fn unknown_values_survive_as_private_diagnostics_without_a_decision() {
+        let payload = json!({"future": ["privateMarker", 42]});
+        for kind in ["not_found", "found", "uncertain"] {
+            let mut row: CheckOutcome = serde_json::from_value(json!({
+                "site": "Fixture", "url": "https://example.invalid/",
+                "elapsed_ms": 0, "kind": kind,
+                "reason": {"unknown_historical": payload}
+            }))
+            .unwrap();
+            let integrity = normalize(std::slice::from_mut(&mut row), false).unwrap();
+            assert_eq!(integrity.definite_sites, 0);
+            assert_eq!(integrity.issues[0].kind, IssueKind::InvalidReason);
+            assert_eq!(row.kind, MatchKind::Uncertain);
+            let reason = row.reason.as_ref().unwrap();
+            assert_eq!(serde_json::json!(reason)["unknown_historical"], payload);
+            assert!(!reason.to_string().contains("privateMarker"));
+        }
+    }
+}

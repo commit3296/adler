@@ -1,0 +1,169 @@
+{
+  "suite": "result-integrity-v1",
+  "version": "adler 0.20.0",
+  "saved": {
+    "control": {
+      "score": 70,
+      "model": 2,
+      "label": "medium",
+      "verification": "unknown",
+      "reasons": [
+        "found_by_signal",
+        "signal_evidence",
+        "weak_status_only"
+      ],
+      "profile_count": 0,
+      "limitations": [
+        "missing_profile_evidence"
+      ]
+    },
+    "repeat": {
+      "score": 70,
+      "model": 2,
+      "label": "medium",
+      "verification": "unknown",
+      "reasons": [
+        "found_by_signal",
+        "signal_evidence",
+        "weak_status_only"
+      ],
+      "profile_count": 0,
+      "limitations": [
+        "missing_profile_evidence"
+      ]
+    },
+    "case_change": {
+      "score": 75,
+      "model": 2,
+      "label": "high",
+      "verification": "unknown",
+      "reasons": [
+        "found_by_signal",
+        "signal_evidence"
+      ],
+      "profile_count": 0,
+      "limitations": [
+        "missing_profile_evidence"
+      ]
+    },
+    "foreign": {
+      "score": 85,
+      "model": 2,
+      "label": "high",
+      "verification": "unknown",
+      "reasons": [
+        "found_by_signal",
+        "signal_evidence",
+        "exact_username_match"
+      ],
+      "profile_count": 1,
+      "limitations": []
+    },
+    "blank": {
+      "score": 70,
+      "model": 2,
+      "label": "medium",
+      "verification": "unknown",
+      "reasons": [
+        "found_by_signal",
+        "signal_evidence",
+        "weak_status_only"
+      ],
+      "profile_count": 1,
+      "limitations": []
+    },
+    "unknown_model": {
+      "score": 70,
+      "model": 2,
+      "label": "medium",
+      "verification": "unknown",
+      "reasons": [
+        "found_by_signal",
+        "signal_evidence",
+        "weak_status_only"
+      ],
+      "profile_count": 0,
+      "limitations": [
+        "missing_profile_evidence"
+      ]
+    },
+    "negative": {
+      "redacted": {
+        "redacted": true,
+        "replayable": false,
+        "total": 1,
+        "found": 0,
+        "not_found": 1,
+        "uncertain": 0
+      },
+      "events": [
+        "removed_found"
+      ],
+      "limitations": []
+    },
+    "unknown": {
+      "redacted": {
+        "redacted": true,
+        "replayable": false,
+        "total": 1,
+        "found": 0,
+        "not_found": 0,
+        "uncertain": 1
+      },
+      "events": [],
+      "limitations": [
+        "uncertain_outcome"
+      ]
+    },
+    "contradiction": {
+      "redacted": {
+        "redacted": true,
+        "replayable": false,
+        "total": 1,
+        "found": 0,
+        "not_found": 1,
+        "uncertain": 0
+      },
+      "events": [
+        "removed_found"
+      ],
+      "limitations": []
+    },
+    "same": [],
+    "time_only": [
+      "evidence_changed"
+    ]
+  },
+  "loopback": {
+    "seed": {
+      "kind": "found",
+      "reason": null,
+      "origin": "fresh",
+      "requests": 1
+    },
+    "unchanged": {
+      "kind": "found",
+      "reason": null,
+      "origin": "reused",
+      "requests": 0
+    },
+    "eligibility_changed": {
+      "kind": "found",
+      "reason": null,
+      "origin": "reused",
+      "requests": 0
+    },
+    "eligibility_cold": {
+      "kind": "uncertain",
+      "reason": "username_not_allowed",
+      "origin": "unknown",
+      "requests": 0
+    },
+    "signal_changed": {
+      "kind": "uncertain",
+      "reason": null,
+      "origin": "fresh",
+      "requests": 1
+    }
+  }
+}
