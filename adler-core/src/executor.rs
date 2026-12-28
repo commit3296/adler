@@ -1,20 +1,16 @@
 //! Concurrent fan-out runner for site probes.
 //!
-//! Spawns one task per site and bounds the maximum in-flight count with a
-//! [`Semaphore`]. Tasks are independent — a panic or hang in one site never
-//! blocks results from the rest. Each task self-aborts when the global
-//! deadline (if any) is reached; remaining sites surface as
-//! [`MatchKind::Uncertain`].
+//! At most one task per concurrency slot. While a sink waits, no more
+//! work starts. The global deadline also applies to tasks still queued.
+//! Incomplete checks are reported as [`MatchKind::Uncertain`].
 
 use std::num::NonZeroUsize;
-use std::sync::Arc;
 use std::time::Duration;
 
-use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio::time::{Instant as TokioInstant, timeout_at};
 
-use crate::check::{CheckOutcome, MatchKind};
+use crate::check::{CheckOutcome, MatchKind, UncertainReason};
 use crate::client::Client;
 use crate::confidence::ConfidenceScore;
 use crate::site::Site;
@@ -67,9 +63,8 @@ impl ExecutorOptions {
 /// Run a fan-out scan over `sites`, returning one outcome per site.
 ///
 /// Results come back in completion order (not input order) — sort by name
-/// for stable presentation. A panicking site task is logged at `error` and
-/// silently dropped; transient HTTP failures already become
-/// [`MatchKind::Uncertain`] inside `Client::check`.
+/// for stable presentation. A failed join is accounted for as an uncertain
+/// scheduler failure on the original input site.
 pub async fn run(
     client: &Client,
     sites: &[Site],
@@ -94,89 +89,118 @@ pub async fn run_with_progress<F>(
 where
     F: FnMut(&CheckOutcome),
 {
-    let semaphore = Arc::new(Semaphore::new(options.concurrency.get()));
-    let deadline_at = options.deadline.map(|d| TokioInstant::now() + d);
-    let mut set: JoinSet<CheckOutcome> = JoinSet::new();
+    let mut rows = Vec::with_capacity(sites.len());
+    let Ok(()) = run_with_sink(client, sites, username, options, |row| {
+        on_outcome(&row);
+        rows.push(row);
+        std::future::ready(Ok::<_, std::convert::Infallible>(()))
+    })
+    .await;
+    rows
+}
 
-    for site in sites {
-        let site = site.clone();
-        let username = username.clone();
-        let client = client.clone();
-        let permits = Arc::clone(&semaphore);
-        set.spawn(async move {
-            let permit = match permits.acquire_owned().await {
-                Ok(p) => p,
-                Err(_closed) => {
-                    let reason = crate::check::UncertainReason::SchedulerClosed;
-                    return CheckOutcome {
-                        site: site.name.clone(),
-                        url: site.url_for(&username),
-                        kind: MatchKind::Uncertain,
-                        reason: Some(reason.clone()),
-                        elapsed_ms: 0,
-                        enrichment: std::collections::BTreeMap::new(),
-                        evidence: Vec::new(),
-                        profile_evidence: Vec::new(),
-                        confidence: ConfidenceScore::from_parts(
-                            MatchKind::Uncertain,
-                            Some(&reason),
-                            0,
-                            0,
-                        ),
-                        transport: None,
-                        escalations: 0,
-                    };
+/// Deliver owned rows directly, applying backpressure before scheduling
+/// another check. A stalled sink keeps at most the configured number of
+/// rows in flight, including the row awaiting delivery.
+///
+/// # Errors
+/// Returns the first sink error. Dropping this future or failing the sink
+/// aborts outstanding tasks and leaves queued work unstarted.
+pub async fn run_with_sink<F, Fut, E>(
+    client: &Client,
+    sites: &[Site],
+    username: &Username,
+    options: ExecutorOptions,
+    sink: F,
+) -> Result<(), E>
+where
+    F: FnMut(CheckOutcome) -> Fut,
+    Fut: Future<Output = Result<(), E>>,
+{
+    schedule(
+        sites,
+        username,
+        options,
+        |site| {
+            let client = client.clone();
+            let username = username.clone();
+            let site = site.clone();
+            async move { client.check(&site, &username).await }
+        },
+        sink,
+    )
+    .await
+}
+
+async fn schedule<P, Task, F, Fut, E>(
+    sites: &[Site],
+    username: &Username,
+    options: ExecutorOptions,
+    mut prepare: P,
+    mut sink: F,
+) -> Result<(), E>
+where
+    P: FnMut(&Site) -> Task,
+    Task: Future<Output = CheckOutcome> + Send + 'static,
+    F: FnMut(CheckOutcome) -> Fut,
+    Fut: Future<Output = Result<(), E>>,
+{
+    let deadline = options.deadline.map(|d| TokioInstant::now() + d);
+    let mut waiting = sites.iter();
+    let mut tasks = JoinSet::new();
+    let mut active = std::collections::HashMap::new();
+
+    loop {
+        while tasks.len() < options.concurrency.get() {
+            if deadline.is_some_and(|at| TokioInstant::now() >= at) {
+                break;
+            }
+            let Some(site) = waiting.next() else { break };
+            let task = prepare(site);
+            let handle = tasks.spawn(async move {
+                match deadline {
+                    Some(at) if TokioInstant::now() >= at => None,
+                    Some(at) => timeout_at(at, task).await.ok(),
+                    None => Some(task.await),
                 }
-            };
-            let probe = client.check(&site, &username);
-            let outcome = match deadline_at {
-                None => probe.await,
-                Some(at) => match timeout_at(at, probe).await {
-                    Ok(o) => o,
-                    Err(_elapsed) => {
-                        let reason = crate::check::UncertainReason::Deadline;
-                        CheckOutcome {
-                            site: site.name.clone(),
-                            url: site.url_for(&username),
-                            kind: MatchKind::Uncertain,
-                            reason: Some(reason.clone()),
-                            elapsed_ms: 0,
-                            enrichment: std::collections::BTreeMap::new(),
-                            evidence: Vec::new(),
-                            profile_evidence: Vec::new(),
-                            confidence: ConfidenceScore::from_parts(
-                                MatchKind::Uncertain,
-                                Some(&reason),
-                                0,
-                                0,
-                            ),
-                            transport: None,
-                            escalations: 0,
-                        }
-                    }
-                },
-            };
-            drop(permit);
-            outcome
-        });
-    }
-
-    let mut results = Vec::with_capacity(sites.len());
-    while let Some(joined) = set.join_next().await {
-        match joined {
-            Ok(outcome) => {
-                on_outcome(&outcome);
-                results.push(outcome);
-            }
-            Err(err) if err.is_cancelled() => {
-                tracing::warn!(error = %err, "check task cancelled");
-            }
-            Err(err) => {
-                tracing::error!(error = %err, "check task panicked");
-            }
+            });
+            active.insert(handle.id(), site);
         }
+        let Some(joined) = tasks.join_next_with_id().await else {
+            break;
+        };
+        let (id, result) = match joined {
+            Ok((id, outcome)) => (id, outcome.ok_or(UncertainReason::Deadline)),
+            Err(error) => {
+                tracing::error!(%error, "check task terminated without a result");
+                (error.id(), Err(UncertainReason::SchedulerClosed))
+            }
+        };
+        let site = active.remove(&id).expect("every spawned task is tracked");
+        sink(result.unwrap_or_else(|reason| incomplete(site, username, reason))).await?;
     }
-    results
+    // Never spawn already-expired checks, even if they could complete
+    // synchronously on the first poll of timeout_at.
+    for site in waiting {
+        sink(incomplete(site, username, UncertainReason::Deadline)).await?;
+    }
+    Ok(())
+}
+
+fn incomplete(site: &Site, username: &Username, reason: UncertainReason) -> CheckOutcome {
+    CheckOutcome {
+        site: site.name.clone(),
+        url: site.url_for(username),
+        kind: MatchKind::Uncertain,
+        confidence: ConfidenceScore::from_parts(MatchKind::Uncertain, Some(&reason), 0, 0),
+        reason: Some(reason),
+        elapsed_ms: 0,
+        enrichment: std::collections::BTreeMap::new(),
+        evidence: Vec::new(),
+        profile_evidence: Vec::new(),
+        transport: None,
+        escalations: 0,
+    }
 }
 
 #[cfg(test)]
@@ -342,5 +366,131 @@ mod tests {
             elapsed < Duration::from_millis(800),
             "scan should abort near the deadline, got {elapsed:?}",
         );
+    }
+    fn offline_sites(count: usize) -> Vec<Site> {
+        (0..count)
+            .map(|n| default_site(&format!("site{n}"), "https://example.invalid/{username}"))
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn stalled_sink_stops_refill_and_dropped_receiver_aborts() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        let prepared = Arc::new(AtomicUsize::new(0));
+        let observed = prepared.clone();
+        let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+        let (entered, mut delivered) = tokio::sync::mpsc::channel(1);
+        let job = tokio::spawn(async move {
+            let user = Username::new("fixture").unwrap();
+            schedule(
+                &offline_sites(100),
+                &user,
+                opts_with_concurrency(3),
+                |site| {
+                    prepared.fetch_add(1, Ordering::Relaxed);
+                    std::future::ready(incomplete(site, &user, UncertainReason::Deadline))
+                },
+                |row| async {
+                    entered.send(()).await.unwrap();
+                    tx.send(row).await
+                },
+            )
+            .await
+        });
+        delivered.recv().await.unwrap();
+        delivered.recv().await.unwrap();
+        assert_eq!(observed.load(Ordering::Relaxed), 4);
+        assert_eq!(rx.len(), 1);
+        rx.close();
+        assert!(job.await.unwrap().is_err());
+        assert_eq!(observed.load(Ordering::Relaxed), 4);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn expired_queue_never_starts_and_each_input_is_accounted_for() {
+        let mut started = 0;
+        let user = Username::new("fixture").unwrap();
+        let mut names = std::collections::BTreeSet::new();
+        schedule(
+            &offline_sites(100),
+            &user,
+            opts_with_concurrency(2).deadline(Duration::from_secs(1)),
+            |_| {
+                started += 1;
+                std::future::pending()
+            },
+            |row| {
+                assert_eq!(row.reason, Some(UncertainReason::Deadline));
+                assert_eq!(row.kind, MatchKind::Uncertain);
+                assert!(names.insert(row.site));
+                std::future::ready(Ok::<_, ()>(()))
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(started, 2);
+        assert_eq!(names.len(), 100);
+    }
+
+    #[tokio::test]
+    async fn failed_join_reports_the_original_input_and_refills() {
+        let user = Username::new("fixture").unwrap();
+        let mut rows = Vec::new();
+        schedule(
+            &offline_sites(4),
+            &user,
+            opts_with_concurrency(1),
+            |site| {
+                let row = incomplete(site, &user, UncertainReason::Deadline);
+                async move {
+                    assert_ne!(row.site, "site1", "synthetic worker failure");
+                    row
+                }
+            },
+            |row| {
+                rows.push(row);
+                std::future::ready(Ok::<_, ()>(()))
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[1].site, "site1");
+        assert_eq!(rows[1].reason, Some(UncertainReason::SchedulerClosed));
+        assert_eq!(rows[1].kind, MatchKind::Uncertain);
+        assert_eq!(rows[3].site, "site3");
+    }
+
+    #[tokio::test]
+    async fn cancelling_schedule_drops_active_workers() {
+        let (tx, mut rx) = tokio::sync::mpsc::channel(2);
+        let job = tokio::spawn(async move {
+            let user = Username::new("fixture").unwrap();
+            schedule(
+                &offline_sites(8),
+                &user,
+                opts_with_concurrency(2),
+                |_| {
+                    let tx = tx.clone();
+                    async move {
+                        tx.send(()).await.unwrap();
+                        std::future::pending().await
+                    }
+                },
+                |_| std::future::ready(Ok::<_, ()>(())),
+            )
+            .await
+        });
+        rx.recv().await.unwrap();
+        rx.recv().await.unwrap();
+        job.abort();
+        assert!(job.await.unwrap_err().is_cancelled());
+        let closed = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+            .await
+            .unwrap();
+        assert_eq!(closed, None);
     }
 }

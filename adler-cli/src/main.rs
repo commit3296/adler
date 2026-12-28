@@ -3,6 +3,7 @@
 mod doctor;
 mod investigation_report;
 mod output;
+mod privacy;
 mod report;
 mod scan;
 mod transport;
@@ -91,12 +92,15 @@ const LONG_VERSION: &str = include_str!(concat!(env!("OUT_DIR"), "/long_version.
     about,
     long_about = None,
     after_help = AFTER_HELP,
+    group = clap::ArgGroup::new("report_source").args(["report_scan","replay_manifest"]),
+    group = clap::ArgGroup::new("local_action").args(["report_scan","replay_manifest","inventory","cleanup_preview"])
+        .conflicts_with_all(["cache_clear","web","mcp","mcp_http","doctor","add_site","input","watch","username","list_sites","list_tags","completions","man_page"]),
 )]
 pub(crate) struct Cli {
     /// Username to search for. With `--add-site`, this is an account that
     /// EXISTS on the site (used to derive the signature). Not required with
     /// `--doctor`, `--cache-clear`, `--list-sites`, or `--completions`.
-    #[arg(required_unless_present_any = ["doctor", "cache_clear", "list_sites", "list_tags", "completions", "man_page", "add_site", "input", "web", "mcp", "mcp_http", "report_scan"])]
+    #[arg(required_unless_present_any = ["doctor", "cache_clear", "list_sites", "list_tags", "completions", "man_page", "add_site", "input", "web", "mcp", "mcp_http", "report_scan","replay_manifest","inventory","cleanup_preview"])]
     pub(crate) username: Option<String>,
 
     /// List registry site names (honoring `--only`/`--exclude`/`--tag`) and
@@ -429,17 +433,56 @@ pub(crate) struct Cli {
     #[arg(long, value_name = "PATH", help_heading = "Reports")]
     scans_dir: Option<PathBuf>,
 
+    /// Show local cache, watch and history sizes as JSON without listing handles.
+    #[arg(long, help_heading = "Privacy")]
+    inventory: bool,
+
+    /// Preview one cleanup scope. Reads files and reports counts, never deletes.
+    #[arg(long, value_enum, help_heading = "Privacy")]
+    cleanup_preview: Option<privacy::Scope>,
+
+    /// Disable Adler cache, browser backends and Web history. External logs,
+    /// shell history and deliberately exported files are outside this mode.
+    #[arg(long,conflicts_with_all=["watch","audit_log","cache_clear","doctor","add_site","mcp","mcp_http","local_action","browser_backend","flaresolverr","apply"],help_heading="Privacy")]
+    ephemeral: bool,
+
+    /// Compact saved-report overview in English or Russian, including uncertainty reasons.
+    #[arg(long,value_enum,requires="report_source",conflicts_with_all=["redacted","report_format"],help_heading="Reports")]
+    report_overview: Option<investigation_report::Language>,
+
+    /// Export aggregate counts only. Redacted reports cannot be replayed.
+    #[arg(
+        long,
+        requires = "report_source",
+        conflicts_with = "report_manifest",
+        help_heading = "Reports"
+    )]
+    redacted: bool,
+
+    /// Save a private list of report inputs to a new file outside history.
+    #[arg(
+        long,
+        requires = "report_scan",
+        value_name = "PATH",
+        help_heading = "Reports"
+    )]
+    report_manifest: Option<PathBuf>,
+
+    /// Rebuild from a private manifest. Fail if any selected input changed.
+    #[arg(long, value_name = "PATH", help_heading = "Reports")]
+    replay_manifest: Option<PathBuf>,
+
     /// Generate an investigation report from a persisted web scan id and exit.
     /// Reads from `--scans-dir` or Adler's default scan history dir.
     #[arg(long, value_name = "SCAN_ID", help_heading = "Reports")]
     report_scan: Option<String>,
 
-    /// Output format for `--report-scan`.
+    /// Output format for `--report-scan` or `--replay-manifest`.
     #[arg(
         long,
         value_enum,
         default_value_t = ReportFormat::Markdown,
-        requires = "report_scan",
+        requires = "report_source",
         value_name = "FORMAT",
         help_heading = "Reports"
     )]
@@ -711,7 +754,23 @@ pub(crate) fn cache_path(cli: &Cli) -> PathBuf {
     cli.cache_path.clone().unwrap_or_else(Cache::default_path)
 }
 
-async fn run(cli: Cli) -> Result<ExitCode> {
+async fn run(mut cli: Cli) -> Result<ExitCode> {
+    if cli.inventory || cli.cleanup_preview.is_some() {
+        privacy::print_inventory(&cli)?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    if cli.ephemeral {
+        cli.no_cache = true;
+        cli.no_browser = true;
+    }
+    if cli.report_manifest.is_some()
+        || cli.replay_manifest.is_some()
+        || cli.redacted
+        || cli.report_overview.is_some()
+    {
+        investigation_report::private_report(&cli, &mut io::stdout().lock())?;
+        return Ok(ExitCode::SUCCESS);
+    }
     if let Some(shell) = cli.completions {
         let mut cmd = Cli::command();
         clap_complete::generate(shell, &mut cmd, "adler", &mut io::stdout());
@@ -748,6 +807,10 @@ async fn run(cli: Cli) -> Result<ExitCode> {
         return Ok(ExitCode::SUCCESS);
     }
 
+    run_with_client_or_registry(cli).await
+}
+
+async fn run_with_client_or_registry(cli: Cli) -> Result<ExitCode> {
     // Scaffolding a new site needs neither the registry nor a filter.
     if let Some(url) = cli.add_site.clone() {
         let client = build_client(&cli).await?;
@@ -889,9 +952,9 @@ async fn run_web(
     let config = adler_server::AppConfig {
         bind,
         scan_capacity: 32,
-        scans_dir: Some(scans_dir.clone()),
+        scans_dir: (!cli.ephemeral).then(|| scans_dir.clone()),
     };
-    print_web_banner(bind, sites.len(), &scans_dir);
+    print_web_banner(bind, sites.len(), config.scans_dir.as_deref());
     adler_server::serve(sites, catalog, client, config)
         .await
         .context("running web server")?;
@@ -920,7 +983,7 @@ fn print_empty_filter_diagnostic(disabled: &[Site]) {
 /// Pretty boot banner. Falls back to plain ASCII when stderr isn't
 /// a terminal (piped logs, CI capture) so we don't poison scrapers
 /// with bare escape codes.
-fn print_web_banner(bind: SocketAddr, site_count: usize, scans_dir: &std::path::Path) {
+fn print_web_banner(bind: SocketAddr, site_count: usize, scans_dir: Option<&std::path::Path>) {
     let tty = io::stderr().is_terminal();
     let red = if tty { "\x1b[1;31m" } else { "" };
     let bold = if tty { "\x1b[1m" } else { "" };
@@ -936,12 +999,11 @@ fn print_web_banner(bind: SocketAddr, site_count: usize, scans_dir: &std::path::
         "{line_pad}{dim}→{r}  {} sites in catalogue",
         format_with_commas(site_count),
     );
-    eprintln!(
-        "{line_pad}{dim}→{r}  history at {}{}{}",
-        dim,
-        scans_dir.display(),
-        r,
-    );
+    if let Some(dir) = scans_dir {
+        eprintln!("{line_pad}{dim}→{r}  history at {dim}{}{r}", dir.display());
+    } else {
+        eprintln!("{line_pad}{dim}→{r}  ephemeral session, no saved history");
+    }
     eprintln!();
     eprintln!("{line_pad}{dim}Ctrl-C to stop · ADLER_LOG=debug for verbose logs{r}");
     eprintln!();

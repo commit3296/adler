@@ -90,7 +90,6 @@ pub(super) async fn list_scans(
     };
     let mut by_id: HashMap<ScanId, ScanListEntry> = HashMap::with_capacity(handles.len());
     for (id, handle) in handles {
-        let finished = handle.finished().await;
         // Saved records can be changed or removed by another process.
         if handle
             .initial()
@@ -98,6 +97,7 @@ pub(super) async fn list_scans(
         {
             continue;
         }
+        let finished = handle.finished().await;
         let meta = finished.as_ref().and_then(|scan| {
             let (_, storage) = handle.initial()?;
             Some(SnapshotMeta::new(
@@ -131,21 +131,32 @@ pub(super) async fn list_scans(
     // Layer in on-disk archive (older scans evicted from memory).
     // In-memory entries always win — they may still be running.
     if let Some(dir) = &state.scans_dir {
-        for ps in crate::persist::try_load_all(dir)
-            .await
-            .map_err(|e| ApiError::history(&e))?
-        {
+        let dir = dir.clone();
+        let (rows, skipped) =
+            tokio::task::spawn_blocking(move || crate::history_store::read_summaries(&dir, None))
+                .await
+                .map_err(|e| ApiError::history(&std::io::Error::other(e)))?
+                .map_err(|e| ApiError::history(&e))?;
+        if skipped > 0 {
+            tracing::warn!(skipped, "invalid or unreadable history entries");
+        }
+        for row in rows {
             by_id
-                .entry(ps.scan_id.clone())
+                .entry(row.id.clone())
                 .or_insert_with(|| ScanListEntry {
-                    meta: Some(SnapshotMeta::new(&ps, StorageStatus::Saved)),
-                    scan_id: ps.scan_id,
-                    username: ps.username,
-                    site_count: ps.site_count,
-                    started_at_ms: ps.created_at_ms,
-                    elapsed_ms: ps.elapsed_ms,
+                    meta: Some(SnapshotMeta {
+                        revision: row.revision,
+                        undated: row.created_at_ms.is_none(),
+                        summary_mismatch: row.summary_mismatch,
+                        storage_status: StorageStatus::Saved,
+                    }),
+                    scan_id: row.id,
+                    username: row.username,
+                    site_count: row.site_count,
+                    started_at_ms: row.created_at_ms.unwrap_or_default(),
+                    elapsed_ms: row.elapsed_ms,
                     status: "finished",
-                    summary: Some(ps.summary),
+                    summary: Some(row.summary),
                 });
         }
     }
@@ -486,7 +497,10 @@ pub(super) async fn get_scan(
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct ReportQuery {
+    #[serde(default)]
+    redacted: bool,
     format: Option<String>,
 }
 
@@ -519,6 +533,22 @@ pub(super) async fn get_scan_report(
         }
     };
 
+    if query.redacted {
+        let summary = crate::RedactedReport::from(&report);
+        return Ok(match format {
+            ReportResponseFormat::Json => Json(summary).into_response(),
+            ReportResponseFormat::Markdown => (
+                [(header::CONTENT_TYPE, "text/markdown; charset=utf-8")],
+                summary.markdown(),
+            )
+                .into_response(),
+            ReportResponseFormat::Html => (
+                [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+                summary.html(),
+            )
+                .into_response(),
+        });
+    }
     Ok(match format {
         ReportResponseFormat::Json => Json(report).into_response(),
         ReportResponseFormat::Markdown => (
@@ -768,11 +798,11 @@ fn scan_event_stream(
         let mut rx = scan.subscribe();
         let mut last_index = 0;
         loop {
-            let snap = scan.live_rows().await;
-            for outcome in &snap[last_index..] {
+            let snap = scan.live_suffix(last_index).await;
+            for outcome in &snap {
                 yield Ok(outcome_event(outcome));
             }
-            last_index = snap.len();
+            last_index += snap.len();
             tokio::select! {
                 biased;
                 () = scan.wait_done() => break,
@@ -785,13 +815,12 @@ fn scan_event_stream(
 
         // Emit any outcomes the live loop missed (shouldn't happen in
         // practice, but cheap insurance).
-        let final_snap = scan.live_rows().await;
-        for outcome in &final_snap[last_index..] {
+        let final_snap = scan.live_suffix(last_index).await;
+        for outcome in &final_snap {
             yield Ok(outcome_event(outcome));
         }
 
-        if let Some((finished, storage)) = scan.initial() {
-            let snapshot = scan.snapshot_for_storage(id, finished.clone());
+        if let Some((snapshot, storage)) = scan.terminal_snapshot(id) {
             let done = Done { meta: SnapshotMeta::new(&snapshot, storage), finished: snapshot.into() };
             yield Ok(Event::default()
                 .event("done")
@@ -808,4 +837,83 @@ fn outcome_event(outcome: &adler_core::CheckOutcome) -> Event {
         .event("outcome")
         .json_data(outcome)
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod stream_tests {
+    use super::*;
+    use futures::StreamExt;
+
+    /// Poll the fast stream once per row. A second client falls behind
+    /// a one-element ring buffer and must catch up from the same revision.
+    async fn copies_for(size: usize) -> usize {
+        let scan = ScanHandle::new("fixture", size, 1);
+        let id = ScanId::new();
+        let subscribe = || {
+            Sse::new(scan_event_stream(id.clone(), scan.clone()))
+                .into_response()
+                .into_body()
+                .into_data_stream()
+        };
+        let mut fast = subscribe();
+        let mut slow = subscribe();
+        for stream in [&mut fast, &mut slow] {
+            let bytes = stream.next().await.unwrap().unwrap();
+            assert!(bytes.starts_with(b"event: start"));
+        }
+
+        let mut rows = Vec::new();
+        for index in 0..size {
+            let mut row: adler_core::CheckOutcome = serde_json::from_value(serde_json::json!({
+                "site":format!("fixture{index}"), "url":"https://example.invalid",
+                "kind":"found", "elapsed_ms":1
+            }))
+            .unwrap();
+            row.refresh_confidence();
+            rows.push(row.clone());
+            scan.extend_outcomes(vec![row]).await;
+            let bytes = fast.next().await.unwrap().unwrap();
+            let expected = format!(
+                "event: outcome\ndata: {}\n\n",
+                serde_json::to_string(&rows[index]).unwrap()
+            );
+            assert_eq!(bytes.as_ref(), expected.as_bytes());
+            if index == 0 {
+                assert_eq!(slow.next().await.unwrap().unwrap(), bytes);
+            }
+        }
+        scan.publish(crate::FinishedScan::from_outcomes(
+            "fixture",
+            rows.clone(),
+            10,
+        ))
+        .await;
+        for row in &rows[1..] {
+            let bytes = slow.next().await.unwrap().unwrap();
+            let expected = format!(
+                "event: outcome\ndata: {}\n\n",
+                serde_json::to_string(row).unwrap()
+            );
+            assert_eq!(bytes.as_ref(), expected.as_bytes());
+        }
+        for stream in [&mut fast, &mut slow] {
+            let bytes = stream.next().await.unwrap().unwrap();
+            let data = std::str::from_utf8(&bytes)
+                .unwrap()
+                .strip_prefix("event: done\ndata: ")
+                .unwrap();
+            let done: serde_json::Value = serde_json::from_str(data).unwrap();
+            assert_eq!(done["outcomes"], serde_json::json!(rows));
+            assert!(stream.next().await.is_none());
+        }
+        scan.stream_copies()
+    }
+
+    #[tokio::test]
+    async fn two_live_subscriptions_copy_only_new_rows_and_one_terminal_snapshot() {
+        let small = copies_for(32).await;
+        let large = copies_for(64).await;
+        assert_eq!(small, 2 * (32 + 32));
+        assert_eq!(large, 2 * small);
+    }
 }

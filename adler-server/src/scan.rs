@@ -17,7 +17,7 @@ use adler_core::{
     build_identity_clusters, executor,
 };
 use serde::{Deserialize, Serialize};
-use tokio::sync::{RwLock, broadcast, mpsc, watch};
+use tokio::sync::{RwLock, broadcast, watch};
 
 use crate::commit::{EditError, StorageStatus};
 use crate::persist::{self, PersistedScan, ScanRequestContext};
@@ -180,6 +180,8 @@ struct Inner {
     started_at: Instant,
     created_at_ms: u64,
     outcomes: RwLock<Vec<CheckOutcome>>,
+    #[cfg(test)]
+    stream_copies: std::sync::atomic::AtomicUsize,
     // A subscriber that started during the run must drain the same
     // revision even if a retry completes before it reads the terminal event.
     initial: OnceLock<(Arc<FinishedScan>, StorageStatus)>,
@@ -224,6 +226,8 @@ impl ScanHandle {
                 started_at: Instant::now(),
                 created_at_ms,
                 outcomes: RwLock::new(Vec::new()),
+                #[cfg(test)]
+                stream_copies: std::sync::atomic::AtomicUsize::new(0),
                 initial: OnceLock::new(),
                 finished: RwLock::new(None),
                 tx,
@@ -290,7 +294,35 @@ impl ScanHandle {
     }
 
     pub(crate) async fn live_rows(&self) -> Vec<CheckOutcome> {
-        self.inner.outcomes.read().await.clone()
+        self.live_suffix(0).await
+    }
+
+    /// Each subscription advances its own cursor in this append-only log.
+    /// Release the read lock before serializing or waiting on a client.
+    pub(crate) async fn live_suffix(&self, from: usize) -> Vec<CheckOutcome> {
+        let rows = self.inner.outcomes.read().await[from..].to_vec();
+        #[cfg(test)]
+        self.inner
+            .stream_copies
+            .fetch_add(rows.len(), std::sync::atomic::Ordering::Relaxed);
+        rows
+    }
+
+    #[cfg(test)]
+    pub(crate) fn stream_copies(&self) -> usize {
+        self.inner
+            .stream_copies
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub(crate) fn terminal_snapshot(&self, id: ScanId) -> Option<(PersistedScan, StorageStatus)> {
+        let (finished, storage) = self.initial()?;
+        #[cfg(test)]
+        self.inner.stream_copies.fetch_add(
+            finished.outcomes.len(),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        Some((self.snapshot_for_storage(id, finished.clone()), storage))
     }
 
     pub(crate) fn initial(&self) -> Option<(&FinishedScan, StorageStatus)> {
@@ -482,31 +514,13 @@ async fn run(
     options: ExecutorOptions,
     persist_ctx: Option<PersistContext>,
 ) {
-    let (tx, mut rx) = mpsc::unbounded_channel::<CheckOutcome>();
+    let Ok(()) = executor::run_with_sink(client, sites, username, options, |row| async {
+        handle.append(row).await;
+        Ok::<_, std::convert::Infallible>(())
+    })
+    .await;
 
-    // The executor callback is sync FnMut — bridge to the async append
-    // path via an unbounded mpsc so we never block the executor loop.
-    let scan_fut = async move {
-        executor::run_with_progress(client, sites, username, options, move |o| {
-            // Drop is fine: a receive end disappearing means the server
-            // is shutting down, in which case losing notifications is
-            // exactly what we want.
-            let _ = tx.send(o.clone());
-        })
-        .await;
-    };
-
-    let handle_ref = handle.clone();
-    let consume_fut = async move {
-        while let Some(outcome) = rx.recv().await {
-            handle_ref.append(outcome).await;
-        }
-    };
-
-    tokio::join!(scan_fut, consume_fut);
-
-    // After the channel drains, the live buffer contains both retained
-    // refilter rows and fresh outcomes in the order shown to the client.
+    // The live buffer includes carried and fresh rows in presentation order.
     let all_outcomes = handle.outcomes_snapshot().await;
     let elapsed_ms = u64::try_from(handle.elapsed().as_millis()).unwrap_or(u64::MAX);
     let finished = FinishedScan::from_outcomes(username.as_str(), all_outcomes, elapsed_ms);
@@ -524,9 +538,10 @@ async fn run(
             tracing::warn!(error = %err, scan_id = %ctx.scan_id, "failed to persist scan");
             StorageStatus::WriteFailed
         } else {
-            let removed = persist::prune(&ctx.dir, persist::MAX_PERSISTED_SCANS).await;
-            if removed > 0 {
-                tracing::debug!(removed, "pruned older persisted scans");
+            match persist::try_prune(&ctx.dir, persist::MAX_PERSISTED_SCANS).await {
+                Ok(0) => {}
+                Ok(removed) => tracing::debug!(removed, "pruned older persisted scans"),
+                Err(error) => tracing::warn!(%error, "scan saved but history maintenance failed"),
             }
             StorageStatus::Saved
         }

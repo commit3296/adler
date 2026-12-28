@@ -54,6 +54,15 @@ pub fn router(state: AppState) -> Router {
                 .allow_methods(Any)
                 .allow_headers(Any),
         )
+        .layer(axum::middleware::map_response(
+            |mut response: axum::response::Response| async move {
+                response.headers_mut().insert(
+                    axum::http::header::CACHE_CONTROL,
+                    axum::http::HeaderValue::from_static("no-store"),
+                );
+                response
+            },
+        ))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
@@ -542,6 +551,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
         let body = to_bytes(response.into_body(), 65536).await.unwrap();
         String::from_utf8(body.to_vec()).unwrap()
     }
@@ -583,6 +593,11 @@ mod tests {
         assert_eq!(json["summary"]["disabled_sites"], 0);
         assert!(json.get("disabled_sites").is_none());
         assert!(report_body(&app, "legacy", "html").await.contains("alice"));
+        for format in ["json", "markdown", "html"] {
+            let text = report_body(&app, "legacy", &format!("{format}&redacted=true")).await;
+            assert!(!text.contains("alice") && !text.contains("legacy"));
+            assert!(text.contains("redacted"));
+        }
     }
 
     #[tokio::test]

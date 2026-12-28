@@ -828,33 +828,27 @@ pub(super) fn read_scan_history(
     limit: usize,
     username_filter: Option<&str>,
 ) -> std::io::Result<ScanHistoryOutput> {
-    let history = history_store::read_history(scans_dir)?;
-    let scans: Vec<_> = history
-        .records
+    let (records, skipped) = history_store::read_summaries(scans_dir, username_filter)?;
+    let scans: Vec<_> = records
         .into_iter()
-        .filter(|record| username_filter.is_none_or(|name| record.scan.username == name))
         .take(limit)
-        .map(|record| {
-            let scan = record.scan;
-            let summary = scan.summary;
-            ScanHistoryRow {
-                revision: scan.revision(),
-                summary_mismatch: scan.summary_mismatch,
-                id: scan.scan_id.to_string(),
-                schema_version: record.schema_version,
-                username: scan.username,
-                started_at: record.started_at,
-                total: scan.outcomes.len(),
-                found: summary.found,
-                not_found: summary.not_found,
-                uncertain: summary.uncertain,
-            }
+        .map(|record| ScanHistoryRow {
+            revision: record.revision,
+            summary_mismatch: record.summary_mismatch,
+            id: record.id.to_string(),
+            schema_version: record.schema_version,
+            username: record.username,
+            started_at: record.started_at,
+            total: record.summary.total(),
+            found: record.summary.found,
+            not_found: record.summary.not_found,
+            uncertain: record.summary.uncertain,
         })
         .collect();
     Ok(ScanHistoryOutput {
         total: scans.len(),
         scans,
-        skipped: history.skipped,
+        skipped,
     })
 }
 

@@ -173,6 +173,17 @@ fn replace_cache(path: &Path, write: impl FnOnce(&mut File) -> Result<()>) -> Re
 }
 
 impl Cache {
+    /// Validate an inventory candidate without opening a cache or scheduling writes.
+    #[must_use]
+    pub fn is_snapshot(bytes: &[u8]) -> bool {
+        serde_json::from_slice::<CacheFile>(bytes).is_ok_and(|file| {
+            file.version == CACHE_VERSION
+                && file.entries.iter().all(|entry| {
+                    cacheable(&entry.site, &entry.outcome) && Username::new(&entry.username).is_ok()
+                })
+        })
+    }
+
     /// Load a cache from `path`, dropping entries older than `ttl`.
     ///
     /// Infallible: a missing, unreadable, or corrupt file yields an empty

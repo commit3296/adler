@@ -1,0 +1,96 @@
+"""Exercise Web ephemeral storage on isolated loopback with one artificial site."""
+import argparse
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import tempfile
+import time
+import urllib.request
+
+
+def audit(binary, root):
+    history = root / "history"
+    history.mkdir()
+    marker = history / "prior.json"
+    marker.write_text('{"scan_id":"prior","username":"previous","outcomes":[]}', encoding="utf-8")
+    sites = root / "sites.json"
+    sites.write_text(json.dumps({"sites": [{
+        "name": "Local", "url": "http://127.0.0.1:1/{username}",
+        "signals": [{"kind": "status_found", "codes": [200]}],
+        "regex_check": "^nevermatches$",
+    }]}), encoding="utf-8")
+
+    def snapshot():
+        return {str(p.relative_to(root)): p.read_bytes() if p.is_file() else None
+                for p in root.rglob("*")}
+
+    before = snapshot()
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        address = f"127.0.0.1:{sock.getsockname()[1]}"
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def request(path, body=None):
+        req = urllib.request.Request(
+            f"http://{address}/api/{path}",
+            data=None if body is None else json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        with opener.open(req, timeout=5) as response:
+            if response.headers.get("Cache-Control") != "no-store":
+                raise RuntimeError("case response may be cached")
+            return json.load(response)
+
+    env = dict(HOME=str(root), XDG_CACHE_HOME=str(root), XDG_CONFIG_HOME=str(root),
+               PATH=os.defpath, NO_PROXY="127.0.0.1")
+    if "SystemRoot" in os.environ:
+        env["SystemRoot"] = os.environ["SystemRoot"]
+    with subprocess.Popen(
+        [binary, "--web", "--web-bind", address, "--ephemeral", "--scans-dir", history,
+         "--sites", sites], env=env, cwd=root, stdout=subprocess.DEVNULL,
+    ) as server:
+        try:
+            for _ in range(150):
+                if server.poll() is not None:
+                    raise RuntimeError("server exited during startup")
+                try:
+                    request("health")
+                    break
+                except OSError:
+                    time.sleep(0.05)
+            else:
+                raise TimeoutError("server startup")
+            if request("scans"):
+                raise RuntimeError("ephemeral session loaded durable history")
+            scan = request("scan", {"username": "fixture"})
+            route = "scan/" + scan["scan_id"]
+            for _ in range(100):
+                result = request(route)
+                if result.get("status") == "finished":
+                    break
+                time.sleep(0.05)
+            if result.get("storage_status") != "ephemeral":
+                raise RuntimeError("expected completed in-memory result")
+            summary = request(route + "/report?format=json&redacted=true")
+            if summary != dict(total=1, found=0, not_found=0, uncertain=1,
+                               redacted=True, replayable=False):
+                raise RuntimeError("redacted response disagrees with fixture")
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+    if before != snapshot():
+        raise RuntimeError("ephemeral session changed the temporary home")
+    print("Web ephemeral session preserved existing history and wrote no files")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as directory:
+        audit(args.binary.resolve(), Path(directory))

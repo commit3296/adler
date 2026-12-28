@@ -55,7 +55,7 @@ pub enum UncertainReason {
     RobotsDisallowed,
     /// The scan deadline elapsed before this site finished.
     Deadline,
-    /// The executor's scheduler was closed (does not happen in practice).
+    /// The scheduler lost a worker before it returned a verdict.
     SchedulerClosed,
     /// A transport/network error while issuing the request.
     Network(String),

@@ -184,14 +184,9 @@ fn report_timeline_from_scans(
     if current.undated {
         return Vec::new();
     }
-    let cutoff = timeline_key(current);
     let scans = related_scans
         .iter()
-        .filter(|scan| {
-            scan.username == current.username
-                && scan.scan_id != current.scan_id
-                && timeline_key(scan) < cutoff
-        })
+        .filter(|scan| crate::history_store::earlier(scan, current))
         .chain(std::iter::once(current));
     timeline_from_refs(scans.collect())
         .events
@@ -555,7 +550,7 @@ pub fn build_scan_timeline(scans: &[PersistedScan]) -> ScanTimeline {
     timeline_from_refs(scans.iter().collect())
 }
 
-fn timeline_key(scan: &PersistedScan) -> (u64, &str) {
+pub(crate) fn timeline_key(scan: &PersistedScan) -> (u64, &str) {
     (scan.created_at_ms, scan.scan_id.as_str())
 }
 
@@ -898,11 +893,87 @@ pub(crate) fn history_key(created_at_ms: u64, id: &ScanId) -> (std::cmp::Reverse
     (std::cmp::Reverse(created_at_ms), id.as_str())
 }
 
-/// Identify overflow on a blocking worker. At or below capacity no file bodies
-/// need reading. Above capacity validate one record at a time, keeping only its
-/// sort key and actual path. A metadata-only parse could discard a good scan
-/// in favour of a newer file with corrupt nested outcomes.
-fn expired_paths(dir: &Path, keep_newest: usize) -> std::io::Result<Vec<PathBuf>> {
+type Fingerprint = [u8; 32];
+
+/// Process-local cache of strict validation results. Never store paths,
+/// usernames or outcomes. Bind the validation to the filename as well as
+/// all file bytes. Size and mtime alone cannot establish freshness.
+#[derive(Default)]
+struct RetentionCache {
+    entries: std::collections::HashMap<Fingerprint, Option<u64>>,
+    order: std::collections::VecDeque<Fingerprint>,
+}
+
+impl RetentionCache {
+    fn remember(&mut self, digest: Fingerprint, time: Option<u64>) {
+        const CAPACITY: usize = 1024;
+        if self.entries.insert(digest, time).is_none() {
+            self.order.push_back(digest);
+        }
+        if self.order.len() > CAPACITY
+            && let Some(oldest) = self.order.pop_front()
+        {
+            self.entries.remove(&oldest);
+        }
+    }
+}
+
+fn fingerprint(id: &str, bytes: &[u8]) -> Fingerprint {
+    use sha2::{Digest, Sha256};
+    Sha256::new()
+        .chain_update(b"adler-retention-v1\0")
+        .chain_update(id)
+        .chain_update([0])
+        .chain_update(bytes)
+        .finalize()
+        .into()
+}
+
+fn validated_timestamp(id: &str, bytes: &[u8], digest: Fingerprint) -> Option<u64> {
+    use std::sync::{LazyLock, Mutex};
+    static CACHE: LazyLock<Mutex<RetentionCache>> = LazyLock::new(Mutex::default);
+    if let Ok(cache) = CACHE.lock()
+        && let Some(time) = cache.entries.get(&digest)
+    {
+        return *time;
+    }
+    let time = crate::history_store::retention_key_bytes(id, bytes).map(|key| key.0);
+    if let Ok(mut cache) = CACHE.lock() {
+        cache.remember(digest, time);
+    }
+    time
+}
+
+struct Candidate {
+    path: PathBuf,
+    id: ScanId,
+    time: u64,
+    digest: Fingerprint,
+}
+
+impl Candidate {
+    /// Never trust the memoized timestamp to authorize deletion. This
+    /// check runs under the same lock as publication and retry.
+    fn remove(self) -> std::io::Result<()> {
+        let changed = || std::io::Error::other("retention candidate changed during pruning");
+        if !std::fs::symlink_metadata(&self.path)?.is_file() {
+            return Err(changed());
+        }
+        let bytes = std::fs::read(&self.path)?;
+        let id = self.id.as_str();
+        if fingerprint(id, &bytes) != self.digest
+            || crate::history_store::retention_key_bytes(id, &bytes) != Some((self.time, self.id))
+        {
+            return Err(changed());
+        }
+        std::fs::remove_file(self.path)
+    }
+}
+
+/// Validation is independent of the read projection. Below capacity we
+/// still avoid reading file bodies altogether. Never retain payload bytes
+/// across iterations or derive a deletion path from a record.
+fn expired_paths(dir: &Path, keep_newest: usize) -> std::io::Result<Vec<Candidate>> {
     let mut paths = Vec::new();
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
@@ -914,50 +985,51 @@ fn expired_paths(dir: &Path, keep_newest: usize) -> std::io::Result<Vec<PathBuf>
     if paths.len() <= keep_newest {
         return Ok(Vec::new());
     }
-
     let mut scans = Vec::new();
     for path in paths {
-        if let Some((timestamp, id)) = crate::history_store::retention_key(&path) {
-            scans.push((timestamp, id, path));
+        let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if !std::fs::symlink_metadata(&path)?.is_file() {
+            continue;
+        }
+        let bytes = std::fs::read(&path)?;
+        let digest = fingerprint(id, &bytes);
+        if let Some(time) = validated_timestamp(id, &bytes, digest) {
+            scans.push(Candidate {
+                id: ScanId::from(id.to_owned()),
+                time,
+                path,
+                digest,
+            });
         }
     }
-    scans.sort_unstable_by(|a, b| history_key(a.0, &a.1).cmp(&history_key(b.0, &b.1)));
-    Ok(scans
-        .into_iter()
-        .skip(keep_newest)
-        .map(|(_, _, path)| path)
-        .collect())
+    scans.sort_unstable_by(|a, b| history_key(a.time, &a.id).cmp(&history_key(b.time, &b.id)));
+    Ok(scans.into_iter().skip(keep_newest).collect())
 }
 
-/// Delete the oldest valid scans beyond `keep_newest`. Never construct a
-/// deletion path from an ID read from disk. Count only successful removals.
-pub(crate) async fn prune(dir: &Path, keep_newest: usize) -> usize {
+/// Distinguish maintenance failure from a successful save that evicted
+/// nothing. Any remaining work is retried on the next publication.
+pub(crate) async fn try_prune(dir: &Path, keep_newest: usize) -> std::io::Result<usize> {
     let dir = dir.to_owned();
-    let result = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let _lock = crate::commit::lock(&dir)?;
         let expired = expired_paths(&dir, keep_newest)?;
-        Ok::<_, std::io::Error>(
-            expired
-                .into_iter()
-                .filter(|p| {
-                    if let Err(error) = std::fs::remove_file(p) {
-                        tracing::warn!(%error, "cannot remove expired history record");
-                        false
-                    } else {
-                        true
-                    }
-                })
-                .count(),
-        )
-    })
-    .await;
-    match result {
-        Ok(Ok(removed)) => removed,
-        error => {
-            tracing::warn!(?error, "cannot prune saved history");
-            0
+        let removed = expired.len();
+        for candidate in expired {
+            candidate.remove()?;
         }
-    }
+        Ok(removed)
+    })
+    .await
+    .map_err(std::io::Error::other)?
+}
+
+#[cfg(test)]
+pub(crate) async fn prune(dir: &Path, keep_newest: usize) -> usize {
+    try_prune(dir, keep_newest)
+        .await
+        .expect("retention succeeded")
 }
 
 #[cfg(test)]
@@ -2054,5 +2126,56 @@ mod tests {
         assert_eq!(prune(tmp.path(), 1).await, 0);
         assert_eq!(prune(tmp.path(), 0).await, 1);
         assert!(link.is_symlink());
+    }
+    #[tokio::test]
+    async fn warm_retention_rechecks_content_and_rejects_changed_candidates() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        save(dir, &sample("first", 1)).await.unwrap();
+        save(dir, &sample("other", 2)).await.unwrap();
+        let old = expired_paths(dir, 1).unwrap().pop().unwrap();
+        let path = dir.join("first.json");
+        let before = std::fs::metadata(&path).unwrap();
+        save(dir, &sample("first", 3)).await.unwrap();
+        let file = std::fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(before.modified().unwrap()).unwrap();
+        assert_eq!(file.metadata().unwrap().len(), before.len());
+        drop(file);
+        assert!(old.remove().is_err());
+        assert_eq!(try_prune(dir, 1).await.unwrap(), 1);
+        assert!(path.exists());
+        assert!(!dir.join("other.json").exists());
+        assert!(try_prune(&path, 1).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn compact_listings_match_full_validation_and_never_retain_payloads() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        for (id, user) in [("a", "one"), ("z", "one"), ("b", "other")] {
+            let mut row = sample(id, 0);
+            row.username = user.to_owned();
+            save(dir, &row).await.unwrap();
+        }
+        fs::write(dir.join("broken.json"), "{").await.unwrap();
+        fs::write(
+            dir.join("legacy.json"),
+            r#"{"id":"legacy","username":"one","outcomes":[]}"#,
+        )
+        .await
+        .unwrap();
+        let (rows, skipped) = crate::history_store::read_summaries(dir, Some("one")).unwrap();
+        assert_eq!(skipped, 1);
+        assert_eq!(
+            rows.iter().map(|row| row.id.as_str()).collect::<Vec<_>>(),
+            ["a", "z", "legacy"]
+        );
+        assert_eq!(rows[0].created_at_ms, Some(0));
+        assert_eq!(rows[2].created_at_ms, None);
+        for row in rows {
+            let record = crate::history_store::read_scan(dir, row.id.as_str()).unwrap();
+            assert_eq!(row.revision, record.revision());
+            assert_eq!(row.summary.total(), record.outcomes.len());
+        }
     }
 }

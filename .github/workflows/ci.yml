@@ -128,6 +128,7 @@ jobs:
           target/debug/adler --list-sites > "$RUNNER_TEMP/default.txt"
           target/debug/adler --list-sites --nsfw > "$RUNNER_TEMP/enabled.txt"
           target/debug/adler --list-sites --no-wmn > "$RUNNER_TEMP/base.txt"
+          python3 bench/registry-quality/provenance.py
           python3 bench/registry-quality/merge_audit.py --check \
             --listing "$RUNNER_TEMP/default.txt" --enabled-listing "$RUNNER_TEMP/enabled.txt" \
             --base-listing "$RUNNER_TEMP/base.txt"
@@ -156,6 +157,7 @@ jobs:
         run: |
           python3 bench/registry-quality/invariants.py target/debug/adler
           python3 scripts/audit_history_compat.py target/debug/adler --check
+          python3 scripts/audit_ephemeral.py target/debug/adler
 
       - name: MCP stdio and HTTP probes
         env:

@@ -49,6 +49,7 @@ async fn history_retention_timings() {
             persist::save(dir.path(), &fixture(index)).await.unwrap();
         }
         let mut samples = vec![];
+        let mut reads = vec![];
         for round in 0..(WARMUP + SAMPLES) {
             let index = if count > limit {
                 limit + round
@@ -61,12 +62,23 @@ async fn history_retention_timings() {
             let removed = persist::prune(dir.path(), limit).await;
             let elapsed = start.elapsed();
             assert_eq!(removed, usize::from(count > limit));
+            let read_start = Instant::now();
+            let loaded = persist::try_load(dir.path(), &record.scan_id)
+                .await
+                .unwrap()
+                .unwrap();
+            let read = read_start.elapsed();
+            assert_eq!(loaded.scan_id, record.scan_id);
             if round >= WARMUP {
                 samples.push(elapsed);
+                reads.push(read);
             }
         }
         assert_eq!(persist::load_all(dir.path()).await.len(), count.min(limit));
         let (median, p95) = stats(samples);
-        println!("files={count} samples={SAMPLES} median_us={median} p95_us={p95}");
+        let (read_median, read_p95) = stats(reads);
+        println!(
+            "files={count} samples={SAMPLES} median_us={median} p95_us={p95} read_median_us={read_median} read_p95_us={read_p95}"
+        );
     }
 }
