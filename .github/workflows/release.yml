@@ -45,7 +45,7 @@ jobs:
             os: macos-15-intel
             features: impersonate
           - target: aarch64-apple-darwin
-            os: macos-26
+            os: macos-15
             features: impersonate
           - target: x86_64-pc-windows-msvc
             os: windows-latest

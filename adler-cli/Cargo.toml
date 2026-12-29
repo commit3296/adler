@@ -26,9 +26,9 @@ pkg-fmt = "tgz"
 pkg-fmt = "zip"
 
 [dependencies]
-adler-core = { path = "../adler-core", version = "0.23.0-rc.1" }
-adler-server = { path = "../adler-server", version = "0.23.0-rc.1" }
-adler-mcp = { path = "../adler-mcp", version = "0.23.0-rc.1" }
+adler-core = { path = "../adler-core", version = "0.23.0" }
+adler-server = { path = "../adler-server", version = "0.23.0" }
+adler-mcp = { path = "../adler-mcp", version = "0.23.0" }
 anyhow.workspace = true
 fs4.workspace = true
 tempfile.workspace = true

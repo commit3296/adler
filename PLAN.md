@@ -17,20 +17,20 @@ modern terminal UX, AI-agent-ready surface.
 
 ## Now
 
-The [v0.22.0 release](https://github.com/commit3296/adler/releases/tag/v0.22.0)
-adds coverage previews, safeguards for saved records and private report
-schema 6. See the [upgrade guide](https://adler-docs.pages.dev/upgrade-022/)
+The [v0.23.0 release](https://github.com/commit3296/adler/releases/tag/v0.23.0)
+adds coverage schema 2, checks saved request consistency and updates
+replay compatibility. See the [upgrade guide](https://adler-docs.pages.dev/upgrade-023/)
 and [release notes](CHANGELOG.md).
 
-The v0.22.0 workspace contains four crates.
+The v0.23.0 workspace contains four crates.
 
 - **`adler-core`** owns the registry, scan engine, evidence, confidence
   scoring, identity clusters and investigation reports. The base registry
   has 1,837 enabled and 63 disabled entries. The WhatsMyName supplement
   has 673 enabled and 2 disabled entries. These are pre-merge counts.
   Removing 264 overlaps leaves 2,246 enabled entries. Default filters list
-  2,213 in v0.18.0 and 2,205 from v0.19.0 through v0.22.0.
-  In v0.22.0, policy blocks 645 default entries before input-specific
+  2,213 in v0.18.0 and 2,205 from v0.19.0 through v0.23.0.
+  In v0.23.0, policy blocks 645 default entries before input-specific
   checks, leaving at most 1,560 eligible. MCP defaults to the base list.
   See [registry health baselines](docs/registry-health-baselines.md)
   for dated measurements and their limitations.

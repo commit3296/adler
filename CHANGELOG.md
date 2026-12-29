@@ -9,8 +9,13 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+## [0.23.0](https://github.com/commit3296/adler/compare/v0.22.0...v0.23.0) - 2026-12-29
+
 ### Changed
 
+- New native history files use compact JSON. Existing files retain their
+  original formatting. Snapshot views without profile evidence avoid
+  decoding unrelated records.
 - The [quality preview](docs/v0.23.0-stage11.md) now uses schema 3.
   The Markdown tables share their data with the JSON download. The
   previous stable report remains available in schema 2.
@@ -709,6 +714,6 @@ Pass `&BTreeMap::new()` from callers that don't need custom headers.
 
 Initial public release.
 
-[Unreleased]: https://github.com/commit3296/adler/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/commit3296/adler/compare/v0.23.0...HEAD
 [0.2.0]: https://github.com/commit3296/adler/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/commit3296/adler/releases/tag/v0.1.0

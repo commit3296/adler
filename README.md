@@ -24,7 +24,7 @@ public profiles in the CLI or web UI, inspect evidence behind uncertain
 results and export reports. Integrations include a Rust library, an HTTP
 API and a Model Context Protocol (MCP) server.
 
-Adler v0.22.0 lists 2,205 [registry entries](#site-registry) by default.
+Adler v0.23.0 lists 2,205 [registry entries](#site-registry) by default.
 Policy checks block 645 of these entries before dispatch. Availability varies by site. A matching username alone
 cannot establish who owns a profile.
 
@@ -160,7 +160,7 @@ transparency log). The signature (`.sig`) and certificate (`.pem`) are
 uploaded alongside each archive on the release page.
 
 ```bash
-TAG=v0.22.0                                  # or whichever release
+TAG=v0.23.0                                  # or whichever release
 ARCHIVE=adler-x86_64-unknown-linux-gnu.tar.gz
 
 # Pull the archive + its signature + certificate from the release.
@@ -251,7 +251,7 @@ snake_case, and MCP exposes agent-friendly JSON arguments:
 | Keep ranked sites with `popularity <= N`; drop unranked sites | `--top N` | `top: number` | `top: number` |
 | Restrict a web/server scan to named egresses from `--proxy-pool` | n/a | `egress_names: string[]` | n/a |
 
-The v0.22.0 default catalog has 40 ranked entries from a curated seed
+The v0.23.0 default catalog has 40 ranked entries from a curated seed
 dated 2026-05-27. A rank cutoff is an upper bound. Thresholds of 50, 100
 and 500 each select the same 40 entries before other filters apply.
 
@@ -376,7 +376,7 @@ local configuration and site policies.
 - **Egress pool** (`--proxy-pool <file>`) — per-site geo / IP-type
   routing. Sites with an `access` policy pick a matching proxy; sites
   without stay on the default egress. Region tags can supply a soft
-  preference since v0.12. The [v0.22.0 metadata review](docs/v0.23.0-stage05.md)
+  preference since v0.12. The [v0.23.0 metadata review](docs/v0.23.0-stage05.md)
   counts these labels on 778 of 2,575 raw entries and 723 of 2,205 default
   entries. These counts measure metadata coverage only.
 - **Sessions** (`--sessions <file>`) — operator-supplied cookies /
