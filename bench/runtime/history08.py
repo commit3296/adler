@@ -155,12 +155,12 @@ def verify_projection(expected, route, completed):
             raise ValueError("response changed for " + op)
 
 
-def compare(paths, root, args):
+def compare(paths, root, args, *, validate=check_builds):
     env = {"HOME": str(root), "XDG_CACHE_HOME": str(root), "XDG_CONFIG_HOME": str(root),
            "PATH": os.defpath}
-    variants = VARIANTS + (("before",) if "before" in paths else ())
+    variants = tuple(paths) if "baseline" in paths else VARIANTS + (("before",) if "before" in paths else ())
     binaries = {k: measure.identify(paths[k], env) for k in variants}
-    check_builds(binaries)
+    validate(binaries)
     directory = root / "history"
     fixture = measure.write_fixture(directory, FILES)
     if fixture["fixture_sha256"] != DIGEST:
@@ -181,7 +181,7 @@ def compare(paths, root, args):
                     started = time.perf_counter_ns()
                     try:
                         trial(paths[k], version, directory, env, route, state, completed)
-                        if "before" in paths and k in ("before", "candidate"):
+                        if "baseline" in paths or ("before" in paths and k in ("before", "candidate")):
                             state.update(operation=route, phase="parity")
                             verify_projection(report.setdefault("response_sha256", {}), route, completed)
                     except (OSError, RuntimeError, HTTPException, ValueError, TypeError) as exc:

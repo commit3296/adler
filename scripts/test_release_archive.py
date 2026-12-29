@@ -11,6 +11,11 @@ import zipfile
 import release_archive
 
 
+PRIVATE = (b'{"schema_version":6,"execution":{"selected":100,"excluded":null,"completed":1,'
+           b'"cancelled":0,"unresolved":0,"unreturned":99,"status":"incomplete"}}')
+REDACTED = b'{"total":1,"found":1,"not_found":0,"uncertain":0,"redacted":true,"replayable":false}'
+
+
 class ArchiveTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -48,31 +53,44 @@ class ArchiveTests(unittest.TestCase):
         for target in ("aarch64-apple-darwin", "x86_64-pc-windows-msvc"):
             with self.subTest(target=target), patch("release_archive.subprocess.check_output") as run:
                 archive = self.build(target)
-                run.return_value = (b'{"total":1,"found":1,"not_found":0,"uncertain":0,'
-                                    b'"redacted":true,"replayable":false}')
+                run.side_effect = [PRIVATE, REDACTED]
                 release_archive.smoke(archive, self.binary)
+                self.assertNotIn("--redacted", run.call_args_list[0].args[0])
                 self.assertIn("--redacted", run.call_args.args[0])
                 self.assertFalse(run.call_args.args[0][0].exists())
-                run.return_value = b'{"username":"fixture"}'
+                run.side_effect = [PRIVATE, b'{"username":"fixture"}']
                 with self.assertRaisesRegex(ValueError, "unexpected archived CLI"):
                     release_archive.smoke(archive, self.binary)
+
+    @patch("release_archive.subprocess.check_output")
+    def test_incomplete_counts_and_redaction_fail_closed(self, run):
+        archive = self.build("x86_64-pc-windows-msvc")
+        for private, public in [
+            (PRIVATE.replace(b'":6', b'":5'), REDACTED),
+            (PRIVATE.replace(b'99', b'0'), REDACTED),
+            (PRIVATE.replace(b'incomplete', b'finished'), REDACTED),
+            (PRIVATE.replace(b'"completed":1', b'"completed":true'), REDACTED),
+            (PRIVATE, REDACTED.replace(b'true', b'1')),
+            (PRIVATE, REDACTED.replace(b'{', b'{"total":1,')),
+            (PRIVATE, REDACTED.replace(b'{', b'{"execution":{},')),
+        ]:
+            with self.subTest(private=private, public=public), self.assertRaises(ValueError):
+                run.side_effect = [private, public]
+                release_archive.smoke(archive, self.binary)
 
     @patch("release_archive.subprocess.check_output")
     def test_unpacked_version_for_rc_and_stable(self, run):
         commit = "0123456789abcdef" * 2 + "01234567"
         for target, version, features in [
-            ("aarch64-unknown-linux-gnu", "0.21.0-rc.1", ""),
-            ("x86_64-pc-windows-msvc", "0.21.0", "impersonate"),
+            ("aarch64-unknown-linux-gnu", "0.22.0-rc.1", ""),
+            ("x86_64-pc-windows-msvc", "0.22.0", "impersonate"),
         ]:
             with self.subTest(target=target):
                 expected = release_archive.metadata(target, version, commit, features)
                 banner = (f"adler {version}\r\ncommit:   0123456789ab\r\n"
                           f"target:   {target}\r\nfeatures: {features or '<default>'}\r\n")
                 run.reset_mock()
-                run.side_effect = [
-                    banner.encode(),
-                    b'{"total":1,"found":1,"not_found":0,"uncertain":0,"redacted":true,"replayable":false}',
-                ]
+                run.side_effect = [banner.encode(), PRIVATE, REDACTED]
                 release_archive.smoke(self.build(target), self.binary, expected)
                 executable, flag = run.call_args_list[0].args[0]
                 self.assertEqual(flag, "--version")

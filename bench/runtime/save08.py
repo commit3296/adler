@@ -123,7 +123,7 @@ def invoke(binary, source, files, repeats, timeout):
                     measure.rss_bytes(usage.ru_maxrss, platform.system()))
 
 
-def run_pair(binaries, source, number, mode, files, samples, warmup, timeout):
+def run_pair(binaries, source, number, mode, files, samples, warmup, timeout, models=MODELS):
     total = warmup + samples
     repeats = total if mode == "warm" else 1
     runs = {key: dict(round=number, binary=key, mode=mode, files=files, peak_rss_bytes=0,
@@ -136,7 +136,7 @@ def run_pair(binaries, source, number, mode, files, samples, warmup, timeout):
             run = runs[name]
             output, status, timed_out, rss = invoke(binaries[name], source, files, repeats, timeout)
             run["peak_rss_bytes"] = max(run["peak_rss_bytes"], rss)
-            rows, operation = parse(output, repeats, MODELS[name])
+            rows, operation = parse(output, repeats, models[name])
             for index, row in enumerate(rows, offset + 1):
                 if index > warmup:
                     run["samples"].append(dict(run=index, **row))
@@ -152,7 +152,7 @@ def run_pair(binaries, source, number, mode, files, samples, warmup, timeout):
     return list(runs.values())
 
 
-def measure_all(args, source):
+def measure_all(args, source, *, models=MODELS):
     binaries = {name: getattr(args, name).resolve() for name in MODELS}
     builds = {name: build_info(path) for name, path in binaries.items()}
     for key in ("core_features", "profile"):
@@ -169,7 +169,7 @@ def measure_all(args, source):
         for files in (200, 201):
             for mode in ("cold", "warm"):
                 runs = run_pair(binaries, source, number, mode, files,
-                                args.samples, args.warmup, args.timeout)
+                                args.samples, args.warmup, args.timeout, models)
                 result["runs"].extend(runs)
                 failures = [r["failure"] for r in runs if r["failure"]]
                 if failures:

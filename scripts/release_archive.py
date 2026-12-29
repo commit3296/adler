@@ -72,6 +72,30 @@ def metadata(target, version, commit, features):
             f"features: {features or '<default>'}"]
 
 
+def unique_fields(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("duplicate field in archived CLI report")
+    return data
+
+
+def check_reports(installed, root, history):
+    command = [installed, "--scans-dir", history, "--report-scan", "sample", "--report-format", "json"]
+    private = json.loads(subprocess.check_output(command, cwd=root, timeout=30),
+                         object_pairs_hook=unique_fields)
+    execution = dict(selected=100, excluded=None, completed=1, unresolved=0,
+                     cancelled=0, unreturned=99, status="incomplete")
+    # JSON distinguishes false from 0 and true from 1, unlike Python equality.
+    if (private.get("schema_version") != 6
+            or json.dumps(private.get("execution"), sort_keys=True) != json.dumps(execution, sort_keys=True)):
+        raise ValueError("unexpected archived CLI execution counts or schema")
+    public = json.loads(subprocess.check_output([*command, "--redacted"], cwd=root, timeout=30),
+                        object_pairs_hook=unique_fields)
+    expected = dict(total=1, found=1, not_found=0, uncertain=0, redacted=True, replayable=False)
+    if json.dumps(public, sort_keys=True) != json.dumps(expected, sort_keys=True):
+        raise ValueError("unexpected archived CLI redaction")
+
+
 def smoke(archive, binary, expected_version=None):
     """Exercise only our just-built executable, after rechecking the extracted bytes."""
     with tempfile.TemporaryDirectory() as directory:
@@ -99,7 +123,7 @@ def smoke(archive, binary, expected_version=None):
         history.mkdir()
         fixture = {
             "schema_version": 5, "scan_id": "sample", "username": "fixture",
-            "site_count": 1, "created_at_ms": 1000, "elapsed_ms": 1,
+            "site_count": 100, "created_at_ms": 1000, "elapsed_ms": 1,
             "summary": {"found": 9, "not_found": 0, "uncertain": 0},
             "outcomes": [{"site": "Example", "url": "https://example.invalid/fixture",
                           "kind": "found", "elapsed_ms": 1, "evidence": []}],
@@ -107,14 +131,9 @@ def smoke(archive, binary, expected_version=None):
         original = json.dumps(fixture).encode()
         path = history / "sample.json"
         path.write_bytes(original)
-        output = subprocess.check_output(
-            [installed, "--scans-dir", history, "--report-scan", "sample",
-             "--report-format", "json", "--redacted"], cwd=root, timeout=30,
-        )
-        expected = dict(total=1, found=1, not_found=0, uncertain=0,
-                        redacted=True, replayable=False)
-        if json.loads(output) != expected or path.read_bytes() != original:
-            raise ValueError("unexpected archived CLI report or input mutation")
+        check_reports(installed, root, history)
+        if path.read_bytes() != original:
+            raise ValueError("archived CLI modified its input")
 
 
 if __name__ == "__main__":
@@ -141,6 +160,7 @@ if __name__ == "__main__":
         if args.receipt:
             receipt = dict(commit=args.expect_commit, version=args.expect_version, target=args.target,
                            features=args.features or "<default>", archive=archive.name, sha256=digest,
-                           unpacked_version_checked=True, redacted_report_checked=True)
+                           unpacked_version_checked=True, redacted_report_checked=True,
+                           incomplete_report_checked=True, report_schema=6)
             args.receipt.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     print(archive)

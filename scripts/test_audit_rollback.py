@@ -11,6 +11,11 @@ class RollbackTests(unittest.TestCase):
     def test_release_pairs_are_exact(self):
         for version in ("0.21.0-rc.1", "0.21.0"):
             self.assertTrue(check_pair(["adler 0.20.0", "adler " + version]))
+        for version in ("0.22.0-rc.1", "0.22.0"):
+            self.assertTrue(check_pair(["adler 0.21.0", "adler " + version]))
+        for version in ("0.22.0-rc.10", "0.22.1", "0.21.0", "0.22.0-alpha"):
+            with self.assertRaises(ValueError):
+                check_pair(["adler 0.21.0", "adler " + version])
         self.assertFalse(check_pair(["adler 0.19.0", "adler 0.20.0"]))
         for version in ("0.20.0", "0.21.01", "0.21.0-rc.10", "0.21.0-alpha"):
             with self.subTest(version=version), self.assertRaises(ValueError):
