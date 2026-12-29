@@ -61,8 +61,9 @@ catalog boundaries, saved decisions and measurable registry quality.
 [Stages 01–05](docs/v0.22.0-integrity.md) have local regression coverage.
 The [stage 06 review](docs/v0.22.0-stage06.md) traces 670 distinct IDs.
 [Stage 07](docs/v0.22.0-stage07.md) adds coverage previews and private
-execution counts across clients. Stage 08 will bind each evaluated
-observation to its input before the next independent comparison.
+execution counts across clients. [Stage 08](docs/v0.22.0-stage08.md) binds each
+observation to its input. Stage 09 will freeze an independent synthetic
+comparison before candidate results are examined.
 
 - [Core and retention audit](docs/v0.22.0-core-audit.md)
 - [Catalog scope across clients](docs/v0.22.0-scope-audit.md)

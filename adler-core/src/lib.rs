@@ -148,6 +148,8 @@ pub mod executor;
 mod history;
 mod identity;
 pub mod integrity;
+#[cfg(test)]
+mod observations08;
 mod permute;
 mod profile;
 mod registry;

@@ -76,6 +76,14 @@ response controls from 180 saved cases and 40 related variants. Review
 source lineage, eligibility, denominators and every changed reason before
 updating a pinned result. A missing observation or failed run blocks CI.
 
+### Check v0.22.0 observation binding
+
+Run `python3 bench/registry-quality/lab08.py --check` from the repository
+root. This runs the two test-only Rust adapters, including permutations,
+missing and stale observations and independent schema and time checks.
+See [stage 08](../../docs/v0.22.0-stage08.md) for the frozen source
+revision index and the separate legacy comparison.
+
 ### Check uncertainty across clients
 
 Run the [stage 07 probe](../../docs/v0.21.0-stage07.md) from the repository

@@ -73,6 +73,8 @@ mod execution;
 #[cfg(test)]
 mod history_bench;
 pub mod history_store;
+#[cfg(test)]
+mod observations08;
 mod redacted;
 pub mod replay;
 pub use redacted::RedactedReport;

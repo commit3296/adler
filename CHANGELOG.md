@@ -11,6 +11,10 @@ pre-1.0 bump rules.
 
 ### Added
 
+- [Input-bound offline evaluation](docs/v0.22.0-stage08.md) checks
+  payload digests and saved report revisions across four input orders.
+  The historical comparison remains reproducible separately.
+
 - [Offline coverage previews](docs/v0.22.0-stage07.md) in CLI, Web and MCP.
   Use `--coverage ru` for Russian or `--coverage --format json` for counts.
 
