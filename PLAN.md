@@ -65,6 +65,8 @@ execution counts across clients. [Stage 08](docs/v0.22.0-stage08.md) binds each
 observation to its input. [Stage 09](docs/v0.22.0-stage09.md) freezes 120 synthetic
 observations from 40 fictional directories. [Stage 10](docs/v0.22.0-stage10.md)
 found no decision regressions or evidence of higher accuracy.
+[Stage 11](docs/v0.22.0-stage11.md) prepares a versioned quality preview.
+The release rehearsal and publication decision remain open.
 
 - [Core and retention audit](docs/v0.22.0-core-audit.md)
 - [Catalog scope across clients](docs/v0.22.0-scope-audit.md)

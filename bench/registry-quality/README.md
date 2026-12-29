@@ -395,3 +395,10 @@ the stored pairs, recompute the per-suite tables and replay the candidate
 on the stage 09 fixtures offline. Omit `--live` for a Python-only check.
 The first-use receipt is committed. Use the [full replay instructions](../../docs/v0.22.0-stage10.md)
 to regenerate the pairs from the tagged sources and pinned release binary.
+
+## v0.22.0 aggregate preview
+
+Run `python3 bench/registry-quality/quality11.py --check` to regenerate and
+compare all six sections against the pinned archive. See [stage 11](../../docs/v0.22.0-stage11.md)
+for the two clean builds, reference tool versions, schema migration and rollback.
+The independent v0.21.0 generator continues to verify its own archive.

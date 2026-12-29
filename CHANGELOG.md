@@ -11,6 +11,9 @@ pre-1.0 bump rules.
 
 ### Added
 
+- [Quality preview](docs/v0.22.0-stage11.md) with review backlog,
+  evidence expiry, selection counts and paired offline results.
+
 - [Paired offline evaluation](docs/v0.22.0-stage10.md) reports decision
   coverage, abstentions and errors by family, reference class and split.
 

@@ -206,6 +206,19 @@ jobs:
           python3 bench/registry-quality/quality09.py --check --invariants "$RUNNER_TEMP/invariants.json"
           PYTHONHASHSEED=123 python3 bench/registry-quality/quality09.py --check
 
+      - name: Compare two clean v0.22 quality previews
+        shell: bash
+        run: |
+          set -euo pipefail
+          for seed in 11 2200; do
+            source_dir="$RUNNER_TEMP/quality-$seed"
+            mkdir "$source_dir"
+            git archive HEAD | tar -x -C "$source_dir"
+            PYTHONHASHSEED="$seed" python3 "$source_dir/bench/registry-quality/quality11.py" --preview > "$source_dir.json"
+          done
+          cmp "$RUNNER_TEMP/quality-11.json" "$RUNNER_TEMP/quality-2200.json"
+          cmp docs/evidence/v0.22.0/v0.22.0-preview.json "$RUNNER_TEMP/quality-11.json"
+
       - name: MCP stdio and HTTP probes
         env:
           ADLER_BIN: target/debug/adler
