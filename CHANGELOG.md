@@ -9,6 +9,23 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+### Changed
+
+- MCP uses the base catalog. Both CLI transports now reject custom
+  catalogs and startup filters before opening. Use tool filters within
+  that registry. Registry resources and health checks respect default
+  visibility. Web retries reject changed destinations and bundled rule
+  identities. Start a new scan if a saved row lacks the required identity.
+- Duplicate JSON members invalidate saved inputs and watch baselines.
+  Repeated fresh cache keys produce a miss. Conflicting prior revisions
+  produce the same `ambiguous_prior` warning in either order.
+- Automatic retention protects undated and incomplete records and
+  inconsistent summaries. Protected records can grow beyond 200 files.
+  See [storage and recovery](docs/privacy-retention.md).
+- Registry review now checks structured evidence, explicit subject
+  rosters and dated cohort fingerprints. See the
+  [offline comparison](docs/v0.22.0-integrity.md).
+
 ## [0.21.0](https://github.com/commit3296/adler/compare/v0.20.0...v0.21.0) - 2026-12-28
 
 ### Upgrade notes

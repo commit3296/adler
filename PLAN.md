@@ -58,8 +58,9 @@ in the [changelog](CHANGELOG.md) before publishing.
 
 The [v0.22.0 roadmap](docs/v0.22.0-roadmap.md) prioritizes reliable
 catalog boundaries, saved decisions and measurable registry quality.
-Begin with the baseline fixtures, then fix the P0 findings before
-reviewing the data and scoring a new synthetic comparison.
+[Stages 01–05](docs/v0.22.0-integrity.md) have local regression coverage.
+Next comes the stage 06 review of attribution, tags and policy exceptions.
+The evaluation adapter and a new independent comparison remain open.
 
 - [Core and retention audit](docs/v0.22.0-core-audit.md)
 - [Catalog scope across clients](docs/v0.22.0-scope-audit.md)

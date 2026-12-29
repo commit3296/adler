@@ -1,0 +1,72 @@
+{
+  "cache": {
+    "identical": {
+      "kind": "not_found",
+      "origin": "fresh",
+      "requests": 1
+    },
+    "negative_first": {
+      "kind": "not_found",
+      "origin": "fresh",
+      "requests": 1
+    },
+    "no_cache": {
+      "kind": "not_found",
+      "origin": "fresh",
+      "requests": 1
+    },
+    "positive_first": {
+      "kind": "not_found",
+      "origin": "fresh",
+      "requests": 1
+    },
+    "seed_200": {
+      "kind": "found",
+      "origin": "fresh",
+      "requests": 1
+    },
+    "seed_404": {
+      "kind": "not_found",
+      "origin": "fresh",
+      "requests": 1
+    },
+    "third_repeat": {
+      "kind": "not_found",
+      "origin": "fresh",
+      "requests": 1
+    },
+    "warm": {
+      "kind": "found",
+      "origin": "reused",
+      "requests": 0
+    }
+  },
+  "history": {
+    "complete": 1,
+    "epoch": 1,
+    "found": "found",
+    "found_then_not_found": "rejected",
+    "not_found_then_found": "rejected",
+    "partial": 0,
+    "prior_a": [],
+    "prior_ab": [
+      "ambiguous_prior"
+    ],
+    "prior_b": [
+      "rule_changed"
+    ],
+    "prior_ba": [
+      "ambiguous_prior"
+    ],
+    "undated": 0,
+    "wrong_summary": 0,
+    "zero": 0
+  },
+  "scope": [
+    "disabled",
+    "empty",
+    "filtered",
+    "restricted",
+    "single"
+  ]
+}
