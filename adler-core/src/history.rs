@@ -124,7 +124,7 @@ pub(crate) fn comparable_prior<'a>(
     let mut matches = rows
         .iter()
         .filter(|row| match (&row.provenance, &current.provenance) {
-            (Some(a), Some(b)) => a.site_id == b.site_id,
+            (Some(a), Some(b)) => a.site_id.trim() == b.site_id.trim(),
             _ => row.site == current.site,
         });
     let Some(previous) = matches.next() else {

@@ -107,6 +107,7 @@ fn execution_overview(
         Language::En => en,
         Language::Ru => ru,
     };
+    writeln!(out, "{}", tr("Saved execution", "Сохранённая проверка"))?;
     for (label, count) in [
         (tr("Selected sites", "Выбрано сайтов"), scope.selected),
         (tr("Conclusive", "Однозначный результат"), scope.completed),
@@ -114,8 +115,12 @@ fn execution_overview(
             tr("Unresolved", "Без однозначного результата"),
             scope.unresolved,
         ),
-        (tr("Cancelled", "Отменено"), scope.cancelled),
-        (tr("Unreturned", "Ответ не получен"), scope.unreturned),
+        (
+            tr("Missing results", "Нет результата"),
+            scope.cancelled + scope.unreturned,
+        ),
+        (tr("  Cancelled", "  Отменено"), scope.cancelled),
+        (tr("  Unreturned", "  Ответ не получен"), scope.unreturned),
     ] {
         writeln!(out, "{label} {count}")?;
     }
@@ -134,6 +139,9 @@ fn execution_overview(
         ExecutionStatus::Finished => tr("Finished", "Завершено"),
     };
     writeln!(out, "{status}")?;
+    if scope.source_interrupted {
+        writeln!(out, "{}", tr("Interrupted scan", "Проверка прервана"))?;
+    }
     Ok(())
 }
 
@@ -167,6 +175,17 @@ fn overview(report: &InvestigationReport, language: Language, out: &mut impl Wri
     )?;
     if let Some(scope) = report.execution {
         execution_overview(scope, language, out)?;
+    }
+    if let Some(count) = report.history_directory_skipped {
+        writeln!(
+            out,
+            "{} {}",
+            tr(
+                "Skipped entries across the history directory",
+                "Пропущено записей во всём каталоге истории"
+            ),
+            count
+        )?;
     }
     if report.undated {
         writeln!(
@@ -338,6 +357,7 @@ mod tests {
             request_context: None,
             undated: false,
             interrupted: false,
+            source_status: None,
             summary_mismatch: false,
             integrity: None,
             site_count: outcomes.len(),
@@ -365,15 +385,25 @@ mod tests {
             row
         })
         .collect::<Vec<_>>();
-        let report = InvestigationReport::from_scan("fixture", &outcomes, Vec::new());
-        for (lang, label) in [
-            (Language::En, "No conclusive evidence"),
-            (Language::Ru, "Недостаточно данных для вывода"),
+        let mut report = InvestigationReport::from_scan("fixture", &outcomes, Vec::new());
+        report.history_directory_skipped = std::num::NonZeroUsize::new(2);
+        for (lang, label, warning) in [
+            (
+                Language::En,
+                "No conclusive evidence",
+                "history directory 2",
+            ),
+            (
+                Language::Ru,
+                "Недостаточно данных для вывода",
+                "каталоге истории 2",
+            ),
         ] {
             let mut bytes = Vec::new();
             overview(&report, lang, &mut bytes).unwrap();
             let text = String::from_utf8(bytes).unwrap();
             assert!(text.contains(label));
+            assert!(text.contains(warning));
             assert!(!text.contains("privateMarker"));
         }
         let raw = serde_json::to_string(&report).unwrap();
@@ -522,12 +552,18 @@ No limitations recorded.
             let mut output = Vec::new();
             run_report_scan(Some(dir), id, ReportFormat::Json, &mut output).map(|()| output)
         };
-        let expected = report("current").unwrap();
+        let mut expected: serde_json::Value =
+            serde_json::from_slice(&report("current").unwrap()).unwrap();
+        assert!(expected.get("history_directory_skipped").is_none());
         std::fs::copy(dir.join("old.json"), dir.join("copy.json")).unwrap();
         old.scan_id = ScanId::from("future".to_owned());
         old.schema_version = 99;
         std::fs::write(dir.join("future.json"), serde_json::to_vec(&old).unwrap()).unwrap();
-        assert_eq!(expected, report("current").unwrap());
+        expected["history_directory_skipped"] = serde_json::json!(2);
+        assert_eq!(
+            expected,
+            serde_json::from_slice::<serde_json::Value>(&report("current").unwrap()).unwrap()
+        );
         assert!(report("copy").unwrap_err().to_string().contains("filename"));
         assert!(report("future").unwrap_err().to_string().contains("99"));
     }

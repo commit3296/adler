@@ -31,6 +31,10 @@ pub struct InvestigationReport {
     /// Stored summary disagreed with the normalized outcomes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub summary_mismatch: bool,
+    /// Invalid or unreadable history entries across the directory at capture.
+    /// Omitted when none were skipped or no directory was consulted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history_directory_skipped: Option<std::num::NonZeroUsize>,
     /// Private diagnostics derived from the source outcomes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub integrity: Option<crate::integrity::Integrity>,
@@ -188,6 +192,7 @@ impl InvestigationReportBuilder {
             schema_version: INVESTIGATION_REPORT_SCHEMA_VERSION,
             undated: false,
             summary_mismatch: false,
+            history_directory_skipped: None,
             integrity: None,
             revision: None,
             username: self.username,

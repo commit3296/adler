@@ -1,0 +1,65 @@
+{
+  "candidate": {
+    "sha256": "ae81700e2a86446a620f9f9e80cbd799b4ef84306fcf71e6c107dd6ffd056287",
+    "source_base": "18d43f0a59caea94be44c93d199417c4f219f93a",
+    "version": "adler 0.22.0"
+  },
+  "coverage": {
+    "base": {
+      "cases": 21,
+      "plateau": 32,
+      "states": {
+        "all_blocked": 9,
+        "empty": 1,
+        "partial": 8,
+        "rank_empty": 2,
+        "unblocked": 1
+      }
+    },
+    "combined": {
+      "cases": 20,
+      "plateau": 40,
+      "states": {
+        "all_blocked": 8,
+        "empty": 1,
+        "partial": 8,
+        "rank_empty": 1,
+        "unblocked": 2
+      }
+    },
+    "custom_cases": 6,
+    "history_writes": 0,
+    "old_interpretation_rejected": true,
+    "private_cases": 6,
+    "public_fields": 6,
+    "replay_exact": true,
+    "report_schema": 6,
+    "schema_version": 2
+  },
+  "docs_fallback_sha256": "9373fee57a3ce0430e8271132cf3319f93355ba05bc3dfc6bf5d41a35eed8667",
+  "ephemeral_builds": 2,
+  "history": {
+    "interpretation": "saved_report_v6_points_v3_timeline_v3",
+    "previous_binary_checked": true,
+    "private_cases": 21,
+    "public_cases": 42,
+    "unchanged": true
+  },
+  "history_compat_builds": 2,
+  "restoration": {
+    "changed_rejected": true,
+    "files_restored": 13,
+    "missing_rejected": true,
+    "native_writes_preserved": 2,
+    "report_schema": 6,
+    "saved_schema": 5,
+    "stable_export_exact": true
+  },
+  "schema_version": 1,
+  "stable": {
+    "sha256": "7c15d9a7acdfb1507986527678633ee276f5ac9a4d8628e8fafc267cd3eb2f45",
+    "source_base": "18d43f0a59caea94be44c93d199417c4f219f93a",
+    "version": "adler 0.22.0"
+  },
+  "stage10_preview": true
+}

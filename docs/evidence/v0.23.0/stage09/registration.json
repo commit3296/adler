@@ -1,0 +1,102 @@
+{
+  "baseline_sha256": "418e0e0293bb1039655a64b6cda2e8914dadce03ae9dc8d539fcf7fbc3602e50",
+  "blind_set_opened": false,
+  "builds": {
+    "adapter_sha256": "be5cab0039b6bd834656f5b2325eb48faba832c5795287942b23d6bcdb1c4479",
+    "candidate_sha256": "ae81700e2a86446a620f9f9e80cbd799b4ef84306fcf71e6c107dd6ffd056287",
+    "candidate_status": "local working tree, final revision pending",
+    "decision_sha256": "79963adcaf9a21491382eecc492795ccd66b1cdccd3a061db0c7e118f5f6a832",
+    "features": [
+      "impersonate"
+    ],
+    "lockfile_sha256": "a32c4bb77fd34e933b51060363f2ea364de2c02c32c648d8218b9925480028e4",
+    "stable_sha256": "7c15d9a7acdfb1507986527678633ee276f5ac9a4d8628e8fafc267cd3eb2f45",
+    "target": "aarch64-apple-darwin"
+  },
+  "design": {
+    "confidence": 0.95,
+    "delta": "candidate minus baseline",
+    "eligible": 1560,
+    "endpoints": {
+      "decision_coverage": {
+        "alternative": 0,
+        "bound": "lower_above",
+        "discordance": 0.05,
+        "margin": -0.03,
+        "minimum_groups": 437,
+        "reference": "binary"
+      },
+      "false_positive_rate": {
+        "alternative": 0,
+        "bound": "upper_below",
+        "discordance": 0.02,
+        "margin": 0.02,
+        "minimum_groups": 393,
+        "reference": "absent"
+      },
+      "recall": {
+        "alternative": 0.08,
+        "bound": "lower_above",
+        "discordance": 0.12,
+        "margin": 0.02,
+        "minimum_groups": 248,
+        "reference": "present"
+      }
+    },
+    "inference": "Paired 95% intervals by source component. Sparse or degenerate results block claims.",
+    "limitations": "No joint or stratum power guarantee. Eligible IDs need not be independent.",
+    "marginal_power": 0.8,
+    "minimum_per_stratum_per_binary_reference": 10,
+    "planning": "Paired normal approximation. Assumed discordance and effects are design inputs.",
+    "primary": "recall",
+    "recruitment": "Invite across all strata, including unranked IDs with tag gaps.",
+    "selection": "Lowest SHA256 of canonical [stage09, id] per resolved blind component, then id.",
+    "source": "18d43f0a59caea94be44c93d199417c4f219f93a",
+    "strata": {
+      "ranked": {
+        "count": 39,
+        "ids_sha256": "b876812f54d880793357ae585f87500e058fd645f0910b73410fcd320b0b355e",
+        "rules_sha256": "c8109f23a118226ac0ee75e8c72874f33dffdaa698dfa77eaf5d365e17a2469e"
+      },
+      "unranked_tag_gap": {
+        "count": 399,
+        "ids_sha256": "81e2309687636c39243cf255db0ed1c3276727de5dd82d0fed1c29cd6c73adcd",
+        "rules_sha256": "1a108801aef5d8d5731950cb83b4f07af4e815aa27bdfc4d40f29df1ae598027"
+      },
+      "unranked_tagged": {
+        "count": 1122,
+        "ids_sha256": "634e6d2476914544750a02e9e97004ff560ecf0e11c3a5fe76ea06e684742d44",
+        "rules_sha256": "154a6b8f054628031f1461947e35f66187834d3d05426e6fdeede831cf082956"
+      }
+    },
+    "strata_rule": "Rank first. Among unranked IDs, a gap means zero non-source tags.",
+    "stratum_guardrails": {
+      "decision_coverage_lower_above": -0.03,
+      "false_positive_rate_upper_below": 0.02,
+      "recall_lower_above": -0.03
+    },
+    "weights": "One unit per selected component. No extrapolation beyond this volunteer panel."
+  },
+  "intake_open": false,
+  "privacy": {
+    "minimum_cell": 5,
+    "retention": "delete on withdrawal or before use on deadline",
+    "suppression": "withhold linked counts together"
+  },
+  "protocol_sha256": "3f950e8eee4913d33ce8b22481c8ed0ff0411c757f96957c19d7bc4cf3e40c4a",
+  "registered_on": "2026-12-29",
+  "schema_version": 1,
+  "tools": {
+    "blind23.py": "03ebd47bcfced7b360a0995a5b2f4f633d823216b49d512b1ef23b02a4655662",
+    "consent23.py": "49131d77483b5164e65a903add5dfd5daf5cc49f679640a87332ccdf79cbe362",
+    "design23.py": "b8bc197bab038c9cf9a5e73b41fd883ea2a3e4c8da7ebdcf2c21870bf2af7e64",
+    "panel23.py": "2ba8a5cfb9be82c9ecfcc9d872f929d055705b674d62a71301ba6216629f30a0"
+  },
+  "window": {
+    "development": "before start",
+    "end": "2027-03-31",
+    "evidence": "same day as snapshot",
+    "start": "2027-01-01",
+    "timezone": "UTC"
+  }
+}

@@ -9,7 +9,7 @@ class PairedTests(unittest.TestCase):
         common = dict(isolated=True, samples=41, warmup=3, timeouts=0, complete=True,
                       fixture={"fixture_sha256": p.history08.DIGEST}, machine={"cpu": "local"})
         builds = {k: dict(version=f"adler {v}\ntarget: same\nfeatures: impersonate", sha256=k)
-                  for k, v in zip(p.ARMS, ("0.21.0", "0.22.0-rc.1"))}
+                  for k, v in zip(p.ARMS, ("0.22.0", "0.23.0-rc.1"))}
 
         def samples():
             return [dict(run=i, total_ms=100, save_prune_ms=100, direct_ms=100) for i in range(4, 45)]
@@ -39,6 +39,12 @@ class PairedTests(unittest.TestCase):
         self.assertFalse(p.budget(self.reads, self.saves)["within_budget"])
         self.saves["runs"][0]["samples"].pop()
         with self.assertRaises(ValueError):
+            p.budget(self.reads, self.saves)
+
+    def test_no_prior_release_decision(self):
+        for arm, version in zip(p.ARMS, ("0.21.0", "0.22.0-rc.1")):
+            self.reads["binaries"][arm]["version"] = f"adler {version}\ntarget: same\nfeatures: impersonate"
+        with self.assertRaisesRegex(ValueError, "wrong build"):
             p.budget(self.reads, self.saves)
 
     def test_timeout(self):

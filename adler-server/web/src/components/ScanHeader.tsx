@@ -198,6 +198,7 @@ export const ScanHeader: Component<Props> = (p) => {
             </div>
             <Show when={!store.diff && store.scan?.execution}>
                 {(execution) => {
+                    const missing = () => execution().cancelled + execution().unreturned;
                     const valid = () => {
                         const e = execution();
                         const parts = [e.completed, e.unresolved, e.cancelled, e.unreturned];
@@ -211,6 +212,9 @@ export const ScanHeader: Component<Props> = (p) => {
                                 {valid() ? t("scopeDetails") : t("checkCounts")}
                                 <Show when={valid() && execution().unresolved > 0}>
                                     {" · "}{t("unresolvedChecks")} {count(execution().unresolved)}
+                                </Show>
+                                <Show when={valid() && execution().status !== "running" && missing() > 0}>
+                                    {" · "}{t("missingResults")} {count(missing())}
                                 </Show>
                             </summary>
                             <Show when={valid()}>

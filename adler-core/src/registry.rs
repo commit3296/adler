@@ -81,6 +81,16 @@ impl SiteFilter {
     }
 
     fn apply_inner(&self, sites: &[Site], disabled_mode: DisabledMode) -> Vec<Site> {
+        let mut filtered = self.matching(sites, disabled_mode);
+        self.apply_rank(&mut filtered);
+        filtered
+    }
+
+    pub(crate) fn before_rank(&self, sites: &[Site]) -> Vec<Site> {
+        self.matching(sites, DisabledMode::Exclude)
+    }
+
+    fn matching(&self, sites: &[Site], disabled_mode: DisabledMode) -> Vec<Site> {
         let include: Vec<String> = self.include.iter().map(|s| s.to_lowercase()).collect();
         let exclude: Vec<String> = self.exclude.iter().map(|s| s.to_lowercase()).collect();
         let want_tags: Vec<String> = self.tags.iter().map(|s| s.to_lowercase()).collect();
@@ -95,7 +105,7 @@ impl SiteFilter {
             drop_tags.push(nsfw_tag);
         }
 
-        let mut filtered: Vec<Site> = sites
+        sites
             .iter()
             .filter(|site| {
                 match disabled_mode {
@@ -119,13 +129,14 @@ impl SiteFilter {
                 included && !excluded && tagged && !tag_excluded
             })
             .cloned()
-            .collect();
+            .collect()
+    }
 
+    pub(crate) fn apply_rank(&self, filtered: &mut Vec<Site>) {
         if let Some(n) = self.top {
             filtered.retain(|s| s.popularity.is_some_and(|p| p <= n));
             filtered.sort_by_key(|s| s.popularity.unwrap_or(u32::MAX));
         }
-        filtered
     }
 }
 

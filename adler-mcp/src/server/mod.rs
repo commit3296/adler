@@ -8,6 +8,8 @@
 //! `list_resource_templates`) and prompts (`list_prompts` /
 //! `get_prompt`).
 
+#[cfg(test)]
+mod coverage_tests;
 mod prompts;
 mod resources;
 mod tools;
@@ -241,8 +243,9 @@ impl AdlerMcp {
     /// Returns a protocol error if embedded metadata cannot be read.
     #[tool(
         name = "catalog_coverage",
-        description = "Return aggregate catalog counts for scan filters, including policy blocks, \
-                       overlap, unknown metadata and an eligibility ceiling. No username or network required."
+        description = "Preview current catalog coverage offline (schema 2). Distinguish empty filters, \
+                       rank exclusions and policy blocks. The eligibility ceiling precedes input \
+                       checks. No username, network or saved history required."
     )]
     pub async fn catalog_coverage(
         &self,
@@ -252,8 +255,11 @@ impl AdlerMcp {
         let catalog = self.coverage_catalog;
         let unavailable = || rmcp::ErrorData::internal_error("catalog metadata unavailable", None);
         let value = tokio::task::spawn_blocking(move || {
-            let sites = registry.filter_with(&site_filter_from_scan(&filter));
-            adler_core::Coverage::for_selection(&sites, catalog)
+            adler_core::CoveragePreview::for_filter(
+                registry.sites(),
+                &site_filter_from_scan(&filter),
+                catalog,
+            )
         })
         .await
         .map_err(|_| unavailable())?
@@ -869,6 +875,16 @@ const ADLER_MCP_INSTRUCTIONS: &str = concat!(
     "registry of sites for the presence of a matching account.\n\n",
     "The CLI MCP server uses the embedded base catalog only. Registry resources use ",
     "default visibility. Tool filters apply within the configured registry.\n\n",
+    "Use `catalog_coverage` for the current catalog only. In schema 2, `ranked` and ",
+    "`unranked` count matches before `top`, a rank ceiling. A cutoff removes unranked ",
+    "entries and those counted by `above_top`. State `empty` means no enabled matches ",
+    "before that cutoff. `rank_empty` means the cutoff removed every match. ",
+    "`all_blocked`, `partial` and `unblocked` describe static policy blocks among ",
+    "`listed` entries. `eligible_ceiling` is an upper bound before input checks. ",
+    "For past scans use saved `execution` counts. The `selected` count partitions into ",
+    "`completed`, `unresolved`, `cancelled` and `unreturned`. A true `source_interrupted` ",
+    "retains an interruption alongside inconsistent scope counts. Legacy `total_probed` ",
+    "counts selected sites and can include sites blocked before any request.\n\n",
     "Tools: `catalog_coverage` (aggregate counts before a scan), `list_sites` (browse the registry by tag), `scan_username` (single-",
     "username scan with streaming progress notifications), `scan_batch` (sequential ",
     "multi-username scan), `doctor_check` (health probe for one named site), ",

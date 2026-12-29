@@ -10,9 +10,9 @@ fn adler() -> Command {
 
 #[test]
 fn coverage_reconciles_with_the_current_default_and_base_lists() {
-    for (flags, catalog, listed, plaintext, ceiling) in [
-        (&[][..], "combined", 2205, 638, 1560),
-        (&["--no-wmn"][..], "base", 1821, 629, 1185),
+    for (flags, catalog, listed, plaintext, ceiling, ranked) in [
+        (&[][..], "combined", 2205, 638, 1560, 40),
+        (&["--no-wmn"][..], "base", 1821, 629, 1185, 32),
     ] {
         let output = adler()
             .args(flags)
@@ -24,11 +24,13 @@ fn coverage_reconciles_with_the_current_default_and_base_lists() {
         assert_eq!(
             actual,
             json!({
-                "schema_version": 1, "catalog": catalog, "lineage": "bundled",
+                "schema_version": 2, "catalog": catalog, "lineage": "bundled",
+                "state": "partial", "top": null, "ranked": ranked,
+                "unranked": listed - ranked, "above_top": 0,
                 "listed": listed, "plaintext_blocked": plaintext,
                 "unsupported_constraints": 8, "overlap": 1,
                 "policy_blocked": listed - ceiling, "eligible_ceiling": ceiling,
-                "unknown_upstream": 304, "without_non_source_tag": 520,
+                "unknown_upstream": 279, "without_non_source_tag": 520,
                 "unknown_validation": listed
             })
         );
@@ -75,7 +77,8 @@ fn coverage_applies_the_same_filters_as_plain_listing_without_identifying_rows()
     assert_eq!(
         actual,
         json!({
-            "schema_version": 1, "catalog": "custom", "lineage": "unknown",
+            "schema_version": 2, "catalog": "custom", "lineage": "unknown",
+            "state": "partial", "top": null, "ranked": 2, "unranked": 0, "above_top": 0,
             "listed": 2, "plaintext_blocked": 1, "unsupported_constraints": 1,
             "overlap": 1, "policy_blocked": 1, "eligible_ceiling": 1,
             "unknown_upstream": 2, "without_non_source_tag": 1, "unknown_validation": 2
@@ -125,6 +128,119 @@ fn coverage_applies_the_same_filters_as_plain_listing_without_identifying_rows()
             "hidden",
         ] {
             assert!(!text.contains(private));
+        }
+    }
+    assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);
+}
+
+fn ranked_fixture(temp: &TempDir) -> std::path::PathBuf {
+    let path = temp.path().join("fixture.json");
+    std::fs::write(
+        &path,
+        r#"{"sites":[
+        {"name":"PrivateA","url":"https://a.invalid/{username}","tags":["group"],"popularity":2,
+         "signals":[{"kind":"status_found","codes":[200]}]},
+        {"name":"PrivateB","url":"http://b.invalid/{username}","tags":["group"],"popularity":7,
+         "signals":[{"kind":"status_found","codes":[200]}]},
+        {"name":"PrivateC","url":"https://c.invalid/{username}","tags":["group"],
+         "signals":[{"kind":"status_found","codes":[200]}]},
+        {"name":"PrivateD","url":"https://d.invalid/{username}","tags":["other"],"popularity":1,
+         "signals":[{"kind":"status_found","codes":[200]}]}
+    ]}"#,
+    )
+    .unwrap();
+    path
+}
+
+#[test]
+fn localized_previews_distinguish_rank_losses_from_policy_and_filter_losses() {
+    let temp = TempDir::new().unwrap();
+    let path = ranked_fixture(&temp);
+    for (flags, state, en, ru, [ranked, unranked, above, listed]) in [
+        (
+            ["--exclude", "Private"],
+            "empty",
+            "No enabled sites",
+            "Ни один активный сайт",
+            [0, 0, 0, 0],
+        ),
+        (
+            ["--top", "1"],
+            "rank_empty",
+            "rank cutoff removed",
+            "Фильтр рейтинга исключил",
+            [2, 1, 2, 0],
+        ),
+        (
+            ["--only", "PrivateB"],
+            "all_blocked",
+            "block every listed site",
+            "блокируют все сайты",
+            [1, 0, 0, 1],
+        ),
+        (
+            ["--top", "2"],
+            "unblocked",
+            "No listed sites are blocked",
+            "не блокируют сайты",
+            [2, 1, 1, 1],
+        ),
+        (
+            ["--top", "500"],
+            "partial",
+            "block some listed sites",
+            "блокируют часть сайтов",
+            [2, 1, 0, 2],
+        ),
+    ] {
+        let command = || {
+            let mut cmd = adler();
+            cmd.current_dir(temp.path())
+                .arg("--sites")
+                .arg(&path)
+                .arg("--scans-dir")
+                .arg(temp.path().join("history"))
+                .args(["--tag", "group"])
+                .args(flags);
+            cmd
+        };
+        let out = command()
+            .args(["--coverage", "--format", "json"])
+            .assert()
+            .success()
+            .stderr("");
+        let v: Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
+        assert_eq!(v["state"], state);
+        assert_eq!(v["ranked"], ranked);
+        assert_eq!(v["unranked"], unranked);
+        assert_eq!(v["above_top"], above);
+        assert_eq!(v["listed"], listed);
+        assert_eq!(
+            v["top"],
+            if flags[0] == "--top" {
+                json!(flags[1].parse::<u32>().unwrap())
+            } else {
+                Value::Null
+            }
+        );
+        for (language, label, unranked_label) in
+            [("en", en, "Unranked"), ("ru", ru, "Без рейтинга")]
+        {
+            let out = command()
+                .args(["--coverage", language])
+                .assert()
+                .success()
+                .stderr("")
+                .stdout(str::contains(label))
+                .stdout(str::contains(format!("{unranked_label}  {unranked}")));
+            let text = std::str::from_utf8(&out.get_output().stdout).unwrap();
+            assert!(!text.contains("Private") && !text.contains(".invalid"));
+            let plateau = if language == "en" {
+                "A higher --top value"
+            } else {
+                "увеличение --top"
+            };
+            assert_eq!(text.contains(plateau), flags == ["--top", "500"]);
         }
     }
     assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 1);

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "population": "v0.22.0 combined default after static blocks, before input checks",
+  "views": ["fixed baseline IDs", "full candidate with joins, exits and revision breaks"],
+  "reference": ["present", "absent", "indeterminate", "disputed"],
+  "outcome": ["found", "not_found", "uncertain", "missing"],
+  "eligibility": "Authorized sanitized offline snapshots with independent dated evidence, withdrawal and deletion terms. No raw material in Git.",
+  "review": "Two blinded reviewers. Label truth and answerability separately. Preserve disagreements and exclusions.",
+  "partition": "Group by shared source, contributor, template family and near duplicates across time. One blind use. No synthetic observations in panel support.",
+  "pairing": "Require identical input IDs, revisions, boundary and adapter digests across builds. Count missing outcomes and block claims on incomplete pairing.",
+  "metrics": {
+    "precision": "TP / definite positives with binary reference",
+    "recall": "TP / all present references including abstentions and missing",
+    "false_positive_rate": "FP / all absent references including abstentions and missing",
+    "decision_coverage": "definite decisions / binary references",
+    "representation": "distinct represented eligible IDs / eligible IDs"
+  },
+  "inference": "Paired 95% intervals clustered by independent source. Report strata, support, exclusions, abstentions, missing and unavailable denominators.",
+  "claim_gate": "Closed until stage 09 preregisters dates, sample size, strata, weights, primary endpoint, margins, power, privacy suppression and build digests before intake. No registry-wide extrapolation from volunteers."
+}

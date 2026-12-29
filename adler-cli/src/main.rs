@@ -106,7 +106,8 @@ pub(crate) struct Cli {
     pub(crate) username: Option<String>,
 
     /// Show aggregate coverage for the filtered selection without contacting sites.
-    /// Defaults to English. Use `--coverage ru` for Russian or `--format json` for counts.
+    /// Explains rank exclusions and static blocks in English or Russian (`--coverage ru`).
+    /// Use `--format json` for the schema 2 preview. Saved reports use their original scope.
     #[arg(
         long, value_enum, value_name = "LANG", num_args = 0..=1, default_missing_value = "en",
         conflicts_with_all = [
@@ -867,11 +868,11 @@ async fn run_with_client_or_registry(cli: Cli) -> Result<ExitCode> {
         include_nsfw: cli.nsfw,
         top: cli.top,
     };
-    let sites = registry.filter_with(&filter);
     if let Some(language) = cli.coverage {
-        coverage::write(&cli, &sites, language, &mut io::stdout().lock())?;
+        coverage::write(&cli, &registry, &filter, language, &mut io::stdout().lock())?;
         return Ok(ExitCode::SUCCESS);
     }
+    let sites = registry.filter_with(&filter);
     let catalog = registry.matches_with(&filter);
     if sites.is_empty() {
         let disabled = registry.disabled_matches_with(&filter);

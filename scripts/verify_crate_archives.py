@@ -44,7 +44,7 @@ def verify(path: Path, crate: str) -> None:
     expected["Cargo.toml.orig"] = ROOT / crate / "Cargo.toml"
     if crate == "adler-core":
         for name in [
-            "data/sites.json", "data/sites_wmn.json",
+            "data/sherlock.reviewed.json", "data/sites.json", "data/sites_wmn.json",
             "data/sites.provenance.json", "data/sites_wmn.provenance.json",
             "tests/fixtures/registry_metadata.json",
         ]:

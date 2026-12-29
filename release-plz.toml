@@ -1,13 +1,13 @@
 # release-plz configuration
 #
-# Drives the fully-automated release pipeline:
+# Drives the reviewed release pipeline.
 #   1. release-plz watches `main`; when commits since the last release
 #      include `feat:` / `fix:` (per `release_commits` below), it
 #      opens or updates a "Release PR" that bumps Cargo.toml versions
 #      and appends a new section to CHANGELOG.md.
-#   2. Merging the Release PR triggers `cargo publish` for each
-#      modified crate in dependency order and creates the matching
-#      GitHub Release.
+#   2. After merge and final checks, a maintainer dispatches release-plz
+#      with the reviewed main SHA to publish the crates in dependency
+#      order and create the matching GitHub Release.
 #   3. The GitHub Release publication then triggers
 #      `.github/workflows/release.yml`, which builds and attaches the
 #      platform binaries.

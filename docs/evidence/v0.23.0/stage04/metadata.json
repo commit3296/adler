@@ -1,0 +1,32 @@
+{
+  "accepted_local_imports": 13,
+  "accepted_sha256": "58715eab27ee1c17a28cfaecc5df4a9d893dca4dea12f2ff938fa85f26cbed59",
+  "accepted_with_tag_gap": 9,
+  "awaiting_maintainer": 13,
+  "binding": {
+    "filters": 295,
+    "inputs_sha256": "b969eb7715f16571152af220bd908b2eb67390ad45de35fd5e9d7ffa77d2416d",
+    "memberships_sha256": "794c41cfb647c7fb41b1ceb1a07ac72bd519bd030a50ce30488bc3f4e0b7b616",
+    "revision_changes": 0,
+    "selection_changes": 0
+  },
+  "by_import": {
+    "7fb76acd48744e2812539aa61b8ed7cb0a01a2f6": 1,
+    "9a1b9d021de0adb09f0fc7c31339ceb37bd71963": 5,
+    "c60d2b2bc5df638c4a55c201bf23c5ebec409082": 7
+  },
+  "commit": "18d43f0a59caea94be44c93d199417c4f219f93a",
+  "distinct_open": 666,
+  "ledger_changes": 0,
+  "notices": {
+    "LICENSE": "d0bb64a280d159e53e8a1ee69f0c48a7b22833ffac0b88900b4aa0e6181d57c5",
+    "LICENSE-CC-BY-SA-4.0": "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5",
+    "NOTICE.md": "fb9bf9721b9bfe76efff848cb66e40e9c1e201a9e0c2ca469468afbc151c3513"
+  },
+  "review_date": "2026-12-29",
+  "reviewer": "Codex offline metadata review",
+  "schema_version": 1,
+  "shipping_blanks": 360,
+  "unresolved": 347,
+  "unresolved_sha256": "3960abeafd36a79743e4579a6af3b46b3d41e309c0c2a7aed7e03baae7226679"
+}

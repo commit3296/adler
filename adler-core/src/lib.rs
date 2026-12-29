@@ -190,7 +190,7 @@ pub use confidence::{
     ConfidenceLabel, ConfidenceReason, ConfidenceScore, ObservationOrigin, Verification,
 };
 pub use correlate::{Cluster, CorrelationReport, LINK_THRESHOLD, correlate};
-pub use coverage::{Coverage, CoverageCatalog};
+pub use coverage::{Coverage, CoverageCatalog, CoveragePreview, CoverageState};
 pub use doctor::{DoctorReport, ExtractSuggestion, FixSuggestion};
 pub use error::{Error, Result};
 pub use escalation::{EscalationBudget, TransportTier};

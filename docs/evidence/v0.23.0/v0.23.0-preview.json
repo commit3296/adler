@@ -1,0 +1,286 @@
+{
+  "fallback": {
+    "schema_version": 2,
+    "sha256": "9373fee57a3ce0430e8271132cf3319f93355ba05bc3dfc6bf5d41a35eed8667",
+    "tag": "v0.22.0"
+  },
+  "reviewed_at": "2026-12-29",
+  "revision": "18d43f0a59caea94be44c93d199417c4f219f93a",
+  "revision_role": "base_of_local_working_tree",
+  "schema_version": 3,
+  "sections": {
+    "ledger": {
+      "base": 1821,
+      "blocked": 645,
+      "ceiling": 1560,
+      "combined": 2205,
+      "disabled": 65,
+      "overlap": 264,
+      "raw": 2575,
+      "restricted": 41,
+      "validation_unknown": 2575
+    },
+    "metadata": {
+      "applied": 25,
+      "awaiting_maintainer": 13,
+      "ceiling": {
+        "dual": 169,
+        "open": 489,
+        "rows": 1560,
+        "unknown_after": 269,
+        "unknown_before": 294,
+        "unresolved_origin": 257,
+        "without_non_source": 401,
+        "without_topic": 717
+      },
+      "default": {
+        "rows": 2205,
+        "unknown_after": 279,
+        "unknown_before": 304,
+        "without_non_source": 520,
+        "without_topic": 1250
+      },
+      "full_closures": 0,
+      "raw": {
+        "dual": 212,
+        "open": 666,
+        "rows": 2575,
+        "unknown_after": 335,
+        "unknown_before": 360,
+        "unresolved_origin": 322,
+        "without_non_source": 556,
+        "without_topic": 1363
+      },
+      "rule_changes": 0,
+      "selection_changes": 0
+    },
+    "panel": {
+      "as_of": "2026-12-29",
+      "baseline": {
+        "failed": 0,
+        "metrics": {
+          "conditional_error": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "decision_coverage": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "false_positive_rate": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "precision": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "recall": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          }
+        },
+        "missing": 0
+      },
+      "by_stratum": {
+        "ranked": {
+          "failed": 0,
+          "groups": 0,
+          "missing": 0
+        },
+        "unranked_tag_gap": {
+          "failed": 0,
+          "groups": 0,
+          "missing": 0
+        },
+        "unranked_tagged": {
+          "failed": 0,
+          "groups": 0,
+          "missing": 0
+        }
+      },
+      "candidate": {
+        "failed": 0,
+        "metrics": {
+          "conditional_error": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "decision_coverage": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "false_positive_rate": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "precision": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "recall": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          }
+        },
+        "missing": 0
+      },
+      "claims_allowed": false,
+      "counts": {
+        "accepted": 0,
+        "active": 0,
+        "adjudicated": 0,
+        "agreed": 0,
+        "disputed": 0,
+        "excluded": 0,
+        "expired": 0,
+        "invited": 0,
+        "offered": 0,
+        "related": 0,
+        "represented": 0,
+        "resolved": 0,
+        "withdrawn": 0
+      },
+      "eligible": 1560,
+      "gain_proven": false,
+      "groups": 0,
+      "limitations": [
+        "recall_underpowered",
+        "false_positive_rate_underpowered",
+        "decision_coverage_underpowered",
+        "insufficient_stratum_support"
+      ],
+      "live_accuracy": null,
+      "paired": {
+        "conditional_error": {
+          "delta": null,
+          "lower": null,
+          "reason": "undefined",
+          "upper": null
+        },
+        "decision_coverage": {
+          "delta": null,
+          "lower": null,
+          "reason": "undefined",
+          "upper": null
+        },
+        "false_positive_rate": {
+          "delta": null,
+          "lower": null,
+          "reason": "undefined",
+          "upper": null
+        },
+        "precision": {
+          "delta": null,
+          "lower": null,
+          "reason": "undefined",
+          "upper": null
+        },
+        "recall": {
+          "delta": null,
+          "lower": null,
+          "reason": "undefined",
+          "upper": null
+        }
+      },
+      "reason": "intake_not_opened",
+      "representation": 0.0,
+      "status": "insufficient_evidence"
+    },
+    "scope": {
+      "base_blocked": 636,
+      "base_ceiling": 1185,
+      "base_ranked": 32,
+      "base_ranked_ceiling": 31,
+      "blocked_tag_filters": 8,
+      "custom_lineage": "unknown",
+      "ranked": 40,
+      "ranked_ceiling": 39,
+      "selection_checks": 295,
+      "unranked": 2165
+    },
+    "synthetic": {
+      "decoded_response": {
+        "candidate_matches": 144,
+        "cases": 144,
+        "changed": 0,
+        "expected": {
+          "found": 48,
+          "not_found": 48,
+          "uncertain": 48
+        },
+        "missing": 0,
+        "stable_matches": 144
+      },
+      "executables": {
+        "candidate": "ae81700e2a86446a620f9f9e80cbd799b4ef84306fcf71e6c107dd6ffd056287",
+        "candidate_core": "8b8ef3f83b39fcc379996df376cd20b7254407cb644b49462b9f2cf6edb0c807",
+        "stable": "7c15d9a7acdfb1507986527678633ee276f5ac9a4d8628e8fafc267cd3eb2f45",
+        "stable_core": "c3c3807a5792f04ff8698fba43a05d7e223e07e564218f120278d499bef8a022"
+      },
+      "historical": {
+        "ambiguous": 2,
+        "gains": 0,
+        "groups": 10,
+        "losses": 0,
+        "missed": 1,
+        "required_abstentions": 2,
+        "scored": 8,
+        "votes": 12
+      },
+      "independent_support": 0,
+      "saved_also_skips": [
+        "response_decoding",
+        "signal_evaluation",
+        "aggregation"
+      ],
+      "saved_projection": {
+        "candidate_matches": 220,
+        "cases": 220,
+        "changed": 0,
+        "expected": {
+          "found": 40,
+          "not_found": 30,
+          "uncertain": 150
+        },
+        "missing": 0,
+        "stable_matches": 220,
+        "variants": 40
+      },
+      "skipped": [
+        "live_transport",
+        "browser",
+        "availability",
+        "independent_panel"
+      ],
+      "usage": "regression_only"
+    }
+  },
+  "sources": {
+    "docs/evidence/v0.23.0/stage01/baseline.json": "418e0e0293bb1039655a64b6cda2e8914dadce03ae9dc8d539fcf7fbc3602e50",
+    "docs/evidence/v0.23.0/stage04/metadata.json": "80842f9107b26ee81c48815a0ff29a2f3eeb6f5813e76d3594c1bf489bc21774",
+    "docs/evidence/v0.23.0/stage05/metadata.json": "d23657b81e9eacaad190384b03eaaf7a629d0b4a904a334e7a4f788962da4929",
+    "docs/evidence/v0.23.0/stage06/pilot.json": "19b1b8fc000ec65a7c658af1a5ba9daf84897e126b05cc198ff0870911a70b47",
+    "docs/evidence/v0.23.0/stage07/parity.json": "ac00807fe7498cf305e671261cfa9cf439b4672b6c09058a388d708c72a54b93",
+    "docs/evidence/v0.23.0/stage08/preflight.json": "731d44e40d64d1f5ba91ff1195bcc0542caf1c356d2cfbd4b37aa6dcc8596c9c",
+    "docs/evidence/v0.23.0/stage08/result.json": "3c39b435aecaeeac8abc5c1ac0d9af822a8c2a4ce334653f87fdbc82605460b2",
+    "docs/evidence/v0.23.0/stage08/reviews.json": "b6309b7117d6e12b80240eabe25280bed9fba4570f45b370b89260f9e28a05a4",
+    "docs/evidence/v0.23.0/stage09/panel.json": "d76df421d81c6159fcde7c0a4cb8cd24bec8ee3a3f1a6651e34fd72e36596be5",
+    "docs/evidence/v0.23.0/stage09/registration.json": "0fb10d5e356bc01636f35ffc1134daa7aebdb9d3064a6624cd6bb9aacd3157fe",
+    "docs/evidence/v0.23.0/stage10/builds.json": "f6a427e00e9f9ee1c0eeacebc161fb24d21f3465128fddbe70c0de82f1544300",
+    "docs/evidence/v0.23.0/stage10/comparison.json": "44de177f530d0e8399b97d8ac4d948ebc23df920fb4c99b29c41bc02c53e08b9",
+    "docs/evidence/v0.23.0/stage10/rehearsal.json": "b1892762b2c891cff5510615b314676e7c2c374c4861327e7fd77facf3e8b371"
+  },
+  "status": "preview",
+  "tag": "v0.23.0"
+}

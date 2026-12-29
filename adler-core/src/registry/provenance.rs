@@ -161,10 +161,28 @@ impl Ledger {
     /// # Errors
     /// Returns the decoder error if the embedded artifact is malformed.
     pub fn bundled(source: Source) -> serde_json::Result<Self> {
-        serde_json::from_str(match source {
+        let mut ledger: Self = serde_json::from_str(match source {
             Source::Base => include_str!("../../data/sites.provenance.json"),
             Source::WhatsMyName => include_str!("../../data/sites_wmn.provenance.json"),
-        })
+        })?;
+        if source == Source::Base {
+            // Keep attribution separate from searchable tags and rule definitions.
+            let reviewed = serde_json::from_str(include_str!("../../data/sherlock.reviewed.json"))?;
+            ledger.apply_review(&reviewed);
+        }
+        Ok(ledger)
+    }
+
+    fn apply_review(&mut self, reviewed: &std::collections::HashMap<&str, &str>) {
+        for row in &mut self.rows {
+            if row.upstream.is_none()
+                && row.disposition == Disposition::Default
+                && !row.restricted
+                && reviewed.get(row.id.as_str()).copied() == Some(row.rule_revision.as_str())
+            {
+                row.upstream = Some("sherlock".into());
+            }
+        }
     }
 
     /// Resolve a current or historical display name within this input only.
@@ -186,6 +204,39 @@ mod tests {
     use super::*;
     use crate::Registry;
     use std::collections::{HashMap, HashSet};
+
+    #[test]
+    fn attribution_is_revision_bound_and_never_replaces_an_existing_source() {
+        let mut raw: Ledger =
+            serde_json::from_str(include_str!("../../data/sites.provenance.json")).unwrap();
+        let effective = Ledger::bundled(Source::Base).unwrap();
+        let changed: Vec<_> = raw
+            .rows
+            .iter()
+            .zip(&effective.rows)
+            .enumerate()
+            .filter_map(|(i, (a, b))| (a.upstream != b.upstream).then_some(i))
+            .collect();
+        assert_eq!(changed.len(), 25);
+        for &i in &changed {
+            assert!(raw.rows[i].upstream.is_none());
+            assert_eq!(effective.rows[i].upstream.as_deref(), Some("sherlock"));
+            assert_eq!(raw.rows[i].rule_revision, effective.rows[i].rule_revision);
+            assert!(effective.rows[i].validation.is_none());
+        }
+        let reviewed =
+            serde_json::from_str(include_str!("../../data/sherlock.reviewed.json")).unwrap();
+        raw.rows[changed[0]].rule_revision.push('x');
+        raw.rows[changed[1]].upstream = Some("existing".into());
+        raw.rows[changed[2]].restricted = true;
+        raw.rows[changed[3]].disposition = Disposition::Disabled;
+        raw.rows[changed[4]].id.push('x');
+        raw.apply_review(&reviewed);
+        assert_eq!(raw.rows[changed[1]].upstream.as_deref(), Some("existing"));
+        for n in [0, 2, 3, 4] {
+            assert!(raw.rows[changed[n]].upstream.is_none());
+        }
+    }
 
     #[test]
     fn bundled_decisions_agree_with_resolved_registry() {

@@ -83,11 +83,13 @@ pub fn render_investigation_report_html(report: &InvestigationReport) -> String 
 fn projection_warnings(report: &InvestigationReport) -> impl Iterator<Item = &'static str> {
     [
         match report.execution.map(|counts| counts.status) {
-            Some(ExecutionStatus::Incomplete) => Some("Incomplete scope. The saved site counts do not reconcile."),
+            Some(ExecutionStatus::Incomplete) => Some("Incomplete scope. The source marks this run incomplete or the saved counts do not reconcile."),
             Some(ExecutionStatus::Interrupted) => Some("Interrupted scan. Cancelled sites have no result."),
             Some(ExecutionStatus::Running) => Some("Scan in progress. More results may arrive."),
             Some(ExecutionStatus::Finished) | None => None,
         },
+        report.execution.filter(|counts| counts.source_interrupted).map(|_| "Interrupted scan. Cancelled sites have no result."),
+        report.history_directory_skipped.map(|_| "Some history entries in this directory were invalid or unreadable. They may concern other subjects."),
         report.integrity.as_ref().map(|_| "Review saved outcomes. Duplicate rows, invalid evidence or incompatible rules affect comparability."),
         report
             .undated
@@ -1017,6 +1019,7 @@ mod tests {
     #[test]
     fn projection_diagnostics_and_legacy_points_are_visible_in_both_formats() {
         let mut source = report();
+        source.history_directory_skipped = std::num::NonZeroUsize::new(2);
         source.undated = true;
         source.summary_mismatch = true;
         let score = &mut source.found_accounts[0].confidence;
@@ -1029,6 +1032,7 @@ mod tests {
         ] {
             assert!(text.contains("Observation date unknown"));
             assert!(text.contains("Stored totals differed"));
+            assert!(text.contains("history entries in this directory"));
             assert!(text.contains("unsupported source model 500"));
             assert!(
                 text.contains("verification unknown, reused observation, legacy score 99 points")

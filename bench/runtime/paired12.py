@@ -15,10 +15,10 @@ ROUNDS = (1, 2, 3)
 
 def validate(builds):
     measure.check_compatible(builds)
-    for arm, versions in (("baseline", {"adler 0.21.0"}),
-                          ("candidate", {"adler 0.22.0-rc.1", "adler 0.22.0"})):
-        banner = builds[arm]["version"].splitlines()
-        require(banner[0] in versions and banner[-1] == "features: impersonate", "wrong build")
+    banners = [builds[arm]["version"].splitlines() for arm in ARMS]
+    require(all(b[-1] == "features: impersonate" for b in banners), "wrong features")
+    require(banners[0][0] == "adler 0.22.0" and
+            banners[1][0] in ("adler 0.23.0-rc.1", "adler 0.23.0"), "wrong build")
     require(builds["baseline"]["sha256"] != builds["candidate"]["sha256"], "same CLI")
 
 
@@ -78,6 +78,8 @@ def run(args):
     history08.checkpoint(args.output / "budget.json", result)
     print(json.dumps(dict(comparisons=len(result["comparisons"]), missed=result["missed"],
                           within_budget=result["within_budget"])))
+    if not result["within_budget"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

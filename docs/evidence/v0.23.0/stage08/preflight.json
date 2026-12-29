@@ -1,0 +1,46 @@
+{
+  "adapters": {
+    "bridge_sha256": "be5cab0039b6bd834656f5b2325eb48faba832c5795287942b23d6bcdb1c4479",
+    "votes_sha256": "cb807783d038f44cb6a7dce3798fd590f7a98de5ea59144eac40eff877a1fe84"
+  },
+  "base_source": "18d43f0a59caea94be44c93d199417c4f219f93a",
+  "design": {
+    "balanced_fields": [
+      "status",
+      "final_url",
+      "body",
+      "username",
+      "signals"
+    ],
+    "cases": 144,
+    "families": 4,
+    "parents": 16,
+    "sha256": "141755d83f55818d8b5eec87f736d29cbeff409f232e7055cf24488cff34495f",
+    "splits": {
+      "development": 72,
+      "sealed": 72
+    }
+  },
+  "historical_pairs_sha256": "fd1c16ec90aff8c98cba6b91519a518f438529cfa3cb62bb3d27dc3c8816f547",
+  "missing_rejected": true,
+  "policy": {
+    "approved_correction_passed": true,
+    "archived": {
+      "ambiguous": 2,
+      "changes": {},
+      "gains": 0,
+      "groups": 10,
+      "losses": 0,
+      "scored": 8,
+      "violations": []
+    },
+    "contradictory_decisions_rejected": true,
+    "policy": "votes-v1-candidate-23",
+    "policy_sha256": "af415f775633a76c59493c8dd6be55c31cda9111bd8bf347f580b8906ee1a3e0",
+    "unreviewed_rejected": true
+  },
+  "schema_version": 1,
+  "stale_rejected": true,
+  "status_only_max": 48,
+  "status_only_rejected": true
+}

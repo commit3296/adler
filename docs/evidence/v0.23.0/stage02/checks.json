@@ -1,0 +1,24 @@
+{
+  "base_revision": "18d43f0a59caea94be44c93d199417c4f219f93a",
+  "candidate": "local working tree",
+  "input_sha256": {
+    "adler-core/src/execution.rs": "cee5a56877641b9a7f485420c5cf54601e6998d0aa1b668b744f5257ede0434b",
+    "adler-server/src/execution.rs": "f7a13dc708b5d6f3afd5c1dd824780657844492f3cf3691132e2bf7b9408cd18"
+  },
+  "tests": [
+    {
+      "command": "cargo test --offline --locked -p adler-server --lib",
+      "passed": 127,
+      "failed": 0,
+      "ignored": 4
+    },
+    {
+      "command": "cd adler-server/web && npm run typecheck && npm run unit",
+      "typecheck": "passed",
+      "passed": 57,
+      "failed": 0
+    }
+  ],
+  "finding": "The first server run exposed an undercount in split catalogs. The writer now counts enabled sites and parked entries separately.",
+  "decision": "Local regression checks passed on synthetic files and loopback fixtures."
+}

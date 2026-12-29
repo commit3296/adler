@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use crate::{PersistedScan, build_investigation_report, history_store};
 
 const POLICY: &str = "earlier_dated_same_username_then_id_v1";
-const INTERPRETATION: &str = "saved_report_v6_points_v3_timeline_v2";
+const INTERPRETATION: &str = "saved_report_v6_points_v3_timeline_v3";
 
 #[derive(Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -110,7 +110,8 @@ pub fn capture(dir: &Path, id: &str) -> io::Result<(InvestigationReport, Manifes
     }
     inputs.sort_unstable_by(|a, b| a.0.id.cmp(&b.0.id));
     let (prior, scans): (Vec<_>, Vec<_>) = inputs.into_iter().unzip();
-    let report = build_investigation_report(current, &scans);
+    let mut report = build_investigation_report(current, &scans);
+    report.history_directory_skipped = std::num::NonZeroUsize::new(excluded.invalid_or_unreadable);
     let manifest = Manifest {
         version: 1,
         interpretation: INTERPRETATION.into(),
@@ -167,7 +168,8 @@ impl Manifest {
             }
             scans.push(scan);
         }
-        let report = build_investigation_report(current, &scans);
+        let mut report = build_investigation_report(current, &scans);
+        report.history_directory_skipped = std::num::NonZeroUsize::new(self.skipped());
         if digest(&serde_json::to_vec(&report)?) != self.report_sha256 {
             return Err(invalid("incomplete replay: report digest mismatch"));
         }
@@ -180,6 +182,55 @@ mod tests {
     use super::*;
 
     const ORIGINAL: &str = r#"{"scan_id":"case","username":"fixture","created_at_ms":123,"extra":{"kept":true},"outcomes":[{"site":"Example","url":"https://example.invalid/fixture","kind":"found","elapsed_ms":1}]}"#;
+
+    #[test]
+    fn directory_skips_are_private_and_frozen_at_capture() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = root.join("case.json");
+        fs::write(&path, ORIGINAL).unwrap();
+        let scan = history_store::read_scan(root, "case").unwrap();
+        let (clean, _) = history_store::saved_report(root, scan.clone()).unwrap();
+        assert!(
+            serde_json::to_value(&clean)
+                .unwrap()
+                .get("history_directory_skipped")
+                .is_none()
+        );
+        let redacted = |report: &InvestigationReport| {
+            serde_json::to_value(crate::RedactedReport::from(report)).unwrap()
+        };
+        for count in 1..=2 {
+            let name = format!("private{count}.json");
+            fs::write(root.join(&name), "{").unwrap();
+            let (report, skips) = history_store::saved_report(root, scan.clone()).unwrap();
+            assert_eq!(skips, count);
+            assert_eq!(report.revision, clean.revision);
+            assert_eq!(redacted(&report), redacted(&clean));
+            assert_eq!(
+                serde_json::to_value(&report).unwrap()["history_directory_skipped"],
+                count
+            );
+            assert!(!serde_json::to_string(&report).unwrap().contains(&name));
+            let (captured, mut manifest) = capture(root, "case").unwrap();
+            assert_eq!(captured, report);
+            fs::remove_file(root.join(&name)).unwrap();
+            assert_eq!(manifest.replay(root).unwrap(), report);
+            manifest.excluded.invalid_or_unreadable = 0;
+            assert!(manifest.replay(root).is_err());
+            fs::write(root.join(name), "{").unwrap();
+        }
+        let missing = root.join("gone");
+        assert!(
+            history_store::read_history(&missing)
+                .unwrap()
+                .records
+                .is_empty()
+        );
+        assert!(history_store::saved_report(&missing, scan.clone()).is_err());
+        assert!(history_store::saved_report(&path, scan).is_err());
+        assert_eq!(fs::read_to_string(path).unwrap(), ORIGINAL);
+    }
 
     #[test]
     fn ambiguous_documents_cannot_supply_targets_neighbors_or_exact_replays() {

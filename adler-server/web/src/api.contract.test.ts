@@ -276,6 +276,7 @@ describe("adler-server HTTP API contract", () => {
         const report: InvestigationReport = {
             ...investigationReport(),
             schema_version: 6,
+            history_directory_skipped: 2,
             execution: {
                 selected: 100, excluded: null, completed: 1, unresolved: 0,
                 unreturned: 99, cancelled: 0, status: "incomplete",
@@ -285,6 +286,7 @@ describe("adler-server HTTP API contract", () => {
         const response = await api.investigationReport("scan_1");
         expect(response.summary.total).toBe(1);
         expect(response.execution).toEqual(report.execution);
+        expect(response.history_directory_skipped).toBe(2);
     });
 
     it("accepts the legacy /api/sites array shape", async () => {

@@ -113,6 +113,8 @@ fn known_native(bytes: &[u8], id: &str) -> Option<Record> {
         || scan.username.trim().is_empty()
         || scan.undated
         || scan.interrupted
+        || scan.source_status.is_some()
+        || validate_context(&scan).is_err()
     {
         return None;
     }
@@ -227,38 +229,91 @@ fn decode_reason(row: &mut Value) {
     }
 }
 
-// Imports can carry a phase alongside projected counters. The phase is the
-// only information we need from the projection. Never trust its totals.
-fn imported_interruption(value: &Value) -> io::Result<bool> {
-    let mut interrupted = None;
-    let mut record = |flag| {
-        if interrupted.replace(flag).is_some_and(|old| old != flag) {
+// Accept only terminal projections. Check counter shapes, but always derive
+// their values again from the saved request and the actual distinct rows.
+fn imported_phase(value: &Value) -> io::Result<Option<crate::ExecutionStatus>> {
+    use crate::ExecutionStatus::{Finished, Incomplete, Interrupted};
+    let phase = |field: &Value| match field.as_str() {
+        Some("interrupted" | "cancelled") => Ok(Interrupted),
+        Some("finished") => Ok(Finished),
+        Some("incomplete") => Ok(Incomplete),
+        _ => Err(invalid("unsupported saved execution state")),
+    };
+    let mut status = value.get("status").map(phase).transpose()?;
+    if let Some(execution) = value.get("execution") {
+        let nested = match (
+            phase(&execution["status"])?,
+            execution.get("source_interrupted"),
+        ) {
+            (Incomplete, Some(Value::Bool(true))) => Interrupted,
+            (phase, None | Some(Value::Bool(false))) => phase,
+            _ => return Err(invalid("invalid saved execution interruption")),
+        };
+        if status.replace(nested).is_some_and(|old| old != nested) {
             return Err(invalid("contradictory saved execution states"));
         }
-        Ok(())
-    };
+        for key in [
+            "selected",
+            "completed",
+            "unresolved",
+            "cancelled",
+            "unreturned",
+            "excluded",
+        ] {
+            if let Some(count) = execution.get(key)
+                && !(count.is_u64() || (key == "excluded" && count.is_null()))
+            {
+                return Err(invalid("invalid saved execution count"));
+            }
+        }
+    }
+    let mut interrupted = status.map(|s| s == Interrupted);
     for field in ["interrupted", "cancelled"] {
         if let Some(flag) = value.get(field) {
-            record(
-                flag.as_bool()
-                    .ok_or_else(|| invalid("invalid interruption flag"))?,
-            )?;
+            let flag = flag
+                .as_bool()
+                .ok_or_else(|| invalid("invalid interruption flag"))?;
+            if interrupted.replace(flag).is_some_and(|old| old != flag) {
+                return Err(invalid("contradictory saved execution states"));
+            }
         }
     }
-    for phase in [
-        value.get("status"),
-        value.get("execution").and_then(|e| e.get("status")),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        match phase.as_str() {
-            Some("interrupted" | "cancelled") => record(true)?,
-            Some("finished" | "incomplete") => record(false)?,
-            _ => return Err(invalid("unsupported saved execution state")),
+    Ok(status.or_else(|| interrupted.map(|flag| if flag { Interrupted } else { Finished })))
+}
+
+fn validate_context(scan: &PersistedScan) -> io::Result<()> {
+    let Some(context) = &scan.request_context else {
+        return Ok(());
+    };
+    // Both fields come from the same request. Case folding or trimming here
+    // could silently attach a different subject's history.
+    if context.username != scan.username {
+        return Err(invalid("saved request subject mismatch"));
+    }
+    if context.disabled_matches.is_empty() {
+        return Ok(());
+    }
+    let mut distinct = std::collections::HashSet::new();
+    for site in &context.disabled_matches {
+        if site.name.trim().is_empty()
+            || site.url.trim().is_empty()
+            || !distinct.insert((site.name.trim(), site.url.trim()))
+        {
+            return Err(invalid("invalid or duplicate disabled match"));
         }
     }
-    Ok(interrupted.unwrap_or_default())
+    if let Some(size) = context.catalog_size {
+        // Avoid recounting unless the declared scope and row count disagree
+        // enough that duplicate rows could affect the capacity check.
+        let capacity = size.saturating_sub(distinct.len());
+        if distinct.len() > size
+            || scan.site_count > capacity
+            || (scan.outcomes.len() > capacity && scan.execution().selected > capacity)
+        {
+            return Err(invalid("disabled matches exceed saved catalog capacity"));
+        }
+    }
+    Ok(())
 }
 
 fn validate(mut value: Value, id: &str) -> io::Result<Record> {
@@ -322,12 +377,24 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
             decode_reason(row);
         }
     }
-    let interrupted = imported_interruption(&value)?;
+    let status = imported_phase(&value)?;
+    let interrupted_incomplete = value["execution"]["source_interrupted"] == true;
+    // Normalize aliases and nested projections into one canonical source phase.
+    if let Some(fields) = value.as_object_mut() {
+        fields.remove("status");
+    }
     phase!("typed_decode");
     let mut scan: PersistedScan =
         serde_json::from_value(value).map_err(|e| invalid(format!("invalid saved scan: {e}")))?;
     phase!("validation");
-    scan.interrupted = interrupted;
+    scan.interrupted = status == Some(crate::ExecutionStatus::Interrupted);
+    if !scan.interrupted {
+        scan.source_status = status;
+    }
+    validate_context(&scan)?;
+    if interrupted_incomplete && !scan.execution().source_interrupted {
+        return Err(invalid("inconsistent interruption and scope"));
+    }
     if scan.undated {
         if scan.created_at_ms != 0 || has_started_at {
             return Err(invalid("undated scan has an observation time"));
@@ -367,16 +434,17 @@ pub(crate) fn earlier(other: &PersistedScan, target: &PersistedScan) -> bool {
 ///
 /// # Errors
 /// Propagates errors enumerating history. Invalid neighbors are counted
-/// separately so a caller can warn without changing report content.
+/// across the directory and disclosed only in the private report.
 pub fn saved_report(
     dir: &Path,
     scan: PersistedScan,
 ) -> io::Result<(adler_core::InvestigationReport, usize)> {
-    let (related, skipped) = project_records(dir, |r| earlier(&r.scan, &scan).then_some(r.scan))?;
-    Ok((
-        crate::persist::build_investigation_report(scan, &related),
-        skipped,
-    ))
+    let (related, skipped) = project_records(dir, MissingDirectory::Error, |r| {
+        earlier(&r.scan, &scan).then_some(r.scan)
+    })?;
+    let mut report = crate::persist::build_investigation_report(scan, &related);
+    report.history_directory_skipped = std::num::NonZeroUsize::new(skipped);
+    Ok((report, skipped))
 }
 
 /// Compact, validated history listing entry. No outcomes or evidence are held.
@@ -412,7 +480,7 @@ pub struct Listing {
 /// # Errors
 /// Directory access and enumeration failures propagate to the caller.
 pub fn read_summaries(dir: &Path, username: Option<&str>) -> io::Result<(Vec<Listing>, usize)> {
-    let (mut rows, skipped) = project_records(dir, |record| {
+    let (mut rows, skipped) = project_records(dir, MissingDirectory::Empty, |record| {
         let scan = record.scan;
         if username.is_some_and(|name| name != scan.username) {
             return None;
@@ -450,7 +518,7 @@ pub fn read_summaries(dir: &Path, username: Option<&str>) -> io::Result<(Vec<Lis
 /// # Errors
 /// Directory access and enumeration failures propagate to the caller.
 pub fn read_history(dir: &Path) -> io::Result<History> {
-    let (mut records, skipped) = project_records(dir, Some)?;
+    let (mut records, skipped) = project_records(dir, MissingDirectory::Empty, Some)?;
     records.sort_unstable_by(|a, b| {
         a.scan.undated.cmp(&b.scan.undated).then_with(|| {
             crate::persist::history_key(a.scan.created_at_ms, &a.scan.scan_id).cmp(
@@ -584,14 +652,28 @@ pub(crate) fn map_file_chunks<'a, I: Sync, T: Send>(
     })
 }
 
+// A listing may precede the first save. A saved report already has a
+// pinned scan, so losing its directory cannot mean a clean empty history.
+#[derive(Clone, Copy)]
+enum MissingDirectory {
+    Empty,
+    Error,
+}
+
 fn project_records<T: Send>(
     dir: &Path,
+    missing: MissingDirectory,
     project: impl Fn(Record) -> Option<T> + Sync,
 ) -> io::Result<(Vec<T>, usize)> {
     phase!("enumeration");
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok((Vec::new(), 0)),
+        Err(error)
+            if error.kind() == io::ErrorKind::NotFound
+                && matches!(missing, MissingDirectory::Empty) =>
+        {
+            return Ok((Vec::new(), 0));
+        }
         Err(error) => return Err(error),
     };
     let mut ids = Vec::new();

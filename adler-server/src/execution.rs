@@ -8,7 +8,7 @@ impl PersistedScan {
         if self.interrupted {
             ExecutionStatus::Interrupted
         } else {
-            ExecutionStatus::Finished
+            self.source_status.unwrap_or(ExecutionStatus::Finished)
         }
     }
 
@@ -201,6 +201,7 @@ mod tests {
             .unwrap()
             .scan;
         assert_eq!(scan.execution().status, ExecutionStatus::Incomplete);
+        assert!(scan.execution().source_interrupted);
         let bad = ExecutionCounts::derive(
             4,
             Some(2),
@@ -208,7 +209,128 @@ mod tests {
             ExecutionStatus::Interrupted,
         );
         assert_eq!(bad.status, ExecutionStatus::Incomplete);
-        assert_eq!((bad.excluded, bad.cancelled, bad.unreturned), (None, 0, 3));
+        assert_eq!((bad.excluded, bad.cancelled, bad.unreturned), (None, 3, 0));
+    }
+
+    #[test]
+    fn imported_phases_survive_listing_report_and_round_trip() {
+        use crate::history_store::{
+            classify_snapshot, decode, read_scan, read_summaries, saved_report,
+        };
+        use serde_json::json;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("local.json");
+        for (scope, extra, cancelled) in [
+            (1, json!({"status":"incomplete"}), 0),
+            (
+                1,
+                json!({"interrupted":false, "execution":{"status":"incomplete","selected":99}}),
+                0,
+            ),
+            (
+                1,
+                json!({"status":"incomplete", "execution":{"status":"incomplete"}}),
+                0,
+            ),
+            (
+                3,
+                json!({"interrupted":true,"request_context":{"username":"fixture","nsfw":false,"catalog_size":2}}),
+                2,
+            ),
+        ] {
+            let original = serde_json::to_vec(&imported(scope, extra)).unwrap();
+            std::fs::write(&path, &original).unwrap();
+            let scan = read_scan(dir.path(), "local").unwrap();
+            let counts = scan.execution();
+            assert_eq!(counts.status, ExecutionStatus::Incomplete);
+            assert_eq!(counts.source_interrupted, cancelled > 0);
+            assert_eq!(
+                (counts.excluded, counts.cancelled, counts.unreturned),
+                (None, cancelled, 0)
+            );
+            assert_eq!(
+                counts.selected,
+                counts.completed + counts.unresolved + counts.cancelled + counts.unreturned
+            );
+            let (listing, skipped) = read_summaries(dir.path(), None).unwrap();
+            assert_eq!(skipped, 0);
+            assert_eq!(listing[0].execution, counts);
+            assert_eq!(listing[0].revision, scan.revision());
+            let canonical = serde_json::to_value(&scan).unwrap();
+            for bytes in [&original, &serde_json::to_vec(&canonical).unwrap()] {
+                assert_eq!(classify_snapshot("local", bytes), (true, false));
+            }
+            let restored = decode(canonical, "local").unwrap().scan;
+            assert_eq!(restored.revision(), scan.revision());
+            assert_eq!(restored.execution(), counts);
+            let (report, skipped) = saved_report(dir.path(), restored).unwrap();
+            assert_eq!(skipped, 0);
+            assert_eq!(report.execution, Some(counts));
+            if counts.source_interrupted {
+                for text in [
+                    adler_core::render_investigation_report_html(&report),
+                    adler_core::render_investigation_report_markdown(&report),
+                ] {
+                    assert!(text.contains("Incomplete scope") && text.contains("Interrupted scan"));
+                }
+                let mut projected = serde_json::to_value(&scan).unwrap();
+                projected["execution"] = json!(counts);
+                assert_eq!(decode(projected, "local").unwrap().scan.execution(), counts);
+            }
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+        }
+    }
+
+    #[test]
+    fn invalid_projection_or_foreign_context_never_qualifies_for_retention() {
+        use crate::history_store::{classify_snapshot, decode, read_summaries};
+        use serde_json::json;
+        let parked =
+            json!({"name":"parked","url":"https://parked.invalid","disabled_reason":"test"});
+        let context = |name: &str, size, disabled| {
+            json!({"request_context":{
+                "username":name, "nsfw":false, "catalog_size":size, "disabled_matches":disabled
+            }})
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("local.json");
+        for extra in [
+            json!({"status":"finished","execution":{"status":"incomplete"}}),
+            json!({"status":"incomplete","execution":{"status":"finished"}}),
+            json!({"status":"incomplete","interrupted":true}),
+            json!({"execution":"finished"}),
+            json!({"execution":null}),
+            json!({"execution":{"status":"incomplete","source_interrupted":true}}),
+            json!({"execution":{"status":"finished","source_interrupted":true}}),
+            json!({"execution":{}}),
+            json!({"execution":{"status":"finished","completed":"1"}}),
+            json!({"execution":{"status":"finished","excluded":-1}}),
+            context("other", 1, json!([])),
+            context("Fixture", 1, json!([])),
+            context("fixture ", 1, json!([])),
+            context("fixture", 1, json!([parked])),
+            context("fixture", 3, json!([parked, parked])),
+        ] {
+            let source = imported(1, extra);
+            let bytes = serde_json::to_vec(&source).unwrap();
+            assert!(decode(source, "local").is_err());
+            assert_eq!(classify_snapshot("local", &bytes), (false, false));
+            std::fs::write(&path, &bytes).unwrap();
+            let (listing, skipped) = read_summaries(dir.path(), None).unwrap();
+            assert!(listing.is_empty());
+            assert_eq!(skipped, 1);
+            assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        }
+        let mut value = imported(1, context("fixture", 2, json!([parked])));
+        assert_eq!(
+            classify_snapshot("local", &serde_json::to_vec(&value).unwrap()),
+            (true, true)
+        );
+        value["outcomes"] = json!([row("A", "found"), row("B", "found")]);
+        assert!(decode(value.clone(), "local").is_err());
+        value["outcomes"] = json!([row("A", "found"), row("A", "found")]);
+        let scan = decode(value, "local").unwrap().scan;
+        assert_eq!(scan.execution().excluded, Some(1));
     }
 
     #[test]

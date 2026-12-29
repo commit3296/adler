@@ -1,0 +1,219 @@
+{
+  "digests": {
+    "d036.json": "57db80db150749ee1efbf91eb8f7f7ef93a6e7ba9b52c54fc5b2a64d2fe74c58",
+    "import.py": "9a63ac2f205e4fc871da32e700f913fef581677b39fccfad43efe07998aaa7be",
+    "initial.json": "b35e889f0083698e998d687152156aecf10e745c5022cf49a32edfdfd9e76847",
+    "reproduced.json": "b35e889f0083698e998d687152156aecf10e745c5022cf49a32edfdfd9e76847",
+    "reproduced2.json": "bdeee33d213ee55992cf8c1bbab71075160580ee9b4c2b2efcc8e806478b5b18",
+    "second.py": "19892f58979a444e0bb493e9f339d561fd02ab33edf703eb332456dc66e29ceb",
+    "upstream.json": "3fdfc6694c5cd99798881215554b09e617c6d5284a6219fae309882566a9fb30"
+  },
+  "initial_commit": "1b0e7fdcc0b8e01cd5aec62c93bd3a914322a306",
+  "reviewer": "Codex separate offline review, 2026-12-29",
+  "rows": {
+    "base-007d2d575709512992e370d0": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "3eed30bbeb507ecc57b8636bf42215d104f303bd24693c064b26d0e5fe05f884",
+      "secondary_example_override": false,
+      "supplementary": "name_only",
+      "topic": "defer"
+    },
+    "base-00e3d33fa2b02a59fffafaa5": {
+      "origin": "confirm",
+      "reason": "secondary_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "dd0939959ba8fbb8e18ecd24079fe613a7b5316e19a7361903590f3589b807cc",
+      "secondary_example_override": false,
+      "supplementary": "none",
+      "topic": "defer"
+    },
+    "base-011ac7e62beb8618876336f3": {
+      "origin": "confirm",
+      "reason": "secondary_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "ee5d6b2ef4a70ad3d46fb2c488dabe91a6d609af0bb31a96133ec10fa4bc4b4f",
+      "secondary_example_override": false,
+      "supplementary": "both",
+      "topic": "defer"
+    },
+    "base-02d10c1c4658a83b02e8236c": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "ff211c1930365b9916590abb7c8cca0f9f03e8c4a54f0861b2c26290032392c4",
+      "secondary_example_override": false,
+      "supplementary": "none",
+      "topic": "defer"
+    },
+    "base-04bce46e345a94e4633d3812": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "4197acdffae2d71988e0beffdaced5dbee88402b276062322575f9b013b23891",
+      "secondary_example_override": false,
+      "supplementary": "none",
+      "topic": "defer"
+    },
+    "base-05a395445a75790e6b1eac6a": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "025ab6180bf68043fe51b16065d8d8d80827f02c9815de9811e6550530d6e2ec",
+      "secondary_example_override": true,
+      "supplementary": "name_only",
+      "topic": "defer"
+    },
+    "base-07d7e2ae0d0bdd74b6c8c713": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "7509ada47867329cb07cb30640a3d61b4e30756597814e47dbcf549fb2ed1a67",
+      "secondary_example_override": false,
+      "supplementary": "none",
+      "topic": "defer"
+    },
+    "base-07de79a8e7e1748e2b055bbc": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "5c0018afea5e829fc730c2aa737df8b876f98937243109604dce235788c6685b",
+      "secondary_example_override": false,
+      "supplementary": "none",
+      "topic": "defer"
+    },
+    "base-0858a27157b374b02cabd327": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "6d7755a1a8404398938132329d1d9fa6d8034ab47232ab75fbfb8cc8692b59b2",
+      "secondary_example_override": false,
+      "supplementary": "none",
+      "topic": "defer"
+    },
+    "base-08e80d0b56ab81ce3491eefb": {
+      "origin": "confirm",
+      "reason": "secondary_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "133ec0efdd954e9c6ba4f51d641a4e5c04c65aeee186f84e188923f4704cb7be",
+      "secondary_example_override": false,
+      "supplementary": "name_only",
+      "topic": "defer"
+    },
+    "base-0b115e87d1451009d4737e00": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "47f486b4e8821ae18cbfbea6ac1deb7f431fc538df3989eae8e429193022cc46",
+      "secondary_example_override": false,
+      "supplementary": "none",
+      "topic": "defer"
+    },
+    "base-0d6aa3e56e40ef1b625156d0": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "dcf8aa33e2c87ffdff8d20642b991a62bf58082c8f29322c7fddf7ebb3c75bdd",
+      "secondary_example_override": false,
+      "supplementary": "both",
+      "topic": "defer"
+    },
+    "base-0db10f2c2f332cd27cf1407f": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "577185345a5552d211d662da0515906e3dc9616f8d4ca1c548efcdd757c0b962",
+      "secondary_example_override": true,
+      "supplementary": "both",
+      "topic": "defer"
+    },
+    "base-0dbe272625ff405aa55c2e87": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "ad036e36ba6e445c1c058492fcf4ac0fa946f1423b8215f90b9f45157ed8cb16",
+      "secondary_example_override": false,
+      "supplementary": "both",
+      "topic": "defer"
+    },
+    "base-1051e9777bf787abf20a473e": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "fef595adbd55c06e4e75bd263f88750e03024905cdeb4532ce3520f67dcd168f",
+      "secondary_example_override": false,
+      "supplementary": "name_only",
+      "topic": "defer"
+    },
+    "base-1153b46a665b8a470ca12075": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "45030c50ce84c03272be00130035eea822eb919ca9755caa426db713b04ded7f",
+      "secondary_example_override": false,
+      "supplementary": "name_only",
+      "topic": "defer"
+    },
+    "base-116d0358cc8c13b9984bbef7": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "61aa70cf6e80ab2509986cd10f820caf1bbab059843ffb0c272e0f2a6289cbd4",
+      "secondary_example_override": false,
+      "supplementary": "none",
+      "topic": "defer"
+    },
+    "base-1207ea252f05d9ec2ca30b68": {
+      "origin": "confirm",
+      "reason": "secondary_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "1f98afb6421747f344474d0f12c3eb8a5fc8381909dced1964336bdc9e8a756e",
+      "secondary_example_override": false,
+      "supplementary": "none",
+      "topic": "defer"
+    },
+    "base-138835e62fb0ee1d6ed2604c": {
+      "origin": "confirm",
+      "reason": "secondary_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "4c65b2283b97fbe08e847701761b2214c5ca25245acfc93924bf1a3fd3492cd0",
+      "secondary_example_override": false,
+      "supplementary": "none",
+      "topic": "defer"
+    },
+    "base-14a66304e97859d12f6e441a": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "c840b5784ef0b3a15c9b70148523e88509b9529c7da0b1c9d56716483f664e8a",
+      "secondary_example_override": true,
+      "supplementary": "name_only",
+      "topic": "defer"
+    },
+    "base-15099a1cc120a378e5dc41d4": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "1fda3b9475c172ad18b2eddc72aeed355196ba077a1ffdcc406ed7eb72ca3798",
+      "secondary_example_override": false,
+      "supplementary": "none",
+      "topic": "defer"
+    },
+    "base-15dd0e4f844410079d47dbdb": {
+      "origin": "confirm",
+      "reason": "secondary_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "9c1ddb366b9d58c05c2b4757c33b654c77e064e66f8c885a4ee70607134414fb",
+      "secondary_example_override": false,
+      "supplementary": "name_only",
+      "topic": "defer"
+    },
+    "base-16e99d3c78d0b78319f3f6b0": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "6c7479ffd2d98842ef268886fc2c5d1d80edb9050a40fd6f4343e32643584321",
+      "secondary_example_override": false,
+      "supplementary": "none",
+      "topic": "defer"
+    },
+    "base-1768c21fc46884dfc50dda89": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "9b8140333751ea9f1c2d9c1416cb65fd6ed70e382f01246bc9452db74d994957",
+      "secondary_example_override": false,
+      "supplementary": "both",
+      "topic": "defer"
+    },
+    "base-18e3879b0b6ec9870e387d93": {
+      "origin": "confirm",
+      "reason": "initial_reproduction_and_continuous_rule_without_bound_topic",
+      "rule_revision": "4b311171752fd9d63be48ec4aa4058f4ae74d376e7a7b7bf61fdf66fcce00cab",
+      "secondary_example_override": false,
+      "supplementary": "both",
+      "topic": "defer"
+    }
+  },
+  "schema_version": 1,
+  "secondary_commit": "d036febb5ee93534fc878c1437f571f1d9cc20a6",
+  "source": "18d43f0a59caea94be44c93d199417c4f219f93a",
+  "upstream_commit": "206068dc7842665130c87e16e1535572d3d1a907"
+}

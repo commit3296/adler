@@ -599,6 +599,9 @@ pub struct ExecutionRow {
     pub unreturned: usize,
     /// Execution state independent of any one verdict.
     pub status: String,
+    /// Known interruption that also had inconsistent scope counts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub source_interrupted: bool,
 }
 
 impl From<adler_server::ExecutionCounts> for ExecutionRow {
@@ -611,6 +614,7 @@ impl From<adler_server::ExecutionCounts> for ExecutionRow {
             cancelled: value.cancelled,
             unreturned: value.unreturned,
             status: serde_string(&value.status),
+            source_interrupted: value.source_interrupted,
         }
     }
 }
@@ -621,7 +625,7 @@ impl From<adler_server::ExecutionCounts> for ExecutionRow {
 pub struct ScanOutput {
     /// Username scanned.
     pub username: String,
-    /// Number of sites actually probed (after filtering).
+    /// Legacy count of selected sites, including those blocked before any request.
     pub total_probed: usize,
     /// Absent for validation failures before selection.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1014,7 +1018,14 @@ fn build_timeline(username: &str, scans: &[PersistedScanForTimeline]) -> ScanTim
     let mut events = Vec::new();
 
     for scan in scans {
-        let current_by_site = outcomes_by_site(&scan.outcomes);
+        let current_by_site =
+            adler_core::integrity::decisions_with_rules(&scan.outcomes, |site, rule| {
+                if let Some(state) = states.get_mut(site)
+                    && state.provenance.as_ref() != Some(rule)
+                {
+                    state.last_confirmed_found = None;
+                }
+            });
         let mut sites: Vec<String> = states.keys().cloned().collect();
         for site in current_by_site.keys() {
             if !states.contains_key(site.as_str()) {
@@ -1061,7 +1072,7 @@ fn apply_timeline_site(
     events: &mut Vec<TimelineEventRow>,
 ) {
     if let (Some(row), Some(state)) = (current, states.get_mut(site)) {
-        if row.provenance != state.provenance {
+        if state.last_confirmed_found.is_none() {
             // A new rule starts an independent baseline. It cannot remove
             // a previous match or retroactively change the earlier facts.
             if row.kind.is_found() {
@@ -1077,7 +1088,7 @@ fn apply_timeline_site(
     let had_state = states.contains_key(site);
     let was_present = states
         .get(site)
-        .is_some_and(|state| state.last_confirmed_found);
+        .is_some_and(|state| state.last_confirmed_found == Some(true));
 
     if current_kind == Some(MatchKind::Found) {
         let outcome = current.expect("found outcome exists");
@@ -1135,7 +1146,7 @@ fn apply_timeline_site(
             current_kind,
             Vec::new(),
         ));
-        state.last_confirmed_found = false;
+        state.last_confirmed_found = Some(false);
         state.last_verdict = current_kind;
         if let Some(outcome) = current {
             state.url.clone_from(&outcome.url);
@@ -1189,7 +1200,8 @@ struct TimelineProfileState {
     url: String,
     first_seen_ms: u64,
     last_seen_ms: u64,
-    last_confirmed_found: bool,
+    // None means a revision boundary invalidated the comparison baseline.
+    last_confirmed_found: Option<bool>,
     last_verdict: Option<MatchKind>,
     content: adler_core::ProfileContent,
 }
@@ -1202,7 +1214,7 @@ impl TimelineProfileState {
             url: outcome.url.clone(),
             first_seen_ms: at_ms,
             last_seen_ms: at_ms,
-            last_confirmed_found: true,
+            last_confirmed_found: Some(true),
             last_verdict: Some(outcome.kind),
             content: outcome.profile_content_for(username),
         }
@@ -1214,7 +1226,7 @@ impl TimelineProfileState {
         self.content = outcome.profile_content_for(username);
         self.url.clone_from(&outcome.url);
         self.last_seen_ms = at_ms;
-        self.last_confirmed_found = true;
+        self.last_confirmed_found = Some(true);
         self.last_verdict = Some(outcome.kind);
     }
 }
@@ -1504,6 +1516,48 @@ mod tests {
 
     fn pretty_json<T: serde::Serialize>(value: &T) -> String {
         serde_json::to_string_pretty(value).unwrap()
+    }
+
+    #[test]
+    fn timeline_stops_comparing_after_incompatible_rules() {
+        use MatchKind::{Found, NotFound, Uncertain};
+        let make = |time: u64, rows: &[(&str, MatchKind)]| PersistedScanForTimeline {
+            scan_id: Some(time.to_string()),
+            id: None,
+            created_at_ms: time,
+            outcomes: rows
+                .iter()
+                .map(|(revision, kind)| {
+                    let mut row = found_with_website("Fixture", "https://example.invalid/");
+                    row.provenance = Some(adler_core::provenance::RuleProvenance {
+                        site_id: "stable".into(),
+                        rule_revision: (*revision).into(),
+                    });
+                    row.kind = *kind;
+                    row
+                })
+                .collect(),
+        };
+        for middle in [
+            vec![("B", Uncertain)],
+            vec![("B", NotFound)],
+            vec![("A", Found), ("B", NotFound)],
+            vec![("B", NotFound), ("A", Found)],
+        ] {
+            for last in ["A", "B"] {
+                let scans = [
+                    make(1, &[("A", Found)]),
+                    make(2, &middle),
+                    make(3, &[(last, NotFound)]),
+                    make(4, &[(last, Found)]),
+                    make(5, &[(last, NotFound)]),
+                ];
+                let timeline = build_timeline("fixture", &scans);
+                assert_eq!(timeline.events.len(), 2);
+                assert_eq!(timeline.events[1].kind, TimelineEventKind::Disappeared);
+                assert_eq!(timeline.events[1].at_ms, 5);
+            }
+        }
     }
 
     #[test]

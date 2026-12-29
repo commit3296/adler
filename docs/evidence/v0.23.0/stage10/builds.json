@@ -1,0 +1,18 @@
+{
+  "adapter_sha256": "be5cab0039b6bd834656f5b2325eb48faba832c5795287942b23d6bcdb1c4479",
+  "executables": {
+    "candidate": "ae81700e2a86446a620f9f9e80cbd799b4ef84306fcf71e6c107dd6ffd056287",
+    "candidate_core": "8b8ef3f83b39fcc379996df376cd20b7254407cb644b49462b9f2cf6edb0c807",
+    "stable": "7c15d9a7acdfb1507986527678633ee276f5ac9a4d8628e8fafc267cd3eb2f45",
+    "stable_core": "c3c3807a5792f04ff8698fba43a05d7e223e07e564218f120278d499bef8a022"
+  },
+  "registration_sha256": "0fb10d5e356bc01636f35ffc1134daa7aebdb9d3064a6624cd6bb9aacd3157fe",
+  "schema_version": 1,
+  "tools": {
+    "dryrun23.py": "7c0c488dcbc8757d1758597d3e63341ee07869453d101cd293ce8879a7f2bd23",
+    "lab08.py": "25d869214f9d93458e7bbce5c7139019eb35e1e3a19d00521798fbd5bc9a2b8e",
+    "probe06.py": "a902cdeac37158652cce39e8bc306fb47bbde575e431f7c99d9a2c71882ffa05",
+    "projection07.py": "e3d14d63049fb528a3e63c9eae48ece73923d50980e34da72094a26dbf84c880",
+    "replay22.py": "6974c516e28c5a4dd59b1b327341a815bbc951c82508300ca1b2a2931602e6a6"
+  }
+}

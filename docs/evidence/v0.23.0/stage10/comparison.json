@@ -1,0 +1,979 @@
+{
+  "accounting": {
+    "counts": {
+      "accepted": 0,
+      "active": 0,
+      "adjudicated": 0,
+      "agreed": 0,
+      "disputed": 0,
+      "excluded": 0,
+      "expired": 0,
+      "invited": 0,
+      "offered": 0,
+      "related": 0,
+      "represented": 0,
+      "resolved": 0,
+      "withdrawn": 0
+    },
+    "reasons": {},
+    "support": {
+      "absent": 0,
+      "by_stratum": {
+        "ranked": {
+          "absent": 0,
+          "indeterminate": 0,
+          "present": 0
+        },
+        "unranked_tag_gap": {
+          "absent": 0,
+          "indeterminate": 0,
+          "present": 0
+        },
+        "unranked_tagged": {
+          "absent": 0,
+          "indeterminate": 0,
+          "present": 0
+        }
+      },
+      "groups": 0,
+      "indeterminate": 0,
+      "present": 0,
+      "reasons": [
+        "recall_underpowered",
+        "false_positive_rate_underpowered",
+        "decision_coverage_underpowered",
+        "insufficient_stratum_support"
+      ],
+      "sufficient": false
+    }
+  },
+  "analysis": {
+    "by_stratum": {
+      "ranked": {
+        "baseline": {
+          "absent": 0,
+          "abstentions": {
+            "absent": 0,
+            "indeterminate": 0,
+            "present": 0
+          },
+          "binary": 0,
+          "decided": 0,
+          "failed": 0,
+          "fn": 0,
+          "fp": 0,
+          "indeterminate": 0,
+          "matrix": {
+            "absent": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "indeterminate": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "present": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            }
+          },
+          "missing": 0,
+          "present": 0,
+          "rates": {
+            "conditional_error": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "decision_coverage": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "false_positive_rate": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "precision": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "recall": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            }
+          },
+          "tn": 0,
+          "total": 0,
+          "tp": 0
+        },
+        "candidate": {
+          "absent": 0,
+          "abstentions": {
+            "absent": 0,
+            "indeterminate": 0,
+            "present": 0
+          },
+          "binary": 0,
+          "decided": 0,
+          "failed": 0,
+          "fn": 0,
+          "fp": 0,
+          "indeterminate": 0,
+          "matrix": {
+            "absent": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "indeterminate": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "present": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            }
+          },
+          "missing": 0,
+          "present": 0,
+          "rates": {
+            "conditional_error": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "decision_coverage": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "false_positive_rate": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "precision": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "recall": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            }
+          },
+          "tn": 0,
+          "total": 0,
+          "tp": 0
+        },
+        "groups": 0,
+        "paired": {
+          "conditional_error": {
+            "delta": null,
+            "lower": null,
+            "reason": "undefined",
+            "upper": null
+          },
+          "decision_coverage": {
+            "delta": null,
+            "lower": null,
+            "reason": "undefined",
+            "upper": null
+          },
+          "false_positive_rate": {
+            "delta": null,
+            "lower": null,
+            "reason": "undefined",
+            "upper": null
+          },
+          "precision": {
+            "delta": null,
+            "lower": null,
+            "reason": "undefined",
+            "upper": null
+          },
+          "recall": {
+            "delta": null,
+            "lower": null,
+            "reason": "undefined",
+            "upper": null
+          }
+        },
+        "required_abstentions": {
+          "baseline_violations": 0,
+          "candidate_violations": 0,
+          "new_violations": 0,
+          "required": 0,
+          "unknown": 0
+        },
+        "transitions": {
+          "changed": 0,
+          "gains": 0,
+          "into_uncertainty": 0,
+          "losses": 0,
+          "matrix": {
+            "failed": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "found": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "missing": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "not_found": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "uncertain": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            }
+          },
+          "out_of_uncertainty": 0
+        }
+      },
+      "unranked_tag_gap": {
+        "baseline": {
+          "absent": 0,
+          "abstentions": {
+            "absent": 0,
+            "indeterminate": 0,
+            "present": 0
+          },
+          "binary": 0,
+          "decided": 0,
+          "failed": 0,
+          "fn": 0,
+          "fp": 0,
+          "indeterminate": 0,
+          "matrix": {
+            "absent": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "indeterminate": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "present": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            }
+          },
+          "missing": 0,
+          "present": 0,
+          "rates": {
+            "conditional_error": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "decision_coverage": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "false_positive_rate": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "precision": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "recall": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            }
+          },
+          "tn": 0,
+          "total": 0,
+          "tp": 0
+        },
+        "candidate": {
+          "absent": 0,
+          "abstentions": {
+            "absent": 0,
+            "indeterminate": 0,
+            "present": 0
+          },
+          "binary": 0,
+          "decided": 0,
+          "failed": 0,
+          "fn": 0,
+          "fp": 0,
+          "indeterminate": 0,
+          "matrix": {
+            "absent": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "indeterminate": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "present": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            }
+          },
+          "missing": 0,
+          "present": 0,
+          "rates": {
+            "conditional_error": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "decision_coverage": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "false_positive_rate": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "precision": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "recall": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            }
+          },
+          "tn": 0,
+          "total": 0,
+          "tp": 0
+        },
+        "groups": 0,
+        "paired": {
+          "conditional_error": {
+            "delta": null,
+            "lower": null,
+            "reason": "undefined",
+            "upper": null
+          },
+          "decision_coverage": {
+            "delta": null,
+            "lower": null,
+            "reason": "undefined",
+            "upper": null
+          },
+          "false_positive_rate": {
+            "delta": null,
+            "lower": null,
+            "reason": "undefined",
+            "upper": null
+          },
+          "precision": {
+            "delta": null,
+            "lower": null,
+            "reason": "undefined",
+            "upper": null
+          },
+          "recall": {
+            "delta": null,
+            "lower": null,
+            "reason": "undefined",
+            "upper": null
+          }
+        },
+        "required_abstentions": {
+          "baseline_violations": 0,
+          "candidate_violations": 0,
+          "new_violations": 0,
+          "required": 0,
+          "unknown": 0
+        },
+        "transitions": {
+          "changed": 0,
+          "gains": 0,
+          "into_uncertainty": 0,
+          "losses": 0,
+          "matrix": {
+            "failed": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "found": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "missing": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "not_found": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "uncertain": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            }
+          },
+          "out_of_uncertainty": 0
+        }
+      },
+      "unranked_tagged": {
+        "baseline": {
+          "absent": 0,
+          "abstentions": {
+            "absent": 0,
+            "indeterminate": 0,
+            "present": 0
+          },
+          "binary": 0,
+          "decided": 0,
+          "failed": 0,
+          "fn": 0,
+          "fp": 0,
+          "indeterminate": 0,
+          "matrix": {
+            "absent": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "indeterminate": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "present": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            }
+          },
+          "missing": 0,
+          "present": 0,
+          "rates": {
+            "conditional_error": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "decision_coverage": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "false_positive_rate": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "precision": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "recall": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            }
+          },
+          "tn": 0,
+          "total": 0,
+          "tp": 0
+        },
+        "candidate": {
+          "absent": 0,
+          "abstentions": {
+            "absent": 0,
+            "indeterminate": 0,
+            "present": 0
+          },
+          "binary": 0,
+          "decided": 0,
+          "failed": 0,
+          "fn": 0,
+          "fp": 0,
+          "indeterminate": 0,
+          "matrix": {
+            "absent": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "indeterminate": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "present": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            }
+          },
+          "missing": 0,
+          "present": 0,
+          "rates": {
+            "conditional_error": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "decision_coverage": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "false_positive_rate": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "precision": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            },
+            "recall": {
+              "denominator": 0,
+              "numerator": 0,
+              "value": null
+            }
+          },
+          "tn": 0,
+          "total": 0,
+          "tp": 0
+        },
+        "groups": 0,
+        "paired": {
+          "conditional_error": {
+            "delta": null,
+            "lower": null,
+            "reason": "undefined",
+            "upper": null
+          },
+          "decision_coverage": {
+            "delta": null,
+            "lower": null,
+            "reason": "undefined",
+            "upper": null
+          },
+          "false_positive_rate": {
+            "delta": null,
+            "lower": null,
+            "reason": "undefined",
+            "upper": null
+          },
+          "precision": {
+            "delta": null,
+            "lower": null,
+            "reason": "undefined",
+            "upper": null
+          },
+          "recall": {
+            "delta": null,
+            "lower": null,
+            "reason": "undefined",
+            "upper": null
+          }
+        },
+        "required_abstentions": {
+          "baseline_violations": 0,
+          "candidate_violations": 0,
+          "new_violations": 0,
+          "required": 0,
+          "unknown": 0
+        },
+        "transitions": {
+          "changed": 0,
+          "gains": 0,
+          "into_uncertainty": 0,
+          "losses": 0,
+          "matrix": {
+            "failed": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "found": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "missing": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "not_found": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            },
+            "uncertain": {
+              "failed": 0,
+              "found": 0,
+              "missing": 0,
+              "not_found": 0,
+              "uncertain": 0
+            }
+          },
+          "out_of_uncertainty": 0
+        }
+      }
+    },
+    "confidence": 0.95,
+    "draws": 2000,
+    "gain_proven": false,
+    "method": "paired component percentile bootstrap",
+    "overall": {
+      "baseline": {
+        "absent": 0,
+        "abstentions": {
+          "absent": 0,
+          "indeterminate": 0,
+          "present": 0
+        },
+        "binary": 0,
+        "decided": 0,
+        "failed": 0,
+        "fn": 0,
+        "fp": 0,
+        "indeterminate": 0,
+        "matrix": {
+          "absent": {
+            "failed": 0,
+            "found": 0,
+            "missing": 0,
+            "not_found": 0,
+            "uncertain": 0
+          },
+          "indeterminate": {
+            "failed": 0,
+            "found": 0,
+            "missing": 0,
+            "not_found": 0,
+            "uncertain": 0
+          },
+          "present": {
+            "failed": 0,
+            "found": 0,
+            "missing": 0,
+            "not_found": 0,
+            "uncertain": 0
+          }
+        },
+        "missing": 0,
+        "present": 0,
+        "rates": {
+          "conditional_error": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "decision_coverage": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "false_positive_rate": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "precision": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "recall": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          }
+        },
+        "tn": 0,
+        "total": 0,
+        "tp": 0
+      },
+      "candidate": {
+        "absent": 0,
+        "abstentions": {
+          "absent": 0,
+          "indeterminate": 0,
+          "present": 0
+        },
+        "binary": 0,
+        "decided": 0,
+        "failed": 0,
+        "fn": 0,
+        "fp": 0,
+        "indeterminate": 0,
+        "matrix": {
+          "absent": {
+            "failed": 0,
+            "found": 0,
+            "missing": 0,
+            "not_found": 0,
+            "uncertain": 0
+          },
+          "indeterminate": {
+            "failed": 0,
+            "found": 0,
+            "missing": 0,
+            "not_found": 0,
+            "uncertain": 0
+          },
+          "present": {
+            "failed": 0,
+            "found": 0,
+            "missing": 0,
+            "not_found": 0,
+            "uncertain": 0
+          }
+        },
+        "missing": 0,
+        "present": 0,
+        "rates": {
+          "conditional_error": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "decision_coverage": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "false_positive_rate": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "precision": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          },
+          "recall": {
+            "denominator": 0,
+            "numerator": 0,
+            "value": null
+          }
+        },
+        "tn": 0,
+        "total": 0,
+        "tp": 0
+      },
+      "groups": 0,
+      "paired": {
+        "conditional_error": {
+          "delta": null,
+          "lower": null,
+          "reason": "undefined",
+          "upper": null
+        },
+        "decision_coverage": {
+          "delta": null,
+          "lower": null,
+          "reason": "undefined",
+          "upper": null
+        },
+        "false_positive_rate": {
+          "delta": null,
+          "lower": null,
+          "reason": "undefined",
+          "upper": null
+        },
+        "precision": {
+          "delta": null,
+          "lower": null,
+          "reason": "undefined",
+          "upper": null
+        },
+        "recall": {
+          "delta": null,
+          "lower": null,
+          "reason": "undefined",
+          "upper": null
+        }
+      },
+      "required_abstentions": {
+        "baseline_violations": 0,
+        "candidate_violations": 0,
+        "new_violations": 0,
+        "required": 0,
+        "unknown": 0
+      },
+      "transitions": {
+        "changed": 0,
+        "gains": 0,
+        "into_uncertainty": 0,
+        "losses": 0,
+        "matrix": {
+          "failed": {
+            "failed": 0,
+            "found": 0,
+            "missing": 0,
+            "not_found": 0,
+            "uncertain": 0
+          },
+          "found": {
+            "failed": 0,
+            "found": 0,
+            "missing": 0,
+            "not_found": 0,
+            "uncertain": 0
+          },
+          "missing": {
+            "failed": 0,
+            "found": 0,
+            "missing": 0,
+            "not_found": 0,
+            "uncertain": 0
+          },
+          "not_found": {
+            "failed": 0,
+            "found": 0,
+            "missing": 0,
+            "not_found": 0,
+            "uncertain": 0
+          },
+          "uncertain": {
+            "failed": 0,
+            "found": 0,
+            "missing": 0,
+            "not_found": 0,
+            "uncertain": 0
+          }
+        },
+        "out_of_uncertainty": 0
+      }
+    },
+    "reasons": [
+      "recall_underpowered",
+      "false_positive_rate_underpowered",
+      "decision_coverage_underpowered",
+      "insufficient_stratum_support"
+    ],
+    "seed": 2310,
+    "status": "insufficient_evidence"
+  },
+  "as_of": "2026-12-29",
+  "blind_set_opened": false,
+  "eligible": 1560,
+  "gain_proven": false,
+  "live_accuracy": null,
+  "panel_sha256": "d76df421d81c6159fcde7c0a4cb8cd24bec8ee3a3f1a6651e34fd72e36596be5",
+  "policy": {
+    "compare23.py": "fbb9f81b9bc45f1fa6909a26e8b6df76ac0686b8fec532997032c7beea03072d",
+    "inference23.py": "508cbdb17df561d7c201ee9b008e053d9b4abe4de57a492489362b02884d02c0",
+    "metrics23.py": "4c33bddcd80d1c6a747bfbb2e4074fbe84f6941b68f6f59b036fd273a45102e1",
+    "pair23.py": "7718b5b5bb5a86f4d24d7902b1de249ec381f64684e1776af0f3f72ae1c2329a"
+  },
+  "rehearsal_sha256": "b1892762b2c891cff5510615b314676e7c2c374c4861327e7fd77facf3e8b371",
+  "representation": 0.0,
+  "schema_version": 1,
+  "status": "insufficient_evidence",
+  "suppressed": false
+}
