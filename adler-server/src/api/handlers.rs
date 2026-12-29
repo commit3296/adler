@@ -36,6 +36,23 @@ pub(super) async fn health() -> Json<Health> {
     })
 }
 
+/// Match the same startup and request filters as a scan without needing a username.
+pub(super) async fn coverage(
+    State(state): State<AppState>,
+    body: Result<Json<RefilterRequest>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<adler_core::Coverage>, ApiError> {
+    let Json(request) =
+        body.map_err(|_| ApiError::bad_request("invalid_filter", "invalid coverage filter"))?;
+    tokio::task::spawn_blocking(move || {
+        let sites = filter_catalog(&state.sites, &StartScanRequest::from(&request));
+        adler_core::Coverage::for_selection(&sites, state.coverage_catalog)
+    })
+    .await
+    .map_err(|_| ApiError::coverage_unavailable())?
+    .map(Json)
+    .map_err(|_| ApiError::coverage_unavailable())
+}
+
 pub(super) async fn list_sites(State(state): State<AppState>) -> Json<SitesResponse> {
     let sites = state
         .sites

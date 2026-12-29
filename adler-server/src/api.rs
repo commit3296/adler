@@ -3,6 +3,7 @@
 //! Routes:
 //!
 //! - `GET  /api/health`           — liveness probe (returns `{ "ok": true }`).
+//! - `POST /api/coverage`         — aggregate selection counts without a scan.
 //! - `GET  /api/sites`            — site catalogue available to scans.
 //! - `GET  /api/scans`            — scan history.
 //! - `GET  /api/scans/timeline/:username` — finished-scan timeline.
@@ -40,6 +41,7 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/health", get(health))
         .route("/api/sites", get(list_sites))
+        .route("/api/coverage", post(handlers::coverage))
         .route("/api/access", get(list_access))
         .route("/api/scans", get(list_scans))
         .route("/api/scans/timeline/{username}", get(list_scan_timeline))
@@ -574,6 +576,59 @@ mod tests {
         let html = report_body(app, id, "html").await;
         assert!(html.contains("A Parked"));
         assert_eq!(html, report_body(&restarted, id, "html").await);
+    }
+
+    #[tokio::test]
+    async fn private_report_warns_on_scope_mismatch_without_changing_public_row_counts() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let client = Client::builder().build().unwrap();
+        let app =
+            router(AppState::new(Vec::new(), client, 16).with_scans_dir(tmp.path().to_owned()));
+        let mut scan = persisted_scan(
+            "scope",
+            1_000,
+            vec![found_with_website("Local", "https://fixture.invalid")],
+        );
+        for (selected, interrupted, status, cancelled, unreturned) in [
+            (1, false, "finished", 0, 0),
+            (100, false, "incomplete", 0, 99),
+            (100, true, "interrupted", 99, 0),
+        ] {
+            scan.site_count = selected;
+            scan.interrupted = interrupted;
+            tokio::fs::write(
+                tmp.path().join("scope.json"),
+                serde_json::to_vec(&scan).unwrap(),
+            )
+            .await
+            .unwrap();
+            let report: serde_json::Value =
+                serde_json::from_str(&report_body(&app, "scope", "json").await).unwrap();
+            assert_eq!(report["schema_version"], 6);
+            assert_eq!(report["summary"]["total"], 1);
+            assert_eq!(
+                report["execution"],
+                serde_json::json!({
+                    "selected": selected, "completed": 1, "unresolved": 0,
+                    "excluded": null, "status": status, "cancelled": cancelled, "unreturned": unreturned
+                })
+            );
+            for format in ["markdown", "html"] {
+                let private = report_body(&app, "scope", format).await;
+                assert_eq!(private.contains("Incomplete scope"), status == "incomplete");
+                assert_eq!(private.contains("Interrupted scan"), interrupted);
+            }
+            let public: serde_json::Value =
+                serde_json::from_str(&report_body(&app, "scope", "json&redacted=true").await)
+                    .unwrap();
+            assert_eq!(
+                public,
+                serde_json::json!({
+                    "redacted": true, "replayable": false, "total": 1,
+                    "found": 1, "not_found": 0, "uncertain": 0
+                })
+            );
+        }
     }
 
     #[tokio::test]

@@ -60,8 +60,9 @@ The [v0.22.0 roadmap](docs/v0.22.0-roadmap.md) prioritizes reliable
 catalog boundaries, saved decisions and measurable registry quality.
 [Stages 01–05](docs/v0.22.0-integrity.md) have local regression coverage.
 The [stage 06 review](docs/v0.22.0-stage06.md) traces 670 distinct IDs.
-Stage 07 covers selection and execution counts across clients.
-The evaluation adapter and a new independent comparison remain open.
+[Stage 07](docs/v0.22.0-stage07.md) adds coverage previews and private
+execution counts across clients. Stage 08 will bind each evaluated
+observation to its input before the next independent comparison.
 
 - [Core and retention audit](docs/v0.22.0-core-audit.md)
 - [Catalog scope across clients](docs/v0.22.0-scope-audit.md)

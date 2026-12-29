@@ -174,6 +174,7 @@
     color: var(--fg-dim);
     font-size: 0.88rem;
 }
+.coverage-preview { margin-top: 0.85rem; }
 .execution summary {
     width: fit-content;
     max-width: 100%;

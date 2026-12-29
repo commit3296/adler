@@ -1,102 +1,17 @@
-//! Accounting is separate from row verdicts. A filtered site is never
-//! an absent profile, and cancellation cannot manufacture result rows.
-use adler_core::{CheckOutcome, integrity};
-use serde::{Deserialize, Serialize};
+//! Adapt persisted scope and normalized outcomes to shared execution counts.
+pub use adler_core::{ExecutionCounts, ExecutionStatus};
 
 use crate::PersistedScan;
 
-/// State of the requested scope, independent of individual outcomes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ExecutionStatus {
-    /// Unreturned selections may still produce outcomes.
-    Running,
-    /// All selected sites returned outcomes, possibly uncertain.
-    Finished,
-    /// Work stopped before a successful commit.
-    Interrupted,
-    /// Recorded scope disagrees with the distinct outcomes available.
-    Incomplete,
-}
-
-/// Site counts derived from an immutable snapshot.
-///
-/// Summary counts source rows including repeated deliveries. The four disjoint
-/// buckets completed + unresolved + cancelled + unreturned equal selected.
-/// Excluded sites are outside that partition.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ExecutionCounts {
-    /// Original scope, at least the number of distinct sites observed.
-    pub selected: usize,
-    /// Startup catalog outside this request. Unknown on legacy imports.
-    pub excluded: Option<usize>,
-    /// Distinct sites with a conclusive observation.
-    pub completed: usize,
-    /// Distinct sites returning uncertain or inconsistent observations.
-    pub unresolved: usize,
-    /// Selected sites with no row when execution was interrupted.
-    pub cancelled: usize,
-    /// No row yet, or missing in a completed source.
-    pub unreturned: usize,
-    /// Execution state, never a site verdict.
-    pub status: ExecutionStatus,
-}
-
-impl ExecutionCounts {
-    /// Derive terminal counts without consulting today's registry.
-    #[must_use]
-    pub fn finished(
-        selected: usize,
-        catalog_size: Option<usize>,
-        outcomes: &[CheckOutcome],
-    ) -> Self {
-        Self::derive(selected, catalog_size, outcomes, ExecutionStatus::Finished)
-    }
-
-    pub(crate) fn derive(
-        requested: usize,
-        catalog_size: Option<usize>,
-        outcomes: &[CheckOutcome],
-        status: ExecutionStatus,
-    ) -> Self {
-        let (received, completed) = integrity::decision_counts(outcomes);
-        Self::from_counts(requested, catalog_size, received, completed, status)
-    }
-
-    fn from_counts(
-        requested: usize,
-        catalog_size: Option<usize>,
-        received: usize,
-        completed: usize,
-        mut status: ExecutionStatus,
-    ) -> Self {
-        // Underdeclared legacy scopes must not truncate distinct results.
-        let selected = requested.max(received);
-        let excluded = catalog_size.and_then(|size| size.checked_sub(selected));
-        if status == ExecutionStatus::Finished
-            && (received != requested || catalog_size.is_some_and(|size| size < selected))
-        {
-            status = ExecutionStatus::Incomplete;
-        }
-        let remaining = selected - received;
-        let cancelled = if status == ExecutionStatus::Interrupted {
-            remaining
-        } else {
-            0
-        };
-        Self {
-            selected,
-            excluded,
-            completed,
-            unresolved: received - completed,
-            cancelled,
-            unreturned: remaining - cancelled,
-            status,
-        }
-    }
-}
-
 impl PersistedScan {
+    pub(crate) fn execution_status(&self) -> ExecutionStatus {
+        if self.interrupted {
+            ExecutionStatus::Interrupted
+        } else {
+            ExecutionStatus::Finished
+        }
+    }
+
     /// Only for fresh history projections after normalization and recounting.
     /// Every repeated or invalid site has an integrity diagnostic. On clean
     /// input the recomputed row summary is already a distinct-site summary.
@@ -111,19 +26,20 @@ impl PersistedScan {
                 .and_then(|scope| scope.catalog_size),
             self.outcomes.len(),
             self.summary.found + self.summary.not_found,
-            ExecutionStatus::Finished,
+            self.execution_status(),
         )
     }
 
     /// Recompute execution counts from source scope and interpreted rows.
     #[must_use]
     pub fn execution(&self) -> ExecutionCounts {
-        ExecutionCounts::finished(
+        ExecutionCounts::derive(
             self.site_count,
             self.request_context
                 .as_ref()
                 .and_then(|scope| scope.catalog_size),
             &self.outcomes,
+            self.execution_status(),
         )
     }
 }
@@ -131,6 +47,7 @@ impl PersistedScan {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use adler_core::CheckOutcome;
 
     fn row(site: &str, kind: &str) -> CheckOutcome {
         serde_json::from_value(serde_json::json!({
@@ -179,6 +96,119 @@ mod tests {
             assert!(scan.summary_mismatch);
             assert_eq!(scan.validated_execution(), scan.execution());
         }
+    }
+
+    fn imported(scope: usize, extra: serde_json::Value) -> serde_json::Value {
+        let mut value = serde_json::json!({
+            "schema_version":5, "scan_id":"local", "created_at_ms":1, "elapsed_ms":0,
+            "username":"fixture", "site_count":scope, "outcomes":[row("A", "found")],
+            "summary":{"found":1,"not_found":0,"uncertain":0}
+        });
+        let serde_json::Value::Object(fields) = extra else {
+            panic!("test fixture must contain an object");
+        };
+        value.as_object_mut().unwrap().extend(fields);
+        value
+    }
+
+    #[test]
+    fn saved_reports_use_distinct_sites_and_saved_scope_even_with_one_definite_row() {
+        use serde_json::json;
+        for (selected, status, missing) in [
+            (0, ExecutionStatus::Incomplete, 0),
+            (1, ExecutionStatus::Finished, 0),
+            (100, ExecutionStatus::Incomplete, 99),
+        ] {
+            let source = imported(
+                selected,
+                json!({"request_context": {
+                    "username":"fixture", "catalog_size":120, "nsfw":false
+                }}),
+            );
+            let scan = crate::history_store::decode(source, "local").unwrap().scan;
+            let expected = scan.validated_execution();
+            let report = crate::persist::build_investigation_report(scan, &[]);
+            assert_eq!(report.execution, Some(expected));
+            assert_eq!((report.summary.total, report.summary.found), (1, 1));
+            assert_eq!(expected.status, status);
+            assert_eq!(expected.unreturned, missing);
+            assert_eq!(expected.excluded, Some(120 - selected.max(1)));
+            assert_eq!(expected.selected, expected.completed + missing);
+        }
+        let mut duplicate = imported(1, json!({}));
+        duplicate["outcomes"] = json!([row("A", "found"), row("A", "found")]);
+        let scan = crate::history_store::decode(duplicate, "local")
+            .unwrap()
+            .scan;
+        let report = crate::persist::build_investigation_report(scan, &[]);
+        assert_eq!(report.summary.total, 2);
+        let counts = report.execution.unwrap();
+        assert_eq!(
+            (counts.completed, counts.selected, counts.excluded),
+            (1, 1, None)
+        );
+    }
+
+    #[test]
+    fn interruption_round_trips_without_trusting_imported_totals() {
+        use crate::history_store::{classify_snapshot, decode};
+        use serde_json::json;
+        for marker in [
+            json!({"status":"cancelled"}),
+            json!({"interrupted":true}),
+            json!({"cancelled":true}),
+            json!({"execution":{"status":"interrupted","selected":30,"cancelled":0,"completed":30}}),
+        ] {
+            let source = imported(100, marker);
+            assert_eq!(
+                classify_snapshot("local", &serde_json::to_vec(&source).unwrap()),
+                (true, false)
+            );
+            let scan = decode(source, "local").unwrap().scan;
+            let counts = scan.execution();
+            assert_eq!(counts, scan.validated_execution());
+            assert_eq!(counts.status, ExecutionStatus::Interrupted);
+            assert_eq!(
+                (counts.completed, counts.cancelled, counts.unreturned),
+                (1, 99, 0)
+            );
+            let projection = serde_json::to_value(&scan).unwrap();
+            assert_eq!(
+                classify_snapshot("local", &serde_json::to_vec(&projection).unwrap()),
+                (true, false)
+            );
+            let restored = decode(projection, "local").unwrap().scan;
+            assert_eq!(restored.revision(), scan.revision());
+            let report = crate::persist::build_investigation_report(restored, &[]);
+            assert_eq!(report.execution, Some(counts));
+        }
+    }
+
+    #[test]
+    fn contradictory_execution_states_fail_and_invalid_scopes_stay_incomplete() {
+        use crate::history_store::decode;
+        use serde_json::json;
+        for extra in [
+            json!({"interrupted":true,"status":"finished"}),
+            json!({"interrupted":false,"execution":{"status":"interrupted"}}),
+            json!({"cancelled":true,"interrupted":false}),
+            json!({"status":"running"}),
+            json!({"interrupted":"yes"}),
+        ] {
+            assert!(decode(imported(100, extra), "local").is_err());
+        }
+        let scan = decode(imported(0, json!({"interrupted":true})), "local")
+            .unwrap()
+            .scan;
+        assert_eq!(scan.execution().status, ExecutionStatus::Incomplete);
+        let bad = ExecutionCounts::derive(
+            4,
+            Some(2),
+            &[row("A", "found")],
+            ExecutionStatus::Interrupted,
+        );
+        assert_eq!(bad.status, ExecutionStatus::Incomplete);
+        assert_eq!((bad.excluded, bad.cancelled, bad.unreturned), (None, 0, 3));
     }
 
     #[test]

@@ -272,6 +272,21 @@ describe("adler-server HTTP API contract", () => {
         );
     });
 
+    it("keeps the private v6 selection separate from returned rows", async () => {
+        const report: InvestigationReport = {
+            ...investigationReport(),
+            schema_version: 6,
+            execution: {
+                selected: 100, excluded: null, completed: 1, unresolved: 0,
+                unreturned: 99, cancelled: 0, status: "incomplete",
+            },
+        };
+        fetchMock.mockResolvedValueOnce(okJson(report));
+        const response = await api.investigationReport("scan_1");
+        expect(response.summary.total).toBe(1);
+        expect(response.execution).toEqual(report.execution);
+    });
+
     it("accepts the legacy /api/sites array shape", async () => {
         fetchMock.mockResolvedValueOnce(
             okJson([{ name: "GitHub", url: "https://github.com/{username}", tags: [] }]),
@@ -280,6 +295,19 @@ describe("adler-server HTTP API contract", () => {
         await expect(api.sites()).resolves.toEqual({
             sites: [{ name: "GitHub", url: "https://github.com/{username}", tags: [] }],
             disabled: [],
+        });
+    });
+
+    it("only sends site filters for a coverage preview", async () => {
+        const body: StartScanBody = {
+            username: "private", top: 5, tag: ["dev"], exclude_tag: ["gaming"],
+            egress_names: ["private pool"], concurrency: 3, deadline_secs: 10,
+        };
+        fetchMock.mockResolvedValueOnce(okJson({}));
+        await api.coverage(body);
+        expect(fetchMock).toHaveBeenCalledWith("/api/coverage", expect.objectContaining({ method: "POST" }));
+        expect(jsonBody(fetchMock.mock.calls[0][1])).toEqual({
+            top: 5, tag: ["dev"], exclude_tag: ["gaming"],
         });
     });
 

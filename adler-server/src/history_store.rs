@@ -184,6 +184,37 @@ fn decode_reason(row: &mut Value) {
     }
 }
 
+// Imports can carry a phase alongside projected counters. The phase is the
+// only information we need from the projection. Never trust its totals.
+fn imported_interruption(value: &Value) -> io::Result<bool> {
+    let mut interrupted = None;
+    let mut record = |flag| {
+        if interrupted.replace(flag).is_some_and(|old| old != flag) {
+            return Err(invalid("contradictory saved execution states"));
+        }
+        Ok(())
+    };
+    for field in ["interrupted", "cancelled"] {
+        if let Some(flag) = value.get(field) {
+            record(
+                flag.as_bool()
+                    .ok_or_else(|| invalid("invalid interruption flag"))?,
+            )?;
+        }
+    }
+    for phase in [value.get("status"), value.pointer("/execution/status")]
+        .into_iter()
+        .flatten()
+    {
+        match phase.as_str() {
+            Some("interrupted" | "cancelled") => record(true)?,
+            Some("finished" | "incomplete") => record(false)?,
+            _ => return Err(invalid("unsupported saved execution state")),
+        }
+    }
+    Ok(interrupted.unwrap_or_default())
+}
+
 fn validate(mut value: Value, id: &str) -> io::Result<Record> {
     let schema_version = value
         .get("schema_version")
@@ -245,10 +276,12 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
             decode_reason(row);
         }
     }
+    let interrupted = imported_interruption(&value)?;
     phase!("typed_decode");
     let mut scan: PersistedScan =
         serde_json::from_value(value).map_err(|e| invalid(format!("invalid saved scan: {e}")))?;
     phase!("validation");
+    scan.interrupted = interrupted;
     if scan.undated {
         if scan.created_at_ms != 0 || has_started_at {
             return Err(invalid("undated scan has an observation time"));

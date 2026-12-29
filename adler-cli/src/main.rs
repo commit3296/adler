@@ -1,5 +1,6 @@
 //! Adler CLI entry point.
 
+mod coverage;
 mod doctor;
 mod investigation_report;
 mod output;
@@ -36,6 +37,7 @@ const AFTER_HELP: &str = concat!(
     "    adler --only github,gitlab alice           # restrict to matching names\n",
     "    adler --tag dev,social alice                # filter by tags\n",
     "    adler --top 50 alice                        # popular sites only\n",
+    "    adler --coverage ru --tag dev               # offline selection counts\n",
     "\n",
     "  Output for tools and pipelines:\n",
     "    adler --format ndjson alice | jq -r 'select(.kind==\"found\") | .url'\n",
@@ -99,9 +101,22 @@ const LONG_VERSION: &str = include_str!(concat!(env!("OUT_DIR"), "/long_version.
 pub(crate) struct Cli {
     /// Username to search for. With `--add-site`, this is an account that
     /// EXISTS on the site (used to derive the signature). Not required with
-    /// `--doctor`, `--cache-clear`, `--list-sites`, or `--completions`.
-    #[arg(required_unless_present_any = ["doctor", "cache_clear", "list_sites", "list_tags", "completions", "man_page", "add_site", "input", "web", "mcp", "mcp_http", "report_scan","replay_manifest","inventory","cleanup_preview"])]
+    /// `--doctor`, `--cache-clear`, `--list-sites`, `--coverage`, or `--completions`.
+    #[arg(required_unless_present_any = ["coverage", "doctor", "cache_clear", "list_sites", "list_tags", "completions", "man_page", "add_site", "input", "web", "mcp", "mcp_http", "report_scan","replay_manifest","inventory","cleanup_preview"])]
     pub(crate) username: Option<String>,
+
+    /// Show aggregate coverage for the filtered selection without contacting sites.
+    /// Defaults to English. Use `--coverage ru` for Russian or `--format json` for counts.
+    #[arg(
+        long, value_enum, value_name = "LANG", num_args = 0..=1, default_missing_value = "en",
+        conflicts_with_all = [
+            "username", "local_action", "cache_clear", "web", "mcp", "mcp_http",
+            "doctor", "apply", "add_site", "input", "watch", "list_sites", "list_tags",
+            "completions", "man_page",
+        ],
+        help_heading = "Filtering"
+    )]
+    coverage: Option<investigation_report::Language>,
 
     /// List registry site names (honoring `--only`/`--exclude`/`--tag`) and
     /// exit. Handy for discovering filter terms among the bundled sites.
@@ -557,7 +572,7 @@ pub(crate) struct Cli {
     /// using the base registry only. Startup catalog overrides and
     /// filters are rejected. Intended for AI assistants like
     /// Claude Desktop / Cursor / any agent that speaks MCP. The
-    /// server exposes seven tools (`list_sites`, `scan_username`
+    /// server exposes eight tools (`catalog_coverage`, `list_sites`, `scan_username`
     /// with streaming progress, `scan_batch`, `doctor_check`,
     /// `get_scan_history`, `diff_scans`, `get_investigation_report`), nine resources/templates
     /// (`adler://registry/{sites,tags,disabled}`,
@@ -826,6 +841,8 @@ async fn run_with_client_or_registry(cli: Cli) -> Result<ExitCode> {
     }
 
     let registry = match (&cli.sites, cli.no_wmn) {
+        (Some(path), _) if cli.coverage.is_some() => Registry::load_from_path(path)
+            .map_err(|_| anyhow::anyhow!("could not load custom coverage catalog"))?,
         (Some(path), _) => Registry::load_from_path(path)
             .with_context(|| format!("loading sites from {}", path.display()))?,
         (None, false) => Registry::default_embedded_with_wmn()
@@ -850,8 +867,12 @@ async fn run_with_client_or_registry(cli: Cli) -> Result<ExitCode> {
         include_nsfw: cli.nsfw,
         top: cli.top,
     };
-    let catalog = registry.matches_with(&filter);
     let sites = registry.filter_with(&filter);
+    if let Some(language) = cli.coverage {
+        coverage::write(&cli, &sites, language, &mut io::stdout().lock())?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    let catalog = registry.matches_with(&filter);
     if sites.is_empty() {
         let disabled = registry.disabled_matches_with(&filter);
         if !cli.web {
@@ -958,7 +979,7 @@ async fn run_web(
         scans_dir: (!cli.ephemeral).then(|| scans_dir.clone()),
     };
     print_web_banner(bind, sites.len(), config.scans_dir.as_deref());
-    adler_server::serve(sites, catalog, client, config)
+    adler_server::serve_with_origin(sites, catalog, client, config, cli.coverage_catalog())
         .await
         .context("running web server")?;
     Ok(ExitCode::SUCCESS)

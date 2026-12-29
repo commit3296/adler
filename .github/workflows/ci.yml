@@ -177,12 +177,15 @@ jobs:
         shell: bash
         run: |
           echo '721761f839cb6bbd1031748bbf1ac4fe1fc82bc2d17fa3b5b522b5af9db4aa44  docs/evidence/v0.22.0/stage01/baseline.json' | sha256sum --check -
-          sudo unshare --net -- bash -ec '
-            ip link set lo up
-            exec setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups \
-              /usr/bin/python3 -B scripts/audit22.py target/debug/adler
-          ' | tee "$RUNNER_TEMP/integrity22.json"
-          cmp docs/evidence/v0.22.0/stage04/candidate.json "$RUNNER_TEMP/integrity22.json"
+          for suite in audit22 audit_scope22; do
+            sudo unshare --net -- bash -ec '
+              ip link set lo up
+              exec setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups \
+                /usr/bin/python3 -B "$1" target/debug/adler
+            ' bash "scripts/$suite.py" | tee "$RUNNER_TEMP/$suite.json"
+          done
+          cmp docs/evidence/v0.22.0/stage04/candidate.json "$RUNNER_TEMP/audit22.json"
+          cmp docs/evidence/v0.22.0/stage07/parity.json "$RUNNER_TEMP/audit_scope22.json"
 
       - name: Compare frozen response controls and saved projections
         run: |

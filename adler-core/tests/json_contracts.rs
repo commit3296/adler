@@ -226,6 +226,11 @@ fn investigation_report_json_contract() {
     };
 
     let report = InvestigationReport::builder("alice", &outcomes)
+        .execution_scope(
+            outcomes.len(),
+            Some(outcomes.len() + 2),
+            adler_core::ExecutionStatus::Finished,
+        )
         .identity_clusters(clusters)
         .timeline(timeline)
         .disabled_sites(vec![disabled])

@@ -67,6 +67,10 @@ and compares the full JSON including every paired transition.
 )
 ```
 
+Current reports pass through [the schema 6 compatibility projection](projection07.py)
+before comparison with frozen schema 5 decisions. Historical replay uses
+the original observer. See [execution parity](../../docs/v0.22.0-stage07.md).
+
 The [stage 06 report](../../docs/v0.21.0-stage06.md) separates 30 decoded
 response controls from 180 saved cases and 40 related variants. Review
 source lineage, eligibility, denominators and every changed reason before

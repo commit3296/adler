@@ -11,11 +11,20 @@ pre-1.0 bump rules.
 
 ### Added
 
+- [Offline coverage previews](docs/v0.22.0-stage07.md) in CLI, Web and MCP.
+  Use `--coverage ru` for Russian or `--coverage --format json` for counts.
+
 - [Registry review](docs/v0.22.0-stage06.md) covering 670 distinct IDs,
   documented origin for 13 local imports and checks for 289 CLI listings.
   Bundled rules, tags and policy decisions are unchanged.
 
 ### Changed
+
+- Private report schema 6 distinguishes selected sites from outcome rows.
+  New manifests require the schema 6 interpretation. Use the original
+  reader for older manifests. History schema 5 and the six redacted
+  JSON fields remain compatible. Rust struct literals may need the new
+  optional execution context or the interruption flag.
 
 - MCP uses the base catalog. Both CLI transports now reject custom
   catalogs and startup filters before opening. Use tool filters within

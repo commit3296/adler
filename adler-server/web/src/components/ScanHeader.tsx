@@ -2,6 +2,7 @@ import { t, count, category } from "../lib/i18n";
 import { Show, createMemo, type Component } from "solid-js";
 import { PRESETS } from "../constants";
 import { actions, store } from "../store";
+import { partialExecution } from "../types";
 import { fmtElapsed, storageLabel } from "../lib/format";
 import { Button } from "../ui";
 
@@ -29,7 +30,7 @@ export const ScanHeader: Component<Props> = (p) => {
         );
     });
 
-    const incomplete = () => store.scan?.execution?.status === "incomplete";
+    const incomplete = () => partialExecution(store.scan?.execution);
     const unreturned = () => store.scan?.execution?.unreturned ??
         Math.max(0, (store.scan?.siteCount ?? 0) - (store.scan?.outcomes.length ?? 0));
 
@@ -205,7 +206,7 @@ export const ScanHeader: Component<Props> = (p) => {
                     };
                     return (
                         <details class="execution" classList={{ warning: !valid() || incomplete() ||
-                            execution().unresolved > 0 || execution().status === "interrupted" }}>
+                            execution().unresolved > 0 }}>
                             <summary>
                                 {valid() ? t("scopeDetails") : t("checkCounts")}
                                 <Show when={valid() && execution().unresolved > 0}>
@@ -214,6 +215,7 @@ export const ScanHeader: Component<Props> = (p) => {
                             </summary>
                             <Show when={valid()}>
                                 <dl>
+                                    <div><dt>{t("sourceRows")}</dt><dd>{count(store.scan!.outcomes.length)}</dd></div>
                                     <div><dt>{t("selectedChecks")}</dt><dd>{count(execution().selected)}</dd></div>
                                     <div><dt>{t("excludedChecks")}</dt><dd>{execution().excluded == null ? t("scopeUnknown") : count(execution().excluded!)}</dd></div>
                                     <div><dt>{t("completedChecks")}</dt><dd>{count(execution().completed)}</dd></div>

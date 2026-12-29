@@ -1,3 +1,4 @@
+import { CoveragePreview } from "./CoveragePreview";
 import { t, category } from "../lib/i18n";
 import { For, Show, createMemo, createSignal, type Component } from "solid-js";
 import { PRESETS } from "../constants";
@@ -244,6 +245,7 @@ export const AdvancedFilters: Component<Props> = (p) => {
                         </For>
                     </div>
                 </Show>
+                <CoveragePreview />
             </fieldset>
         </Modal>
     );

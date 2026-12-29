@@ -52,6 +52,10 @@ pub struct PersistedScan {
     /// Legacy import without an observation time. Zero alone is a valid epoch.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub undated: bool,
+    /// Explicit interruption of an imported scan. Missing outcomes alone are
+    /// insufficient to infer cancellation.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub interrupted: bool,
     /// Read-time diagnostic. Never trust a stored diagnostic.
     #[serde(skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
     pub summary_mismatch: bool,
@@ -86,6 +90,7 @@ impl PersistedScan {
             username,
             request_context: None,
             undated: false,
+            interrupted: false,
             summary_mismatch: false,
             integrity: None,
             site_count,
@@ -195,7 +200,15 @@ pub fn build_investigation_report(
             }
         }
     }
+    let status = scan.execution_status();
     let mut report = InvestigationReport::builder(scan.username, &scan.outcomes)
+        .execution_scope(
+            scan.site_count,
+            scan.request_context
+                .as_ref()
+                .and_then(|scope| scope.catalog_size),
+            status,
+        )
         .identity_clusters(scan.identity_clusters)
         .timeline(timeline)
         .disabled_sites(disabled_sites)
@@ -1132,6 +1145,7 @@ mod tests {
             username: "alice".into(),
             request_context: None,
             undated: false,
+            interrupted: false,
             summary_mismatch: false,
             integrity: None,
             site_count: 2,
@@ -1205,6 +1219,7 @@ mod tests {
             username: username.to_owned(),
             request_context: None,
             undated: false,
+            interrupted: false,
             summary_mismatch: false,
             integrity: None,
             site_count: outcomes.len(),

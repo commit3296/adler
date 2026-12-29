@@ -3,9 +3,18 @@ source: adler-mcp/src/server/mod.rs
 expression: pretty_json(&parsed)
 ---
 {
-  "schema_version": 5,
+  "schema_version": 6,
   "revision": "1ea9397614172ede9e49373fb6eba15dae8abea113801882ede612c198995162",
   "username": "alice",
+  "execution": {
+    "selected": 2,
+    "excluded": null,
+    "completed": 2,
+    "unresolved": 0,
+    "cancelled": 0,
+    "unreturned": 0,
+    "status": "finished"
+  },
   "summary": {
     "total": 2,
     "found": 2,

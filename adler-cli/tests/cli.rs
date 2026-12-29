@@ -1258,7 +1258,7 @@ fn report_scan_renders_json_from_persisted_scan() {
     let stdout = String::from_utf8(assert.get_output().stdout.clone()).unwrap();
     let report: serde_json::Value = serde_json::from_str(&stdout).expect("valid report JSON");
 
-    assert_eq!(report["schema_version"], 5);
+    assert_eq!(report["schema_version"], 6);
     assert_eq!(report["username"], "alice");
     assert_eq!(report["summary"]["found"], 2);
     assert!(
@@ -1966,6 +1966,7 @@ fn assert_mcp_discovery(responses_by_id: &std::collections::HashMap<u64, serde_j
     let tool_names: std::collections::HashSet<&str> =
         tools.iter().filter_map(|t| t["name"].as_str()).collect();
     for expected in [
+        "catalog_coverage",
         "list_sites",
         "scan_username",
         "scan_batch",

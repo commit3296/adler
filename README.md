@@ -43,6 +43,16 @@ by interface, integration, retention and export format. The individual
 guides cover [Sherlock and spreadsheet workflows](https://adler-docs.pages.dev/alternatives/sherlock/)
 and [Maigret and visual reports](https://adler-docs.pages.dev/alternatives/maigret/).
 
+## Check coverage without a scan
+
+In the v0.22.0 development build, run `adler --coverage` for English,
+`adler --coverage ru` for Russian or `adler --coverage --format json`
+for aggregate counts. Web offers **Preview coverage** in advanced
+filters. MCP exposes `catalog_coverage`. No username is needed.
+
+[Selection and execution counts](docs/v0.22.0-stage07.md) explain the
+eligibility ceiling, private report schema 6 and replay compatibility.
+
 ## Evidence, confidence, and reports
 
 Recent Adler builds carry more than a Found/NotFound verdict. JSON,
@@ -270,8 +280,8 @@ with `npm ci && npm run build` in `adler-server/web/`).
 ## MCP server
 
 Adler exposes its OSINT surface to AI assistants over the
-[Model Context Protocol](https://modelcontextprotocol.io/). Seven
-**tools** the agent can call (`list_sites`, `scan_username` with
+[Model Context Protocol](https://modelcontextprotocol.io/). Eight
+**tools** the agent can call (`catalog_coverage`, `list_sites`, `scan_username` with
 streamed progress, `scan_batch`, `doctor_check`, `get_scan_history`,
 `diff_scans`, `get_investigation_report`),
 nine **resources** it can browse (`adler://registry/{sites,tags,

@@ -26,6 +26,8 @@ pub struct AppState {
     /// startup). Held as an `Arc<[Site]>` to avoid re-cloning the
     /// 2.5k-entry vector on every scan dispatch.
     pub sites: Arc<[Site]>,
+    /// Source declared at startup, independent of the filtered membership.
+    pub(crate) coverage_catalog: adler_core::CoverageCatalog,
     /// Startup-filtered catalogue including disabled/parked entries.
     /// Scan handlers use [`Self::sites`]; catalogue and error-diagnostic
     /// surfaces use this to explain why an otherwise matching site is not
@@ -76,6 +78,7 @@ impl AppState {
         sites.retain(|site| !site.disabled);
         Self {
             sites: Arc::from(sites.into_boxed_slice()),
+            coverage_catalog: adler_core::CoverageCatalog::Custom,
             catalog: Arc::from(catalog.into_boxed_slice()),
             client: Arc::new(client),
             scans: Arc::new(RwLock::new(HashMap::new())),

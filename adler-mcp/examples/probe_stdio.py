@@ -143,11 +143,11 @@ def main() -> int:
         resp = call("tools/list")
         tool_names = sorted(t["name"] for t in resp["result"]["tools"])
         expected = sorted([
-            "list_sites", "scan_username", "scan_batch",
+            "catalog_coverage", "list_sites", "scan_username", "scan_batch",
             "doctor_check", "get_scan_history", "diff_scans",
             "get_investigation_report",
         ])
-        ok("tools/list returns all 7", tool_names == expected, f"got {tool_names}")
+        ok("tools/list returns all 8", tool_names == expected, f"got {tool_names}")
 
         resp = call("tools/call", {"name": "list_sites", "arguments": {}})
         sc = resp["result"]["structuredContent"]
@@ -155,6 +155,12 @@ def main() -> int:
                                        text=True, timeout=30).splitlines()
         ok("MCP default catalog matches CLI base",
            sorted(s["name"] for s in sc["sites"]) == sorted(base) and sc["total"] == len(base))
+
+        resp = call("tools/call", {"name": "catalog_coverage", "arguments": {}})
+        sc = resp["result"]["structuredContent"]
+        ok("aggregate coverage matches base", sc["listed"] == len(base)
+           and sc["catalog"] == "base" and sc["policy_blocked"] + sc["eligible_ceiling"] == len(base)
+           and "sites" not in sc)
 
         resp = call("tools/call", {"name": "list_sites", "arguments": {"tag": ["coding"]}})
         sc = resp["result"]["structuredContent"]

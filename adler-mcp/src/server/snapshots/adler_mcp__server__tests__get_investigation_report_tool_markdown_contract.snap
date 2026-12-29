@@ -6,9 +6,10 @@ expression: markdown
 
 ## Summary
 
-- Schema version: 5
-- Report model: 5
-- Outcomes: 2 total, 2 found, 0 not found, 0 uncertain
+- Schema version: 6
+- Report model: 6
+- Distinct sites (finished) — 2 selected, 2 completed, 0 unresolved, 0 cancelled, 0 unreturned. Excluded outside selection: unknown.
+- Outcome rows: 2 total, 2 found, 0 not found, 0 uncertain
 - Evidence: 2 found with profile evidence, 3 evidence items
 - Identity clusters: 1 total, 0 uncertain, 2 clustered profiles
 - Timeline events: 2

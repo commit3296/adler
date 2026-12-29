@@ -79,6 +79,7 @@ use rmcp::tool_router;
 #[derive(Clone)]
 pub struct AdlerMcp {
     registry: Arc<Registry>,
+    coverage_catalog: adler_core::CoverageCatalog,
     client: Arc<Client>,
     scans_dir: Arc<std::path::PathBuf>,
     watchlist_path: Option<Arc<std::path::PathBuf>>,
@@ -103,7 +104,9 @@ impl AdlerMcp {
     pub fn new() -> crate::Result<Self> {
         let registry = Arc::new(Registry::default_embedded()?);
         let client = Arc::new(default_client()?);
-        Ok(Self::with_components(registry, client, default_scans_dir()))
+        let mut server = Self::with_components(registry, client, default_scans_dir());
+        server.coverage_catalog = adler_core::CoverageCatalog::Base;
+        Ok(server)
     }
 
     /// Build a server with explicit components. Useful for tests and
@@ -117,6 +120,7 @@ impl AdlerMcp {
     ) -> Self {
         Self {
             registry,
+            coverage_catalog: adler_core::CoverageCatalog::Custom,
             client,
             scans_dir: Arc::new(scans_dir),
             watchlist_path: None,
@@ -231,6 +235,33 @@ fn default_scans_dir() -> std::path::PathBuf {
 
 #[tool_router]
 impl AdlerMcp {
+    /// Aggregate current catalog eligibility without requesting any profiles.
+    ///
+    /// # Errors
+    /// Returns a protocol error if embedded metadata cannot be read.
+    #[tool(
+        name = "catalog_coverage",
+        description = "Return aggregate catalog counts for scan filters, including policy blocks, \
+                       overlap, unknown metadata and an eligibility ceiling. No username or network required."
+    )]
+    pub async fn catalog_coverage(
+        &self,
+        Parameters(filter): Parameters<ScanFilter>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let registry = Arc::clone(&self.registry);
+        let catalog = self.coverage_catalog;
+        let unavailable = || rmcp::ErrorData::internal_error("catalog metadata unavailable", None);
+        let value = tokio::task::spawn_blocking(move || {
+            let sites = registry.filter_with(&site_filter_from_scan(&filter));
+            adler_core::Coverage::for_selection(&sites, catalog)
+        })
+        .await
+        .map_err(|_| unavailable())?
+        .and_then(serde_json::to_value)
+        .map_err(|_| unavailable())?;
+        Ok(CallToolResult::structured(value))
+    }
+
     /// List sites in the embedded registry, optionally filtered.
     ///
     /// Mirrors the CLI's `--list-sites` flag: respects `tag` /
@@ -488,7 +519,8 @@ impl AdlerMcp {
         description = "Read one persisted scan by id and derive a case-level \
                        InvestigationReport. Defaults to structured JSON; \
                        format=\"markdown\" returns rendered Markdown text. \
-                       Reports include evidence, confidence, identity clusters, \
+                       Check execution.status and execution.selected for scope. \
+                       summary.total counts returned rows. Reports include evidence, confidence, identity clusters, \
                        and persisted-scan timeline context when available."
     )]
     pub async fn get_investigation_report(
@@ -796,7 +828,7 @@ impl ServerHandler for AdlerMcp {
             ResourceTemplate::new("adler://reports/{id}", "investigation_report")
                 .with_description(
                     "Read one persisted scan by id and return the derived JSON \
-                 InvestigationReport with evidence, confidence, identity clusters, \
+                 InvestigationReport with distinct-site execution counts, row totals, evidence, confidence, identity clusters, \
                  and timeline context."
                         .to_owned(),
                 )
@@ -837,7 +869,7 @@ const ADLER_MCP_INSTRUCTIONS: &str = concat!(
     "registry of sites for the presence of a matching account.\n\n",
     "The CLI MCP server uses the embedded base catalog only. Registry resources use ",
     "default visibility. Tool filters apply within the configured registry.\n\n",
-    "Tools: `list_sites` (browse the registry by tag), `scan_username` (single-",
+    "Tools: `catalog_coverage` (aggregate counts before a scan), `list_sites` (browse the registry by tag), `scan_username` (single-",
     "username scan with streaming progress notifications), `scan_batch` (sequential ",
     "multi-username scan), `doctor_check` (health probe for one named site), ",
     "`get_scan_history` (recent persisted scans from the web server's history dir), ",
@@ -850,7 +882,8 @@ const ADLER_MCP_INSTRUCTIONS: &str = concat!(
     "identity clusters, and persisted timeline context. ",
     "Treat uncertain, excluded, cancelled and unreturned as distinct from a negative verdict. ",
     "Read execution for scope, reason_code and reason_category for uncertainty, ",
-    "and summary for returned row counts.\n\n",
+    "and summary for returned row counts. In private reports, flag incomplete or ",
+    "interrupted execution even when all returned rows are conclusive.\n\n",
     "Resources: `adler://registry/sites` (full enabled registry), ",
     "`adler://registry/tags` (tags with site counts), `adler://registry/disabled` ",
     "(disabled entries + reasons — audit surface), `adler://scans/recent` (recent ",
@@ -1393,6 +1426,57 @@ mod tests {
             .expect("JSON report should be structured content");
 
         insta::assert_snapshot!(pretty_json(&value));
+    }
+
+    #[tokio::test]
+    async fn private_reports_keep_selection_separate_from_returned_rows() {
+        let tmp = tempfile::tempdir().unwrap();
+        let server = AdlerMcp::with_components(
+            Arc::new(Registry::default_embedded().unwrap()),
+            Arc::new(default_client().unwrap()),
+            tmp.path().to_owned(),
+        );
+        let path = tmp.path().join("scope.json");
+        write_report_scan(
+            tmp.path(),
+            "scope",
+            "fixture",
+            1000,
+            &[mock_outcome("Local", MatchKind::Found)],
+        );
+        let mut source: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        for (selected, interrupted, status, cancelled, unreturned) in [
+            (1, false, "finished", 0, 0),
+            (100, false, "incomplete", 0, 99),
+            (100, true, "interrupted", 99, 0),
+        ] {
+            source["site_count"] = selected.into();
+            source["interrupted"] = interrupted.into();
+            std::fs::write(&path, source.to_string()).unwrap();
+            let result = server
+                .get_investigation_report(Parameters(InvestigationReportArgs {
+                    scan_id: "scope".into(),
+                    format: InvestigationReportFormat::Json,
+                }))
+                .await
+                .unwrap()
+                .structured_content
+                .unwrap();
+            let resource: serde_json::Value =
+                serde_json::from_str(&server.render_resource("adler://reports/scope").unwrap())
+                    .unwrap();
+            assert_eq!(resource, result);
+            assert_eq!(result["schema_version"], 6);
+            assert_eq!(result["summary"]["total"], 1);
+            assert_eq!(
+                result["execution"],
+                serde_json::json!({
+                    "selected": selected, "completed": 1, "unresolved": 0,
+                    "excluded": null, "status": status, "cancelled": cancelled, "unreturned": unreturned
+                })
+            );
+        }
     }
 
     #[tokio::test]

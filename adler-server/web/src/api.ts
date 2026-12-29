@@ -6,6 +6,7 @@
 
 import type {
     AccessResponse,
+    CatalogCoverage,
     CancelledScan,
     CheckOutcome,
     DisabledSiteSummary,
@@ -69,6 +70,12 @@ async function sites(): Promise<SitesResponse> {
 export const api = {
     health: () => request<{ ok: boolean; version: string }>("/api/health"),
     sites,
+    coverage: ({ only, exclude, tag, exclude_tag, top, nsfw }: RefilterBody) =>
+        request<CatalogCoverage>("/api/coverage", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ only, exclude, tag, exclude_tag, top, nsfw }),
+        }),
     access: () => request<AccessResponse>("/api/access"),
     scans: () => request<ScanListEntry[]>("/api/scans"),
     scanDiff: (from: string, to: string) =>
