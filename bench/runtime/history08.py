@@ -190,8 +190,13 @@ def compare(paths, root, args, *, validate=check_builds):
         pool = list(range(10000, 30000))
         random.SystemRandom().shuffle(pool)
         options["ports"] = iter(pool)
-        report["method"] = dict(METHOD, listener="unique shuffled loopback ports 10000-29999")
+        report["method"] = dict(METHOD, listener="unique shuffled loopback ports 10000-29999",
+                                inter_round_seconds=35)
     for number in range(1, args.rounds + 1):
+        # Separate bursts of loopback connections outside all timed intervals.
+        # No retries, no pauses between arms, and no changes to warmups.
+        if number > 1 and "baseline" in paths:
+            time.sleep(report["method"]["inter_round_seconds"])
         samples = {k: {op: [] for op in OPERATIONS} for k in variants}
         entry = dict(round=number, samples=samples, failures=[], timeouts=0, complete=False)
         report["rounds"].append(entry)
