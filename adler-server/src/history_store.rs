@@ -91,20 +91,21 @@ fn read_value(path: &Path) -> io::Result<Value> {
 pub(crate) fn decode(value: Value, id: &str) -> io::Result<Record> {
     phase!("validation");
     let has_summary = value.get("summary").is_some();
-    Ok(refresh(validate(value, id)?, has_summary))
+    let mut record = validate(value, id)?;
+    refresh_scan(&mut record.scan, has_summary);
+    Ok(record)
 }
 
-fn refresh(mut record: Record, has_summary: bool) -> Record {
-    let original = record.scan.summary;
-    record.scan.refresh_derived_fields();
-    record.scan.summary_mismatch = has_summary && original != record.scan.summary;
-    record
+fn refresh_scan(scan: &mut PersistedScan, has_summary: bool) {
+    let original = scan.summary;
+    scan.refresh_derived_fields();
+    scan.summary_mismatch = has_summary && original != scan.summary;
 }
 
 /// Only exact bytes from our typed writer can skip the intermediate JSON
 /// tree. Recheck the filename and all scalar invariants even on a match.
-fn known_native(bytes: &[u8], id: &str) -> Option<Record> {
-    if !bytes.starts_with(b"{\n  \"schema_version\": ") || !crate::commit::native_write(bytes) {
+fn known_native(bytes: &[u8], id: &str) -> Option<(PersistedScan, Timestamp)> {
+    if !bytes.starts_with(b"{\"schema_version\":") || !crate::commit::native_write(bytes) {
         return None;
     }
     let scan: PersistedScan = serde_json::from_slice(bytes).ok()?;
@@ -119,18 +120,19 @@ fn known_native(bytes: &[u8], id: &str) -> Option<Record> {
         return None;
     }
     let timestamp = Timestamp::from_millisecond(i64::try_from(scan.created_at_ms).ok()?).ok()?;
-    Some(Record {
-        schema_version: Some(scan.schema_version),
-        started_at: Some(timestamp.to_string()),
-        scan,
-    })
+    Some((scan, timestamp))
 }
 
 fn read_record(path: &Path, id: &str) -> io::Result<Record> {
     let bytes = fs::read(path)?;
     phase!("json_decode");
-    if let Some(record) = known_native(&bytes, id) {
-        return Ok(refresh(record, true));
+    if let Some((mut scan, timestamp)) = known_native(&bytes, id) {
+        refresh_scan(&mut scan, true);
+        return Ok(Record {
+            schema_version: Some(scan.schema_version),
+            started_at: Some(timestamp.to_string()),
+            scan,
+        });
     }
     decode(parse_document(&bytes)?, id)
 }
@@ -155,8 +157,7 @@ fn inspect_snapshot(id: &str, bytes: &[u8]) -> Option<(PersistedScan, bool)> {
     if !valid_id(id) {
         return None;
     }
-    if let Some(record) = known_native(bytes, id) {
-        let mut scan = record.scan;
+    if let Some((mut scan, _)) = known_native(bytes, id) {
         let eligible = complete_snapshot(&mut scan);
         return Some((scan, eligible));
     }
@@ -417,7 +418,14 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
 /// # Errors
 /// Returns an I/O or validation error for missing, unreadable or invalid scans.
 pub fn read_scan(dir: &Path, id: &str) -> io::Result<PersistedScan> {
-    read_record(&checked_path(dir, id)?.0, id).map(|record| record.scan)
+    let bytes = fs::read(checked_path(dir, id)?.0)?;
+    phase!("json_decode");
+    // Direct callers need a validated timestamp, but never its display string.
+    if let Some((mut scan, _)) = known_native(&bytes, id) {
+        refresh_scan(&mut scan, true);
+        return Ok(scan);
+    }
+    decode(parse_document(&bytes)?, id).map(|record| record.scan)
 }
 
 /// Shared eligibility policy for report timelines and private replay.
@@ -781,6 +789,22 @@ mod tests {
         let bytes = fs::read(&path).unwrap();
         let direct = read_record(&path, "local").unwrap();
         let checked = decode(parse_document(&bytes).unwrap(), "local").unwrap();
+        assert!(known_native(&bytes, "local").is_some());
+        let loaded = read_scan(dir.path(), "local").unwrap();
+        assert_eq!(
+            serde_json::to_value(&loaded).unwrap(),
+            serde_json::to_value(&checked.scan).unwrap()
+        );
+        let pretty = serde_json::to_vec_pretty(&scan).unwrap();
+        assert!(bytes.len() < pretty.len());
+        fs::write(&path, &pretty).unwrap();
+        assert!(known_native(&pretty, "local").is_none());
+        assert_eq!(
+            read_scan(dir.path(), "local").unwrap().revision(),
+            loaded.revision()
+        );
+        assert_eq!(fs::read(&path).unwrap(), pretty);
+        fs::write(&path, &bytes).unwrap();
         assert_eq!(direct.started_at, checked.started_at);
         assert_eq!(direct.scan.revision(), checked.scan.revision());
         assert_eq!(classify_snapshot("local", &bytes), (true, true));
@@ -788,7 +812,7 @@ mod tests {
         assert_eq!(classify_snapshot("other", &bytes), (false, false));
 
         let original = String::from_utf8(bytes).unwrap();
-        let partial = original.replace(r#""site_count": 1"#, r#""site_count": 2"#);
+        let partial = original.replace(r#""site_count":1"#, r#""site_count":2"#);
         fs::write(&path, &partial).unwrap();
         assert_eq!(read_record(&path, "local").unwrap().scan.site_count, 2);
         assert_eq!(
@@ -799,6 +823,7 @@ mod tests {
         let duplicate = original.replacen(r#""site":"#, r#""x":1,"\u0078":2,"site":"#, 1);
         fs::write(&path, &duplicate).unwrap();
         assert!(read_record(&path, "local").is_err());
+        assert!(read_scan(dir.path(), "local").is_err());
         assert_eq!(
             classify_snapshot("local", duplicate.as_bytes()),
             (false, false)

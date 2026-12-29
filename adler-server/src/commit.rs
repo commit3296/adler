@@ -129,6 +129,7 @@ pub(crate) fn publish_native(dir: &Path, scan: &PersistedScan, create: bool) -> 
                 hash: &mut hash,
             },
             scan,
+            serde_json::ser::CompactFormatter,
         )
     })?;
     let digest = hash.finalize().into();
@@ -141,10 +142,19 @@ pub(crate) fn publish_native(dir: &Path, scan: &PersistedScan, create: bool) -> 
     Ok(())
 }
 
-fn write_record(file: impl io::Write, record: &impl Serialize) -> io::Result<()> {
+fn write_record(
+    file: impl io::Write,
+    record: &impl Serialize,
+    formatter: impl serde_json::ser::Formatter,
+) -> io::Result<()> {
     use std::io::Write;
     let mut buffer = io::BufWriter::new(file);
-    serde_json::to_writer_pretty(&mut buffer, record).map_err(io::Error::other)?;
+    record
+        .serialize(&mut serde_json::Serializer::with_formatter(
+            &mut buffer,
+            formatter,
+        ))
+        .map_err(io::Error::other)?;
     buffer.flush()
 }
 
@@ -156,7 +166,9 @@ pub(crate) fn publish(
     record: &impl Serialize,
     create: bool,
 ) -> io::Result<()> {
-    publish_with(dir, id, create, |file| write_record(file, record))
+    publish_with(dir, id, create, |file| {
+        write_record(file, record, serde_json::ser::PrettyFormatter::new())
+    })
 }
 
 fn publish_with(
@@ -242,13 +254,13 @@ mod tests {
         scan.username = "fingerprint".repeat(1024);
         publish_native(dir, &scan, true).unwrap();
         let mut bytes = fs::read(dir.join("local.json")).unwrap();
-        assert_eq!(bytes, serde_json::to_vec_pretty(&scan).unwrap());
+        assert_eq!(bytes, serde_json::to_vec(&scan).unwrap());
         assert!(native_write(&bytes));
         bytes.push(b' ');
         assert!(!native_write(&bytes));
         scan.username.push('x');
         assert!(publish_native(dir, &scan, true).is_err());
-        assert!(!native_write(&serde_json::to_vec_pretty(&scan).unwrap()));
+        assert!(!native_write(&serde_json::to_vec(&scan).unwrap()));
         publish(dir, &scan.scan_id, &serde_json::json!(scan), false).unwrap();
         assert!(!native_write(&fs::read(dir.join("local.json")).unwrap()));
     }
