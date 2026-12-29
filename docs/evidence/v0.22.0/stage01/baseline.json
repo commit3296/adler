@@ -70,10 +70,14 @@
     "docs/evidence/v0.22.0/scope-v0.21.0.json": "b27007ca7c28d2d058012b08df1a4a83622f19fcbeb0205eb0d44df152c5cd37",
     "scripts/audit22.py": "516fd8e60235a34759ad1ce72934013f1346ef04d347efab60dd95c87407e18a",
     "scripts/audit22_cache.py": "b48550b3ea96fd2c3ec678f979928872877f91511bcdd83c22970c38fbaa4fd0",
-    "scripts/audit22_legacy.py": "4c4cb8d76061ddc53c6cf6baaacaa3478d125180a19f8f4d88c9b8955912d1d8",
+    "scripts/audit22_legacy.py": "8bb8de02118741bac4f0487431ab93e992d8ac0ee61d15458ad33a6e5379c0fc",
     "scripts/audit_saved_reports.py": "31305cb799bb6f04fced0607fccb2da685ea9d95fe38b8cca0fb78cb705543b5"
   },
   "legacy": {
+    "controls": {
+      "archived": 30,
+      "input_blind_matches": 30
+    },
     "evidence": {
       "blank": "current",
       "valid": "current"

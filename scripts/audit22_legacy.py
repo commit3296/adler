@@ -12,6 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 COMMIT = "9c74fe829fe28e458b1ece1ad9bcd42f5d514952"
 FILES = ("audit21_catalog.py", "cohort06.py", "cohort06.json", "compare.py",
+         "lab06.py", "metrics06.py", "snapshot.py",
          "merge_audit.py", "metadata.py", "probe06.py", "provenance.py")
 
 
@@ -27,13 +28,14 @@ def load_sources(root):
         (folder / name).write_bytes(git("show", f"{COMMIT}:bench/registry-quality/{name}"))
     sys.path.insert(0, str(folder))
     try:
-        import cohort06
+        import lab06
         import probe06
         import provenance
         for name in FILES:
             if name.endswith(".py") and Path(sys.modules[name[:-3]].__file__) != folder / name:
                 raise ValueError(f"unexpected module source for {name}")
-        return cohort06.load_cases(), probe06._decision, provenance.validate_claim
+        groups = lab06.datasets()
+        return groups, lab06.parse_controls, probe06._decision, provenance.validate_claim
     finally:
         sys.path.pop(0)
 
@@ -47,6 +49,17 @@ def evidence(root, validate):
                      evidence_sha256=reference)
         results[key] = validate(claim, "validation", claim["rule_revision"], date(2026, 12, 28), root)
     return results
+
+
+def controls(cases, parse):
+    archive = json.loads((ROOT / "docs/evidence/v0.21.0/stage06.json").read_bytes())
+    expected = {row["id"]: dict(row["candidate"], id=row["id"], fixture_sha256=row["fixture_sha256"])
+                for row in archive["response_controls"]["transitions"]}
+    mock = "CONTROL_JSON=" + json.dumps(["found", "not_found", "uncertain"] * 10)
+    observed = parse(mock, cases)
+    if len(observed) != 30 or {row["id"]: row for row in observed} != expected:
+        raise ValueError("input-blind baseline no longer reproduces the archived output")
+    return dict(input_blind_matches=len(observed), archived=len(expected))
 
 
 def projections(binary, cases, decision):
@@ -86,6 +99,7 @@ if __name__ == "__main__":
         raise ValueError("expected Adler v0.21.0 from the pinned commit")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        cases, decision, validate = load_sources(root)
-        result = dict(evidence=evidence(root, validate), projections=projections(binary, cases, decision))
+        groups, parse, decision, validate = load_sources(root)
+        result = dict(evidence=evidence(root, validate), controls=controls(groups["response_controls"], parse),
+                      projections=projections(binary, groups["saved_projections"], decision))
     print(json.dumps(result, sort_keys=True))
