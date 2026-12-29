@@ -1,5 +1,7 @@
 """Aggregate the checked-in registry and dated review without Git, Cargo or network access."""
 
+from collections import Counter
+
 from compare import ROOT
 from merge_audit import REVIEW, check, read_json
 from metadata import DATA, FILES
@@ -13,7 +15,7 @@ CLAIMS = HERE / "provenance_review.json"
 DIGESTS = HERE / "input_review.json"
 
 
-def reconcile(entries, http, reviewed, census):
+def reconcile(entries, http, reviewed, census, declared):
     """Bind the archived Rust constraint counts to the reviewed policy exceptions."""
     states = {}
     for key in entries:
@@ -23,7 +25,7 @@ def reconcile(entries, http, reviewed, census):
         elif "withhold_example_pending_manual_review" in actions:
             states[key] = "conflict"
         else:
-            states[key] = None
+            states[key] = "compiled" if key in declared else "none"
     check_decisions(decisions(entries, http, states), reviewed)
     cohorts = memberships(entries)
     as_of = strict_date(census["as_of"])
@@ -35,8 +37,7 @@ def reconcile(entries, http, reviewed, census):
         constraints = row["constraints"]
         if (row["entries"] != len(keys) or row["plaintext_blocked"] != len(keys & http)
                 or sum(constraints.values()) != len(keys)
-                or any(constraints[state] != sum(states[k] == state for k in keys)
-                       for state in ("unsupported", "conflict"))
+                or constraints != dict(Counter(states[k] for k in keys))
                 or any(row[k] != v for k, v in observed.items())):
             raise ValueError(f"{name} review disagrees with ledger")
     return cohorts["default"]
@@ -61,23 +62,27 @@ def sections():
     check(audit, read_json(REVIEW))
     if audit["dispositions"] != census["dispositions"]:
         raise ValueError("reviewed dispositions changed")
-    entries, http = {}, set()
+    entries, http, declared = {}, set(), set()
     paths = {DIGESTS, REVIEW, CLAIMS, POLICY, CENSUS}
     for filename, rows in ledgers.items():
+        engines = inputs[filename].get("engines", {})
         path = DATA / LEDGERS[filename]
         if encode_ledger(filename, rows) != path.read_bytes():
             raise ValueError("ledger bytes changed")
         paths.update((path, DATA / filename))
         for site, entry in zip(inputs[filename]["sites"], rows, strict=True):
             entries[entry["id"]] = entry
+            engine = engines.get(site.get("engine"), {})
+            if site.get("regex_check") is not None or engine.get("regex_check") is not None:
+                declared.add(entry["id"])
             if site["url"].startswith("http://"):
                 http.add(entry["id"])
     for field in ("maintenance", "validation"):
-        paths.update(HERE / "evidence" / (claim["evidence_sha256"] + ".md")
+        paths.update(HERE / "evidence" / (claim["evidence_sha256"] + ".json")
                      for claim in claims[field].values())
     sources = sorted(p.relative_to(ROOT).as_posix() for p in paths)
     reviewed = read_json(POLICY)
-    default = reconcile(entries, http, reviewed, census)
+    default = reconcile(entries, http, reviewed, census, declared)
     unsupported = {k for k in default if "quarantine_constraint" in reviewed.get(k, [])[2:]}
     blocked = default & (http | unsupported)
     revisions = {entry["rule_revision"] for entry in entries.values()}

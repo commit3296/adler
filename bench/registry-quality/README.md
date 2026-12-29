@@ -22,7 +22,8 @@ target/debug/adler --list-sites > "$work/default"
 target/debug/adler --list-sites --nsfw > "$work/enabled"
 target/debug/adler --list-sites --no-wmn > "$work/base"
 python3 bench/registry-quality/provenance.py
-python3 bench/registry-quality/review21.py --as-of 2026-12-28
+python3 bench/registry-quality/review22.py --as-of 2026-12-28 --check
+python3 bench/registry-quality/review22.py --as-of "$(date -u +%F)"
 python3 bench/registry-quality/merge_audit.py --check \
   --listing "$work/default" --enabled-listing "$work/enabled" --base-listing "$work/base"
 q=bench/registry-quality
@@ -165,18 +166,70 @@ no implicit association with any bundled ID.
   supply attribution. A null upstream is unknown. A mirror appears as
   `mirror_of`. An overlap has one or more winner IDs, while an annotated
   duplicate retains its own ID and a canonical target.
-- `maintenance` and `validation` are separate maps keyed by ID. Values use
-  `date` in YYYY-MM-DD and `evidence_sha256` for a nonempty, reviewed
-  `bench/registry-quality/evidence/<sha256>.md` note. Validation also
-  requires a matching `rule_revision` and exclusive `expires` date. Move
-  superseded claims into review history before changing the rule.
-  Omitted claims mean unknown. Record only non-sensitive evidence suitable
-  for a public repository. A digest checks file integrity. Human reviewers
-  must assess its content and relevance.
-- Use `--as-of YYYY-MM-DD` for reproducible age counts. Default is today
-  in UTC. Expired evidence stays visible in the ledger and is counted
-  separately from current and unknown evidence. Package date never supplies
-  validation. The historical metadata suite still measures raw source files.
+- `maintenance` and `validation` are separate maps keyed by ID. A claim
+  stores the observation `date` in YYYY-MM-DD and the lower-case
+  `evidence_sha256` of the exact UTF-8 JSON bytes under
+  `bench/registry-quality/evidence/<sha256>.json`. Validation also
+  requires a matching `rule_revision` and exclusive `expires` date.
+  Both maps are empty at the v0.21.0 baseline. The ledger wire format
+  is unchanged. A free-form Markdown note cannot supply a new claim.
+
+### Review a claim
+
+The evidence schema below illustrates the field layout using a fictional
+ID. It is not a claim about a bundled rule.
+
+```json
+{
+  "schema_version": 1,
+  "kind": "validation",
+  "method": "independent_review",
+  "outcome": "validated",
+  "date": "2026-12-01",
+  "expires": "2026-12-31",
+  "reviewer": "example-reviewer",
+  "summary": "Fictional schema example only",
+  "subjects": {
+    "base-000000000000000000000000": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}
+```
+
+For maintenance use `maintenance`, `metadata_review` and `reviewed`
+respectively and omit `expires`. The subjects map must cover exactly the
+IDs citing this receipt, each at its actual revision. Even maintenance
+evidence cannot silently follow a rule change. For a shared receipt the
+kind, dates, method, reviewer, outcome and summary apply to every named
+subject. Move superseded evidence to review history before changing
+the rule. Future observations, invalid intervals and duplicate keys fail.
+
+Keep evidence non-sensitive. Human reviewers must assess the recorded
+method, independence and relevance of each finding. A digest establishes
+byte identity only. Never use attribution, policy decisions, synthetic
+checks, package dates or maintenance as a validation. Leave unsupported
+claims absent and report their status as unknown.
+
+### Reconcile dated reports
+
+[review22.py](review22.py) requires an explicit UTC calendar date.
+The operational command above emits a new aggregate census with a
+separate receipt. All four cohorts reconcile current, expired and unknown
+validations and track maintenance independently. On the expiry date a
+validation is already expired. The raw-file-only `metadata.py` and
+`merge_audit.py` retain their historical unknown counts. Use the joined
+census for claim-aware freshness.
+
+With `--check` the date must match the [frozen census](../../docs/evidence/v0.21.0/alpha/registry.json).
+CI compares every field with the native run and verifies
+[the reviewed receipt](review22.json). Each cohort hash covers sorted
+tuples of ID, canonical ledger-entry digest, plaintext flag and native
+constraint state. A state swap between IDs changes the receipt even
+when aggregate counts agree. No per-entry records leave the checker.
+
+For an intentional registry change, generate a candidate report outside
+the checkout, independently review the census and membership changes
+and version the new census and receipt together. Keep earlier release
+files intact. Do not overwrite the archived v0.21.0 evidence.
 
 At the initial migration 2,575 input rows yield 2,311 retained rows,
 2,246 enabled and 2,205 visible by default. Base-only visibility is 1,821.

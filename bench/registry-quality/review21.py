@@ -68,12 +68,13 @@ def metadata(rows, as_of, evidence_dir):
         status = "unknown"
         if "validation" in entry:
             status = validate_claim(entry["validation"], "validation", entry["rule_revision"],
-                                    as_of, evidence_dir)
+                                    as_of, evidence_dir, subject=entry["id"])
         validation[status] += 1
         review = "unknown"
         if "maintenance" in entry:
             claim = entry["maintenance"]
-            validate_claim(claim, "maintenance", entry["rule_revision"], as_of, evidence_dir)
+            validate_claim(claim, "maintenance", entry["rule_revision"], as_of,
+                           evidence_dir, subject=entry["id"])
             age = (as_of - strict_date(claim["date"])).days
             review = "stale" if age >= REVIEW_INTERVAL_DAYS else "recent"
         maintenance[review] += 1
@@ -95,7 +96,7 @@ def inputs():
     return entries, http
 
 
-def audit(as_of):
+def native_review(as_of):
     # Enforce input hashes, merge fingerprints, evidence and exact candidate bytes.
     review = run(None, as_of)
     entries, http = inputs()
@@ -110,8 +111,13 @@ def audit(as_of):
             raise ValueError("membership does not reconcile with ledger")
         cohorts[name] = {"entries": len(keys), "plaintext_blocked": len(keys & http),
                          "constraints": Counter(states[key] for key in keys), **details}
-    return {"as_of": as_of.isoformat(), "maintenance_interval_days": REVIEW_INTERVAL_DAYS,
-            "dispositions": review["dispositions"], "cohorts": cohorts}
+    census = {"as_of": as_of.isoformat(), "maintenance_interval_days": REVIEW_INTERVAL_DAYS,
+              "dispositions": review["dispositions"], "cohorts": cohorts}
+    return census, entries, http, states
+
+
+def audit(as_of):
+    return native_review(as_of)[0]
 
 
 if __name__ == "__main__":

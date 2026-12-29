@@ -45,7 +45,18 @@ def strict_date(value):
     return date.fromisoformat(value)
 
 
-def validate_claim(claim, kind, rule_revision, as_of, evidence_dir):
+# The claim remains a compact ledger reference. Only reviewed, typed evidence
+# can supply dates. Upstream, policy and synthetic checks have separate inputs.
+EVIDENCE_KINDS = {
+    "maintenance": ("metadata_review", "reviewed"),
+    "validation": ("independent_review", "validated"),
+}
+
+
+def validate_claim(claim, kind, rule_revision, as_of, evidence_dir, *, subject, rosters=None):
+    """Check a single binding. Full ledger builds also enforce the entire roster."""
+    if kind not in EVIDENCE_KINDS:
+        raise ValueError("unsupported evidence kind")
     expected = {"date", "evidence_sha256"}
     if kind == "validation":
         expected |= {"expires", "rule_revision"}
@@ -57,17 +68,50 @@ def validate_claim(claim, kind, rule_revision, as_of, evidence_dir):
     reference = claim["evidence_sha256"]
     if not isinstance(reference, str) or not re.fullmatch("[a-f0-9]{64}", reference):
         raise ValueError("expected a SHA-256 evidence reference")
-    path = evidence_dir / (reference + ".md")
-    if path.is_symlink() or not path.is_file() or not path.stat().st_size or digest(path.read_bytes()) != reference:
-        raise ValueError("missing or mismatched evidence file")
+    record = _evidence_record(evidence_dir, reference, kind)
+    if record["date"] != claim["date"] or record["subjects"].get(subject) != rule_revision:
+        raise ValueError("missing subject, date or mismatched rule revision")
+    if rosters is not None:
+        if reference not in rosters:
+            rosters[reference] = set(record["subjects"])
+        rosters[reference].remove(subject)
     if kind == "validation":
         if claim["rule_revision"] != rule_revision:
             raise ValueError("validation applies to a different rule revision")
         expires = strict_date(claim["expires"])
-        if expires <= observed:
+        if record["expires"] != claim["expires"] or expires <= observed:
             raise ValueError("invalid validation interval")
         return "expired" if expires <= as_of else "current"
     return "reviewed"
+
+
+def _evidence_record(evidence_dir, reference, kind):
+    """Validate the signed-off review format before binding it to a ledger entry."""
+    path = evidence_dir / (reference + ".json")
+    if evidence_dir.is_symlink() or path.is_symlink() or not path.is_file():
+        raise ValueError("missing or mismatched evidence file")
+    content = path.read_bytes()
+    if not content.strip() or digest(content) != reference:
+        raise ValueError("empty or mismatched evidence file")
+    record = json.loads(content.decode("utf-8"), object_pairs_hook=unique_keys)
+    fields = {"schema_version", "kind", "date", "method", "outcome", "reviewer",
+              "summary", "subjects"}
+    if kind == "validation":
+        fields.add("expires")
+    if (not isinstance(record, dict) or set(record) != fields
+            or type(record["schema_version"]) is not int or record["schema_version"] != 1
+            or record["kind"] != kind
+            or (record["method"], record["outcome"]) != EVIDENCE_KINDS[kind]
+            or any(not isinstance(record[k], str) or not record[k].strip()
+                   for k in ("reviewer", "summary"))):
+        raise ValueError("invalid evidence record or inconsistent claim")
+    subjects = record["subjects"]
+    if (not isinstance(subjects, dict) or not subjects
+            or any(not re.fullmatch(r"(base|wmn)-[0-9a-f]{24}", key)
+                   or not isinstance(rev, str) or not re.fullmatch("[0-9a-f]{64}", rev)
+                   for key, rev in subjects.items())):
+        raise ValueError("missing subject or mismatched rule revision")
+    return record
 
 
 def identities(filename, rows, aliases):
@@ -123,6 +167,7 @@ def build(inputs, reviews, as_of, evidence_dir, *, legacy=None):
     seen = set()
     freshness = Counter(unknown=0, current=0, expired=0)
     dispositions = Counter()
+    rosters = {}
     for filename in FILES:
         source = inputs[filename]
         engines = {**source.get("engines", {}), **inputs[base].get("engines", {})}
@@ -159,7 +204,8 @@ def build(inputs, reviews, as_of, evidence_dir, *, legacy=None):
             for kind in ("maintenance", "validation"):
                 if key in reviews[kind]:
                     claim = reviews[kind][key]
-                    status = validate_claim(claim, kind, entry["rule_revision"], as_of, evidence_dir)
+                    status = validate_claim(claim, kind, entry["rule_revision"], as_of,
+                                            evidence_dir, subject=key, rosters=rosters)
                     entry[kind] = claim
                     if kind == "validation":
                         state = status
@@ -168,6 +214,15 @@ def build(inputs, reviews, as_of, evidence_dir, *, legacy=None):
         output[filename] = entries
     if (reviews["validation"].keys() | reviews["maintenance"].keys()) - seen:
         raise ValueError("review refers to an unknown ID")
+    if any(rosters.values()):
+        raise ValueError("evidence roster includes unclaimed subjects")
+    # merge_audit measures the raw files in isolation. Once joined to the
+    # ledger, use the same claim-aware clock in every population.
+    rows = [entry for ledger in output.values() for entry in ledger]
+    report["raw"]["freshness_unknown"] = freshness["unknown"]
+    for label, members in (("enabled", {"default", "restricted"}), ("listed", {"default"})):
+        report[label]["freshness_unknown"] = sum(
+            "validation" not in entry for entry in rows if entry["disposition"] in members)
     report["freshness"] = dict(freshness)
     report["dispositions"] = dict(dispositions)
     return output, report
