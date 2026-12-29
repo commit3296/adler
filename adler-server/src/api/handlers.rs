@@ -36,6 +36,23 @@ pub(super) async fn health() -> Json<Health> {
     })
 }
 
+/// Match the same startup and request filters as a scan without needing a username.
+pub(super) async fn coverage(
+    State(state): State<AppState>,
+    body: Result<Json<RefilterRequest>, axum::extract::rejection::JsonRejection>,
+) -> Result<Json<adler_core::Coverage>, ApiError> {
+    let Json(request) =
+        body.map_err(|_| ApiError::bad_request("invalid_filter", "invalid coverage filter"))?;
+    tokio::task::spawn_blocking(move || {
+        let sites = filter_catalog(&state.sites, &StartScanRequest::from(&request));
+        adler_core::Coverage::for_selection(&sites, state.coverage_catalog)
+    })
+    .await
+    .map_err(|_| ApiError::coverage_unavailable())?
+    .map(Json)
+    .map_err(|_| ApiError::coverage_unavailable())
+}
+
 pub(super) async fn list_sites(State(state): State<AppState>) -> Json<SitesResponse> {
     let sites = state
         .sites
@@ -744,6 +761,15 @@ pub(super) async fn retry_site(
     let index = scan.row_index(&site.name)?;
     let username = Username::new(scan.username)
         .map_err(|e| ApiError::bad_request("invalid_username", e.to_string()))?;
+    // Display names can be reused. Custom rules have no bundled identity,
+    // so also check the original destination before making a request.
+    let saved = &scan.outcomes[index];
+    if saved.provenance.as_ref() != site.rule_provenance() || saved.url != site.url_for(&username) {
+        return Err(ApiError::bad_request(
+            "retry_rule_mismatch",
+            "saved and current site rules differ, start a new scan",
+        ));
+    }
     let row = state.client.check(&site, &username).await;
     let updated = if storage == StorageStatus::Saved {
         let dir = state.scans_dir.as_ref().ok_or(EditError::Missing)?;

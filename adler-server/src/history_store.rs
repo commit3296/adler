@@ -78,49 +78,104 @@ fn checked_path(dir: &Path, id: &str) -> io::Result<(PathBuf, u64)> {
     Ok((path, metadata.len()))
 }
 
+pub(crate) fn parse_document(bytes: &[u8]) -> io::Result<Value> {
+    adler_core::integrity::parse_document(bytes).map_err(|_| invalid("invalid saved scan JSON"))
+}
+
 fn read_value(path: &Path) -> io::Result<Value> {
     let bytes = fs::read(path)?;
     phase!("json_decode");
-    serde_json::from_slice(&bytes).map_err(|e| invalid(format!("invalid saved scan JSON: {e}")))
+    parse_document(&bytes)
 }
 
 pub(crate) fn decode(value: Value, id: &str) -> io::Result<Record> {
     phase!("validation");
     let has_summary = value.get("summary").is_some();
-    let mut record = validate(value, id)?;
+    Ok(refresh(validate(value, id)?, has_summary))
+}
+
+fn refresh(mut record: Record, has_summary: bool) -> Record {
     let original = record.scan.summary;
     record.scan.refresh_derived_fields();
-    let actual = record.scan.summary;
-    record.scan.summary_mismatch = has_summary
-        && (original.found, original.not_found, original.uncertain)
-            != (actual.found, actual.not_found, actual.uncertain);
-    Ok(record)
+    record.scan.summary_mismatch = has_summary && original != record.scan.summary;
+    record
+}
+
+/// Only exact bytes from our typed writer can skip the intermediate JSON
+/// tree. Recheck the filename and all scalar invariants even on a match.
+fn known_native(bytes: &[u8], id: &str) -> Option<Record> {
+    if !bytes.starts_with(b"{\n  \"schema_version\": ") || !crate::commit::native_write(bytes) {
+        return None;
+    }
+    let scan: PersistedScan = serde_json::from_slice(bytes).ok()?;
+    if scan.schema_version != PERSISTED_SCAN_SCHEMA_VERSION
+        || scan.scan_id.as_str() != id
+        || scan.username.trim().is_empty()
+        || scan.undated
+        || scan.interrupted
+    {
+        return None;
+    }
+    let timestamp = Timestamp::from_millisecond(i64::try_from(scan.created_at_ms).ok()?).ok()?;
+    Some(Record {
+        schema_version: Some(scan.schema_version),
+        started_at: Some(timestamp.to_string()),
+        scan,
+    })
+}
+
+fn read_record(path: &Path, id: &str) -> io::Result<Record> {
+    let bytes = fs::read(path)?;
+    phase!("json_decode");
+    if let Some(record) = known_native(&bytes, id) {
+        return Ok(refresh(record, true));
+    }
+    decode(parse_document(&bytes)?, id)
 }
 
 /// Return (recognized, native retention candidate) without opening or mutating files.
 #[must_use]
 pub fn classify_snapshot(id: &str, bytes: &[u8]) -> (bool, bool) {
-    if retention_key_bytes(id, bytes).is_some() {
-        return (true, true);
+    match inspect_snapshot(id, bytes) {
+        Some((_, eligible)) => (true, eligible),
+        None => (false, false),
     }
-    let recognized = valid_id(id)
-        && serde_json::from_slice(bytes).is_ok_and(|value| validate(value, id).is_ok());
-    (recognized, false)
 }
 
-/// Retention requires the original complete native shape as well as the
-/// current read contract. Never select a legacy import by normalizing it.
 pub(crate) fn retention_key_bytes(id: &str, bytes: &[u8]) -> Option<(u64, crate::ScanId)> {
+    let (scan, eligible) = inspect_snapshot(id, bytes)?;
+    eligible.then_some((scan.created_at_ms, scan.scan_id))
+}
+
+/// Never promote an import into the retention pool by filling legacy defaults.
+/// Recompute only the fields used for eligibility, without building clusters.
+fn inspect_snapshot(id: &str, bytes: &[u8]) -> Option<(PersistedScan, bool)> {
     if !valid_id(id) {
         return None;
     }
-    // Strict native deserialization also rejects duplicate fields.
-    serde_json::from_slice::<PersistedScan>(bytes).ok()?;
-    let mut scan = validate(serde_json::from_slice(bytes).ok()?, id).ok()?.scan;
-    if adler_core::integrity::normalize(&mut scan.outcomes, false).is_some() {
-        return None;
+    if let Some(record) = known_native(bytes, id) {
+        let mut scan = record.scan;
+        let eligible = complete_snapshot(&mut scan);
+        return Some((scan, eligible));
     }
-    Some((scan.created_at_ms, scan.scan_id))
+    let value = parse_document(bytes).ok()?;
+    // Native snapshots are written after completion. Execution metadata belongs
+    // to other projections, which may describe interrupted work.
+    let projected = ["execution", "status", "interrupted", "cancelled"]
+        .iter()
+        .any(|field| value.get(field).is_some());
+    let mut scan = validate(value, id).ok()?.scan;
+    let eligible = !projected
+        && !scan.undated
+        && serde_json::from_slice::<PersistedScan>(bytes).is_ok()
+        && complete_snapshot(&mut scan);
+    Some((scan, eligible))
+}
+
+fn complete_snapshot(scan: &mut PersistedScan) -> bool {
+    adler_core::integrity::normalize(&mut scan.outcomes, false).is_none()
+        && scan.summary == crate::Summary::from_outcomes(&scan.outcomes)
+        && scan.validated_execution().status == crate::ExecutionStatus::Finished
 }
 
 /// Older readers understand `other` but reject new reason variants. Only
@@ -172,6 +227,40 @@ fn decode_reason(row: &mut Value) {
     }
 }
 
+// Imports can carry a phase alongside projected counters. The phase is the
+// only information we need from the projection. Never trust its totals.
+fn imported_interruption(value: &Value) -> io::Result<bool> {
+    let mut interrupted = None;
+    let mut record = |flag| {
+        if interrupted.replace(flag).is_some_and(|old| old != flag) {
+            return Err(invalid("contradictory saved execution states"));
+        }
+        Ok(())
+    };
+    for field in ["interrupted", "cancelled"] {
+        if let Some(flag) = value.get(field) {
+            record(
+                flag.as_bool()
+                    .ok_or_else(|| invalid("invalid interruption flag"))?,
+            )?;
+        }
+    }
+    for phase in [
+        value.get("status"),
+        value.get("execution").and_then(|e| e.get("status")),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        match phase.as_str() {
+            Some("interrupted" | "cancelled") => record(true)?,
+            Some("finished" | "incomplete") => record(false)?,
+            _ => return Err(invalid("unsupported saved execution state")),
+        }
+    }
+    Ok(interrupted.unwrap_or_default())
+}
+
 fn validate(mut value: Value, id: &str) -> io::Result<Record> {
     let schema_version = value
         .get("schema_version")
@@ -194,7 +283,8 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
 
     // Early MCP exports used id / started_at and omitted derived totals.
     let legacy = schema_version.unwrap_or(1) <= 2;
-    let started_at = if let Some(ms) = value.get("created_at_ms") {
+    let has_started_at = value.get("started_at").is_some();
+    let mut started_at = if let Some(ms) = value.get("created_at_ms") {
         let timestamp = ms
             .as_i64()
             .and_then(|v| Timestamp::from_millisecond(v).ok())
@@ -232,10 +322,18 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
             decode_reason(row);
         }
     }
+    let interrupted = imported_interruption(&value)?;
     phase!("typed_decode");
     let mut scan: PersistedScan =
         serde_json::from_value(value).map_err(|e| invalid(format!("invalid saved scan: {e}")))?;
     phase!("validation");
+    scan.interrupted = interrupted;
+    if scan.undated {
+        if scan.created_at_ms != 0 || has_started_at {
+            return Err(invalid("undated scan has an observation time"));
+        }
+        started_at = None;
+    }
     scan.undated = started_at.is_none();
     if scan.username.trim().is_empty() {
         return Err(invalid("empty scan username"));
@@ -252,7 +350,7 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
 /// # Errors
 /// Returns an I/O or validation error for missing, unreadable or invalid scans.
 pub fn read_scan(dir: &Path, id: &str) -> io::Result<PersistedScan> {
-    decode(read_value(&checked_path(dir, id)?.0)?, id).map(|record| record.scan)
+    read_record(&checked_path(dir, id)?.0, id).map(|record| record.scan)
 }
 
 /// Shared eligibility policy for report timelines and private replay.
@@ -408,7 +506,7 @@ fn project_batch<T: Send>(
                 } else {
                     None
                 };
-                decode(read_value(&path)?, id).map(project)
+                read_record(&path, id).map(project)
             });
             match result {
                 Ok(Some(row)) => rows.push(row),
@@ -419,40 +517,70 @@ fn project_batch<T: Send>(
         }
         (rows, skipped)
     };
-    let width = workers(ids.len());
-    if width == 1 {
-        return process(ids);
+    let mut rows = Vec::with_capacity(ids.len());
+    let mut skipped = 0;
+    for (part, rejected) in map_file_chunks(ids, process) {
+        rows.extend(part);
+        skipped += rejected;
     }
+    (rows, skipped)
+}
+
+/// Share the same bounded pool of helper permits for projection and retention.
+/// Claim small groups on demand so a delayed worker does not own a quarter
+/// of the directory. Return results in input order, including I/O errors.
+pub(crate) fn map_file_chunks<'a, I: Sync, T: Send>(
+    files: &'a [I],
+    process: impl Fn(&'a [I]) -> T + Sync,
+) -> Vec<T> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    // Bound the number of result buffers even for large retention imports.
+    let group = files.len().div_ceil(32).max(8);
+    let width = workers(files.len());
+    if width == 1 {
+        return vec![process(files)];
+    }
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut parts = Vec::new();
+        loop {
+            let start = next.fetch_add(group, Ordering::Relaxed);
+            if start >= files.len() {
+                break;
+            }
+            parts.push((
+                start,
+                process(&files[start..(start + group).min(files.len())]),
+            ));
+        }
+        parts
+    };
     thread::scope(|scope| {
         let mut handles = Vec::new();
-        let chunk = ids.len().div_ceil(width);
-        let mut rest = ids;
-        while rest.len() > chunk {
+        for _ in 1..width {
             let Ok(permit) = HELPERS.try_acquire() else {
                 break;
             };
-            let (group, tail) = rest.split_at(chunk);
+            let work = &work;
             let Ok(handle) = thread::Builder::new().spawn_scoped(scope, move || {
                 let _permit = permit;
-                process(group)
+                work()
             }) else {
                 break;
             };
             handles.push(handle);
-            rest = tail;
         }
-        // Preserve directory order even if a later group finishes first.
-        let (last, mut skipped) = process(rest);
-        let mut rows = Vec::new();
+        let mut parts = work();
         for handle in handles {
-            let (part, rejected) = handle
-                .join()
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-            rows.extend(part);
-            skipped += rejected;
+            parts.extend(
+                handle
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+            );
         }
-        rows.extend(last);
-        (rows, skipped)
+        parts.sort_unstable_by_key(|(start, _)| *start);
+        parts.into_iter().map(|(_, part)| part).collect()
     })
 }
 
@@ -470,7 +598,7 @@ fn project_records<T: Send>(
     let mut rows = Vec::new();
     let mut skipped = 0;
     for entry in entries {
-        let path = entry?.path();
+        let path = PathBuf::from(entry?.file_name());
         if path.extension().is_none_or(|ext| ext != "json") {
             continue;
         }
@@ -494,6 +622,18 @@ fn project_records<T: Send>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chunked_work_returns_each_input_once_in_order() {
+        for len in [0, 1, 31, 32, 33, 200, 201, 513] {
+            let files: Vec<_> = (0..len).collect();
+            let parts = map_file_chunks(&files, |group| {
+                thread::yield_now();
+                group.to_vec()
+            });
+            assert_eq!(parts.concat(), files);
+        }
+    }
 
     #[test]
     fn batch_preserves_order_and_counts_rejected_sources_before_filtering() {
@@ -541,6 +681,46 @@ mod tests {
             assert_eq!(row.revision, single.revision());
             assert_eq!(row.execution, single.execution());
         }
+    }
+
+    #[test]
+    fn native_projection_rechecks_identity_contents_and_eligibility() {
+        let dir = tempfile::tempdir().unwrap();
+        let scan: PersistedScan = serde_json::from_value(json!({
+            "schema_version":PERSISTED_SCAN_SCHEMA_VERSION, "scan_id":"local",
+            "username":"fixture", "site_count":1, "created_at_ms":1,
+            "summary":{"found":1,"not_found":0,"uncertain":0},
+            "outcomes":[{"site":"Sample","url":"https://example.invalid",
+                "kind":"found","elapsed_ms":1}], "elapsed_ms":1,
+        }))
+        .unwrap();
+        crate::commit::publish_native(dir.path(), &scan, true).unwrap();
+        let path = dir.path().join("local.json");
+        let bytes = fs::read(&path).unwrap();
+        let direct = read_record(&path, "local").unwrap();
+        let checked = decode(parse_document(&bytes).unwrap(), "local").unwrap();
+        assert_eq!(direct.started_at, checked.started_at);
+        assert_eq!(direct.scan.revision(), checked.scan.revision());
+        assert_eq!(classify_snapshot("local", &bytes), (true, true));
+        assert!(read_record(&path, "other").is_err());
+        assert_eq!(classify_snapshot("other", &bytes), (false, false));
+
+        let original = String::from_utf8(bytes).unwrap();
+        let partial = original.replace(r#""site_count": 1"#, r#""site_count": 2"#);
+        fs::write(&path, &partial).unwrap();
+        assert_eq!(read_record(&path, "local").unwrap().scan.site_count, 2);
+        assert_eq!(
+            classify_snapshot("local", partial.as_bytes()),
+            (true, false)
+        );
+
+        let duplicate = original.replacen(r#""site":"#, r#""x":1,"\u0078":2,"site":"#, 1);
+        fs::write(&path, &duplicate).unwrap();
+        assert!(read_record(&path, "local").is_err());
+        assert_eq!(
+            classify_snapshot("local", duplicate.as_bytes()),
+            (false, false)
+        );
     }
 
     #[test]

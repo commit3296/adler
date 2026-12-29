@@ -1,0 +1,113 @@
+{
+  "as_of": "2026-12-29",
+  "filters": {
+    "cases": 289,
+    "selection_sha256": "67c085e41c9e70ff1977b0ba86edac18ca9c1fac0829eb0ea9239d9def21c6bb"
+  },
+  "links_sha256": "be79948165a8e9f68c1546ea8aa1e2205d04377604e97fea29cda92fd30200e5",
+  "policy": {
+    "blocked": 645,
+    "both_blocks": 1,
+    "eligible_ceiling": 1560,
+    "examples_withheld": 1,
+    "listed": 2205,
+    "overlaps": 264,
+    "plaintext": 638,
+    "shadowed": 11,
+    "shadowed_both": 5,
+    "shadowed_name_only": 6,
+    "shadowed_restricted": 1,
+    "shadowed_with_canonical": 9,
+    "unsupported": 8
+  },
+  "review": {
+    "both": 246,
+    "categories": {
+      "blocked_source_only": {
+        "after": 111,
+        "before": 111,
+        "ids_sha256": "db3d2fc927cb855aca3cb312c287a6850f707cce3ba0f8706ae63986f313842f"
+      },
+      "blocked_untagged": {
+        "after": 8,
+        "before": 8,
+        "ids_sha256": "cbcbc9e3d0b5d1fcb1fe327fdccaab9f6fc9fa42f7f279e143f8c085d231ea4a"
+      },
+      "disabled_source_only": {
+        "after": 1,
+        "before": 1,
+        "ids_sha256": "b7eefe03c56f5a4aae877688df88926fabfd6e060bec5f5ec6ce0afb843e3559"
+      },
+      "disabled_untagged": {
+        "after": 35,
+        "before": 35,
+        "ids_sha256": "a0a1cb5fe2307e7418d290f29aeb34b2d8be19146b418546fe3994105776cdd6"
+      },
+      "remaining_source_only": {
+        "after": 198,
+        "before": 198,
+        "ids_sha256": "5d2d22aa5673396d0909c8a8bf500833569c059da8f053dceb69a053abeecf76"
+      },
+      "remaining_untagged": {
+        "after": 203,
+        "before": 203,
+        "ids_sha256": "48ac2d403d6fbe4cf1a23183449cd2b60ff5557adbf580eb3dbe242a06f7995b"
+      }
+    },
+    "confirmed_local_imports": 13,
+    "confirmed_without_categories": 9,
+    "imports_sha256": "ed6e58633ef446db54560a1d71e57f2b512d5e89bc649a77e4effdcb41319346",
+    "lineage": {
+      "1b0e7fd": {
+        "after": 334,
+        "before": 334,
+        "dispositions": {
+          "unresolved": 334
+        },
+        "ids_sha256": "0a7033066019d31edd803ff7f8f8cba03f729004182c5260d0fe515e1c9c68a5"
+      },
+      "7fb76ac": {
+        "after": 0,
+        "before": 1,
+        "dispositions": {
+          "confirmed": 1
+        },
+        "ids_sha256": "af85a3293ab312e1c73dd2e6af0f78cb2b856f24ff851fc832d28f7e05c4f83d"
+      },
+      "9a1b9d0": {
+        "after": 1,
+        "before": 6,
+        "dispositions": {
+          "confirmed": 5,
+          "unresolved": 1
+        },
+        "ids_sha256": "9a7761f56d97ee386c9d865a566654d4d3ce45be8632ddbbebfd1f0420ac61df"
+      },
+      "c60d2b2": {
+        "after": 6,
+        "before": 13,
+        "dispositions": {
+          "confirmed": 7,
+          "unresolved": 6
+        },
+        "ids_sha256": "ce158422516165145e59d01ec627122b575eaf9205259c12f3a1857253e8cbbd"
+      },
+      "changed": {
+        "after": 6,
+        "before": 6,
+        "dispositions": {
+          "unresolved": 6
+        },
+        "ids_sha256": "9a6dd39c6708b99006e36e2061e05e981e60a2c2b4fbfb33a3bb2006298ad62a"
+      }
+    },
+    "raw_missing_category": 556,
+    "raw_missing_upstream": 360,
+    "unconfirmed_imports": 347,
+    "unique_ids": 670
+  },
+  "rule_bindings_sha256": "a2da77f39ea5546d148d91ab00de2f6f6093d4172f0c1a6beefc798949f53546",
+  "schema_version": 1,
+  "source": "9c74fe829fe28e458b1ece1ad9bcd42f5d514952",
+  "visibility_sha256": "5fec48cb9150383641af7ae4f8b25c18b8d203429cf47a80a06376ad525f6f1d"
+}

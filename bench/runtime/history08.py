@@ -5,12 +5,14 @@ page cache. Warm repeats it once in the same process on another connection.
 The isolated flag is a host operator's assertion, never inferred from timing.
 """
 import argparse
+import errno
 import hashlib
 from http.client import HTTPConnection, HTTPException
 import json
 import math
 import os
 from pathlib import Path
+import random
 import socket
 import statistics
 import subprocess
@@ -95,11 +97,24 @@ def read(port, route, state):
             "body_ms": (end - headers) / 1e6, "bytes": len(data)}
 
 
-def trial(binary, version, directory, env, route, state, completed):
+def listener_port(ports):
+    for port in ports:
+        with socket.socket() as sock:
+            try:
+                sock.bind(("127.0.0.1", port))
+            except OSError as exc:
+                if port and exc.errno == errno.EADDRINUSE:
+                    continue
+                raise
+            return sock.getsockname()[1]
+    raise OSError(errno.EADDRINUSE, "no unused loopback listener port")
+
+
+def trial(binary, version, directory, env, route, state, completed, *, ports=None):
     state.update(operation=route, phase="bind")
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
+    port = listener_port(ports if ports is not None else (0,))
+    if ports is not None:
+        state["listener_port"] = port
     state["phase"] = "spawn"
     command = [binary, "--web", "--web-bind", f"127.0.0.1:{port}", "--scans-dir", directory]
     started = time.perf_counter_ns()
@@ -155,12 +170,12 @@ def verify_projection(expected, route, completed):
             raise ValueError("response changed for " + op)
 
 
-def compare(paths, root, args):
+def compare(paths, root, args, *, validate=check_builds):
     env = {"HOME": str(root), "XDG_CACHE_HOME": str(root), "XDG_CONFIG_HOME": str(root),
            "PATH": os.defpath}
-    variants = VARIANTS + (("before",) if "before" in paths else ())
+    variants = tuple(paths) if "baseline" in paths else VARIANTS + (("before",) if "before" in paths else ())
     binaries = {k: measure.identify(paths[k], env) for k in variants}
-    check_builds(binaries)
+    validate(binaries)
     directory = root / "history"
     fixture = measure.write_fixture(directory, FILES)
     if fixture["fixture_sha256"] != DIGEST:
@@ -168,6 +183,14 @@ def compare(paths, root, args):
     report = dict(schema_version=1, samples=args.samples, warmup=args.warmup,
                   isolated=args.isolated, machine=measure.machine(), method=METHOD,
                   binaries=binaries, fixture=fixture, rounds=[], complete=False, timeouts=0)
+    options = {}
+    if "baseline" in paths:
+        # Keep the paired run's listeners below common ephemeral ranges.
+        # Only skip occupied ports before spawn. Never retry a timed request.
+        pool = list(range(10000, 30000))
+        random.SystemRandom().shuffle(pool)
+        options["ports"] = iter(pool)
+        report["method"] = dict(METHOD, listener="unique shuffled loopback ports 10000-29999")
     for number in range(1, args.rounds + 1):
         samples = {k: {op: [] for op in OPERATIONS} for k in variants}
         entry = dict(round=number, samples=samples, failures=[], timeouts=0, complete=False)
@@ -180,8 +203,8 @@ def compare(paths, root, args):
                     completed = {}
                     started = time.perf_counter_ns()
                     try:
-                        trial(paths[k], version, directory, env, route, state, completed)
-                        if "before" in paths and k in ("before", "candidate"):
+                        trial(paths[k], version, directory, env, route, state, completed, **options)
+                        if "baseline" in paths or ("before" in paths and k in ("before", "candidate")):
                             state.update(operation=route, phase="parity")
                             verify_projection(report.setdefault("response_sha256", {}), route, completed)
                     except (OSError, RuntimeError, HTTPException, ValueError, TypeError) as exc:

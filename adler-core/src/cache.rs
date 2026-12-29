@@ -42,6 +42,7 @@ use sha2::{Digest, Sha256};
 
 use crate::check::{CheckOutcome, MatchKind};
 use crate::error::Result;
+use crate::integrity::{CheckedValue, parse_document};
 use crate::site::Site;
 use crate::username::Username;
 
@@ -114,7 +115,7 @@ fn read_snapshot(path: &Path, ttl: Duration) -> Result<(HashMap<Key, Entry>, boo
         Err(err) => return Err(err.into()),
     };
     // Decode each row separately so a single type error cannot hide its neighbors.
-    let file: CacheFile<serde_json::Value> = serde_json::from_slice(&bytes)?;
+    let file: CacheFile<CheckedValue> = serde_json::from_slice(&bytes)?;
     if file.version == 1 {
         return Ok(Default::default());
     }
@@ -124,7 +125,11 @@ fn read_snapshot(path: &Path, ttl: Duration) -> Result<(HashMap<Key, Entry>, boo
     let now = now_unix();
     let count = file.entries.len();
     let mut entries = HashMap::new();
-    for row in file.entries {
+    let mut duplicates = HashSet::new();
+    for CheckedValue(row) in file.entries {
+        let Some(row) = row else {
+            continue;
+        };
         let Ok(stored) = serde_json::from_value::<StoredEntry>(row) else {
             continue;
         };
@@ -134,8 +139,18 @@ fn read_snapshot(path: &Path, ttl: Duration) -> Result<(HashMap<Key, Entry>, boo
         {
             continue;
         }
+        // Native snapshots have exactly one row per key. Quarantine even
+        // identical repeats. A third row must never resurrect a conflict.
+        let key = (stored.site, stored.username);
+        if duplicates.contains(&key) {
+            continue;
+        }
+        if entries.remove(&key).is_some() {
+            duplicates.insert(key);
+            continue;
+        }
         entries.insert(
-            (stored.site, stored.username),
+            key,
             Entry {
                 signature: stored.signature,
                 stored_at: stored.stored_at,
@@ -197,21 +212,29 @@ impl Cache {
     /// Validate an inventory candidate without opening a cache or scheduling writes.
     #[must_use]
     pub fn is_snapshot(bytes: &[u8]) -> bool {
-        if serde_json::from_slice::<CacheFile<StoredEntry<u64>>>(bytes).is_ok_and(|file| {
-            file.version == 1
-                && file.entries.iter().all(|entry| {
-                    !entry.site.trim().is_empty()
-                        && entry.site == entry.outcome.site
-                        && entry.outcome.kind != MatchKind::Uncertain
-                        && Username::new(&entry.username).is_ok()
-                })
-        }) {
-            return true;
+        let Ok(value) = parse_document(bytes) else {
+            return false;
+        };
+        let mut seen = HashSet::new();
+        if value.get("version").and_then(serde_json::Value::as_u64) == Some(1) {
+            return serde_json::from_value::<CacheFile<StoredEntry<u64>>>(value).is_ok_and(
+                |file| {
+                    file.entries.into_iter().all(|entry| {
+                        !entry.site.trim().is_empty()
+                            && entry.site == entry.outcome.site
+                            && entry.outcome.kind != MatchKind::Uncertain
+                            && Username::new(&entry.username).is_ok()
+                            && seen.insert((entry.site, entry.username))
+                    })
+                },
+            );
         }
-        serde_json::from_slice::<CacheFile>(bytes).is_ok_and(|file| {
+        serde_json::from_value::<CacheFile>(value).is_ok_and(|file| {
             file.version == CACHE_VERSION
-                && file.entries.iter().all(|entry| {
-                    cacheable(&entry.site, &entry.outcome) && Username::new(&entry.username).is_ok()
+                && file.entries.into_iter().all(|entry| {
+                    cacheable(&entry.site, &entry.outcome)
+                        && Username::new(&entry.username).is_ok()
+                        && seen.insert((entry.site, entry.username))
                 })
         })
     }
@@ -666,6 +689,87 @@ mod tests {
         assert_eq!(current.len(), 1);
         assert!(current.get(&s, &alice).is_none());
         assert_eq!(current.get(&s, &bob).unwrap().kind, MatchKind::Found);
+    }
+
+    fn stored_row(username: &str, kind: MatchKind) -> String {
+        let outcome = outcome_for(kind, username);
+        let signature = signature(
+            &site("Example"),
+            &Username::new(username).unwrap(),
+            &outcome,
+        )
+        .unwrap();
+        serde_json::to_string(&StoredEntry {
+            site: outcome.site.clone(),
+            username: username.to_owned(),
+            signature,
+            stored_at: now_unix(),
+            outcome,
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn duplicate_keys_cannot_win_by_order_or_reappear_on_reload() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.json");
+        let positive = stored_row("alice", MatchKind::Found);
+        let negative = stored_row("alice", MatchKind::NotFound);
+        let bob = stored_row("bob", MatchKind::Found);
+        let repeated = positive.replace(
+            r#""kind":"found""#,
+            r#""kind":"not_found","k\u0069nd":"found""#,
+        );
+        assert_ne!(repeated, positive);
+        let s = site("Example");
+        let alice = Username::new("alice").unwrap();
+        let other = Username::new("bob").unwrap();
+        for rows in [
+            vec![&positive, &negative],
+            vec![&negative, &positive],
+            vec![&positive, &negative, &positive],
+            vec![&positive, &positive],
+            vec![&repeated],
+        ] {
+            let entries = rows
+                .into_iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>()
+                .join(",");
+            let raw = format!(r#"{{"version":2,"entries":[{entries},{bob}]}}"#);
+            assert!(!Cache::is_snapshot(raw.as_bytes()));
+            fs::write(&path, raw).unwrap();
+            for _ in 0..2 {
+                let loaded = Cache::load(path.clone(), Duration::from_secs(600));
+                assert!(loaded.get(&s, &alice).is_none());
+                assert_eq!(loaded.get(&s, &other).unwrap().kind, MatchKind::Found);
+                assert_eq!(loaded.len(), 1);
+                loaded.save().unwrap();
+            }
+            assert!(Cache::is_snapshot(&fs::read(&path).unwrap()));
+        }
+    }
+
+    #[test]
+    fn expired_rows_cannot_mask_a_fresh_neighbor() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.json");
+        let mut stale: serde_json::Value =
+            serde_json::from_str(&stored_row("alice", MatchKind::NotFound)).unwrap();
+        stale["stored_at"] = 0.into();
+        let fresh = stored_row("alice", MatchKind::Found);
+        for entries in [format!("{stale},{fresh}"), format!("{fresh},{stale}")] {
+            let raw = format!(r#"{{"version":2,"entries":[{entries}]}}"#);
+            fs::write(&path, raw).unwrap();
+            let cache = Cache::load(path.clone(), Duration::from_secs(600));
+            assert_eq!(
+                cache
+                    .get(&site("Example"), &Username::new("alice").unwrap())
+                    .unwrap()
+                    .kind,
+                MatchKind::Found
+            );
+        }
     }
 
     #[test]

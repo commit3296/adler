@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "commit": "9c74fe829fe28e458b1ece1ad9bcd42f5d514952",
+  "anchor": "d21aa4b8962155d89a06c003156e396a649f5ec9",
+  "reviewer": "Codex offline lineage review, 2026-12-29",
+  "license_note": "NOTICE.md#base-registry (MIT, retain both notices)",
+  "batches": {
+    "changed": {
+      "entries": 6,
+      "confirmed": 0,
+      "contested": 0,
+      "unresolved": 6,
+      "sha256": "61f05a22815eda969eabd0c86c89036d2fb4aad23dce4ecb6a937a3ae6a0b800"
+    },
+    "1b0e7fd": {
+      "entries": 334,
+      "confirmed": 0,
+      "contested": 0,
+      "unresolved": 334,
+      "sha256": "56432a17b134de9537745953d03dba58c65faf0ab12136ad91dfd0d9f83f1d9f"
+    },
+    "7fb76ac": {
+      "entries": 1,
+      "confirmed": 1,
+      "contested": 0,
+      "unresolved": 0,
+      "sha256": "4311b33d7a7a6a999b359afc1da2a795c01929cd0041d916f544b066315d1c42"
+    },
+    "c60d2b2": {
+      "entries": 13,
+      "confirmed": 7,
+      "contested": 0,
+      "unresolved": 6,
+      "sha256": "b8de122368d7255f7ecbdf68551ab0608ced04af307f02213fbf1d2f40bff3ca"
+    },
+    "9a1b9d0": {
+      "entries": 6,
+      "confirmed": 5,
+      "contested": 0,
+      "unresolved": 1,
+      "sha256": "6e72936f8539abc98c7ae78b9998eb0b565beade7199948f9e4d62b43d655d46"
+    }
+  }
+}

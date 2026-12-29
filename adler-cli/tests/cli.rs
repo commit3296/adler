@@ -1258,7 +1258,7 @@ fn report_scan_renders_json_from_persisted_scan() {
     let stdout = String::from_utf8(assert.get_output().stdout.clone()).unwrap();
     let report: serde_json::Value = serde_json::from_str(&stdout).expect("valid report JSON");
 
-    assert_eq!(report["schema_version"], 5);
+    assert_eq!(report["schema_version"], 6);
     assert_eq!(report["username"], "alice");
     assert_eq!(report["summary"]["found"], 2);
     assert!(
@@ -1966,6 +1966,7 @@ fn assert_mcp_discovery(responses_by_id: &std::collections::HashMap<u64, serde_j
     let tool_names: std::collections::HashSet<&str> =
         tools.iter().filter_map(|t| t["name"].as_str()).collect();
     for expected in [
+        "catalog_coverage",
         "list_sites",
         "scan_username",
         "scan_batch",
@@ -2199,4 +2200,46 @@ fn mcp_stdio_handles_adversarial_inputs() {
         total, 0,
         "expected zero sites for nonsense tag, got {total}"
     );
+}
+
+#[test]
+fn mcp_rejects_unsupported_catalog_options_before_startup() {
+    let fixture = dead_local_sites();
+    for transport in [vec!["--mcp"], vec!["--mcp-http", "127.0.0.1:0"]] {
+        for args in [
+            vec!["--sites", fixture.path().to_str().unwrap()],
+            vec!["--sites", "absent-file.json"],
+            vec!["--only", "Local"],
+            vec!["--exclude", "Local"],
+            vec!["--tag", "dev"],
+            vec!["--exclude-tag", "dev"],
+            vec!["--top", "1"],
+            vec!["--nsfw"],
+        ] {
+            adler()
+                .args(&transport)
+                .args(&args)
+                .timeout(std::time::Duration::from_secs(5))
+                .assert()
+                .code(2)
+                .stdout("")
+                .stderr(str::contains(args[0]))
+                .stderr(str::contains(transport[0]));
+        }
+    }
+}
+
+#[test]
+fn web_bind_requires_explicit_server_mode() {
+    adler()
+        .args(["--web-bind", "127.0.0.1:0"])
+        .timeout(std::time::Duration::from_secs(5))
+        .assert()
+        .code(2)
+        .stderr(str::contains("--web"));
+    adler()
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(str::contains("Requires `--web`"));
 }

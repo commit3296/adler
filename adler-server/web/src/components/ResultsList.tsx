@@ -2,7 +2,7 @@ import { t, category, count, sites } from "../lib/i18n";
 import { For, Show, createMemo, type Component } from "solid-js";
 import { CATEGORIES, type Category } from "../constants";
 import { actions, store } from "../store";
-import type { CheckOutcome, MatchKind } from "../types";
+import { partialExecution, type CheckOutcome, type MatchKind } from "../types";
 import { ResultRow } from "./ResultRow";
 
 function statusOrder(k: MatchKind): number {
@@ -57,7 +57,7 @@ export const ResultsList: Component = () => {
         if (store.view.resultsFilter)
             return `${t("noMatches")} "${store.view.resultsFilter}"`;
         if (store.scan.status === "finished") {
-            if (store.scan.execution?.status === "incomplete") return t("partialResults");
+            if (partialExecution(store.scan.execution)) return t("partialResults");
             if (store.scan.outcomes.length > 0)
                 return `${t("noAccounts")} ${store.scan.username}. ${sites(nfCount())} · ${t("checked")}.`;
             return t("noChecked");

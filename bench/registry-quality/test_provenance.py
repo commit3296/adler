@@ -7,8 +7,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+from claim_fixtures import evidence
 from metadata import FILES
-from provenance import assemble, build, digest, encode_ledger, revision, row_id
+from provenance import assemble, build, encode_ledger, revision, row_id
 
 BASE, EXTRA = FILES
 AS_OF = date(2026, 12, 28)
@@ -41,12 +42,9 @@ class ProvenanceTests(unittest.TestCase):
     def run_build(self):
         return build(self.inputs, self.reviews, AS_OF, self.notes, legacy=self.legacy)
 
-    def claim(self):
-        note = b"Synthetic review note"
-        reference = digest(note)
-        (self.notes / (reference + ".md")).write_bytes(note)
-        return {"date": "2026-12-01", "expires": "2026-12-31", "evidence_sha256": reference,
-                "rule_revision": revision(self.inputs[BASE]["sites"][0], {})}
+    def claim(self, **kwargs):
+        rev = revision(self.inputs[BASE]["sites"][0], {})
+        return evidence(self.notes, {self.key: rev}, **kwargs)
 
     def test_shadowed_disabled_name_and_canonical_target_are_distinct(self):
         output, report = self.run_build()
@@ -114,15 +112,67 @@ class ProvenanceTests(unittest.TestCase):
 
     def test_maintenance_is_not_validation_and_expiry_is_explicit(self):
         claim = self.claim()
-        self.reviews["maintenance"][self.key] = {k: claim[k] for k in ("date", "evidence_sha256")}
+        self.reviews["maintenance"][self.key] = self.claim(kind="maintenance")
         self.assertEqual(self.run_build()[1]["freshness"]["unknown"], 4)
         self.reviews["validation"][self.key] = claim
         self.assertEqual(self.run_build()[1]["freshness"]["current"], 1)
-        claim["expires"] = AS_OF.isoformat()
+        claim = self.claim(expires=AS_OF.isoformat())
+        self.reviews["validation"][self.key] = claim
         self.assertEqual(self.run_build()[1]["freshness"], {"unknown": 3, "expired": 1, "current": 0})
-        (self.notes / (claim["evidence_sha256"] + ".md")).write_bytes(b"changed")
+        (self.notes / (claim["evidence_sha256"] + ".json")).write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "mismatched"):
             self.run_build()
+
+    def test_blank_or_misleading_evidence_is_rejected(self):
+        bad_records = [
+            {"schema_version": True}, {"schema_version": 2}, {"date": "2026-12-02"},
+            {"kind": "maintenance"}, {"kind": "policy"}, {"kind": "synthetic"},
+            {"method": "metadata_review"}, {"method": "synthetic"}, {"outcome": "failed"},
+            {"summary": "  "}, {"reviewer": None}, {"reviewer": " "},
+            {"subjects": {}}, {"subjects": {self.key: "0" * 64}},
+            {"expires": "2026-12-30"}, {"private_extra": "no"},
+        ]
+        for edits in bad_records:
+            self.reviews["validation"][self.key] = self.claim(edits=edits)
+            with self.subTest(edits=edits), self.assertRaises(ValueError):
+                self.run_build()
+        for content in (b"", b" ", b"unstructured", b'{"kind":"maintenance","kind":"validation"}'):
+            self.reviews["validation"][self.key] = self.claim(content=content)
+            with self.subTest(content=content), self.assertRaises(ValueError):
+                self.run_build()
+
+    def test_maintenance_cannot_follow_a_rule_edit(self):
+        self.reviews["maintenance"][self.key] = self.claim(kind="maintenance")
+        self.inputs[BASE]["sites"][0]["url"] += "-changed"
+        with self.assertRaisesRegex(ValueError, "revision"):
+            self.run_build()
+
+    def test_shared_evidence_requires_an_exact_roster(self):
+        sites = self.inputs[BASE]["sites"]
+        roster = {row_id(BASE, s["name"]): revision(s, {}) for s in sites}
+        second = row_id(BASE, "Beta")
+        claim = evidence(self.notes, roster)
+        validations = self.reviews["validation"]
+        validations[self.key] = claim
+        with self.assertRaisesRegex(ValueError, "unclaimed"):
+            self.run_build()
+        validations[second] = dict(claim, rule_revision=roster[second])
+        self.assertEqual(self.run_build()[1]["freshness"]["current"], 2)
+        validations[self.key] = self.claim()
+        validations[second] = dict(validations[self.key], rule_revision=roster[second])
+        with self.assertRaisesRegex(ValueError, "subject"):
+            self.run_build()
+
+    def test_two_rows_keep_one_unknown_in_all_claim_aware_counts(self):
+        for filename in FILES:
+            self.inputs[filename]["sites"] = self.inputs[filename]["sites"][:1]
+        self.legacy = deepcopy(self.inputs)
+        self.reviews["validation"][self.key] = self.claim()
+        _, report = self.run_build()
+        self.assertEqual(report["freshness"], {"unknown": 1, "current": 1, "expired": 0})
+        for scope in ("raw", "enabled", "listed"):
+            self.assertEqual(report[scope]["freshness_unknown"], 1)
+            self.assertEqual(report[scope]["entries"], 2)
 
     def test_bundles_are_repeatable_and_ledger_order_wins(self):
         ledgers, _ = self.run_build()

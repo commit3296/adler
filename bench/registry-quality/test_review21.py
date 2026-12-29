@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from provenance import digest
+from claim_fixtures import evidence as write_evidence
 from review21 import check_decisions, decisions, metadata, reconcile
 
 
@@ -41,13 +41,12 @@ class PolicyReview(unittest.TestCase):
     def test_dated_metadata_is_independent_of_maintenance_and_source(self):
         with TemporaryDirectory() as directory:
             evidence = Path(directory)
-            ref = digest(b"synthetic")
-            (evidence / (ref + ".md")).write_bytes(b"synthetic")
-            base = dict(rule_revision="r", upstream=None)
-            stale = dict(date="2025-01-01", evidence_sha256=ref)
-            recent = dict(stale, date="2025-12-31")
-            expired = dict(stale, expires="2026-01-01", rule_revision="r")
-            current = dict(expired, expires="2026-01-02")
+            base = dict(id="base-" + "a" * 24, rule_revision="b" * 64, upstream=None)
+            roster = {base["id"]: base["rule_revision"]}
+            stale = write_evidence(evidence, roster, kind="maintenance", observed="2025-01-01")
+            recent = write_evidence(evidence, roster, kind="maintenance", observed="2025-12-31")
+            expired = write_evidence(evidence, roster, observed="2025-01-01", expires="2026-01-01")
+            current = write_evidence(evidence, roster, observed="2025-01-01", expires="2026-01-02")
             rows = [dict(base, maintenance=stale), dict(base, validation=expired),
                     dict(base, validation=current, maintenance=recent, upstream="source")]
             result = metadata(rows, date(2026, 1, 1), evidence)

@@ -73,6 +73,8 @@ mod execution;
 #[cfg(test)]
 mod history_bench;
 pub mod history_store;
+#[cfg(test)]
+mod observations08;
 mod redacted;
 pub mod replay;
 pub use redacted::RedactedReport;
@@ -132,7 +134,27 @@ pub async fn serve(
     client: Client,
     config: AppConfig,
 ) -> Result<()> {
+    serve_with_origin(
+        sites,
+        catalog,
+        client,
+        config,
+        adler_core::CoverageCatalog::Custom,
+    )
+    .await
+}
+
+/// Run the server with an explicit origin for offline coverage diagnostics.
+/// Hosts supplying arbitrary site lists should use [`serve`] for unknown lineage.
+pub async fn serve_with_origin(
+    sites: Vec<Site>,
+    catalog: Vec<Site>,
+    client: Client,
+    config: AppConfig,
+    origin: adler_core::CoverageCatalog,
+) -> Result<()> {
     let mut state = AppState::with_catalog(sites, catalog, client, config.scan_capacity);
+    state.coverage_catalog = origin;
     if let Some(dir) = config.scans_dir.clone() {
         state = state.with_scans_dir(dir);
     }

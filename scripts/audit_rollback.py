@@ -18,12 +18,13 @@ def inventory(directory):
 def check_pair(versions):
     supported = {
         "adler 0.19.0": {"adler 0.20.0-rc.1", "adler 0.20.0"},
+        "adler 0.21.0": {"adler 0.22.0-rc.1", "adler 0.22.0"},
         "adler 0.20.0": {"adler 0.21.0-rc.1", "adler 0.21.0"},
     }
     previous, candidate = versions
     if candidate not in supported.get(previous, set()):
         raise ValueError(f"unsupported rollback pair: {versions}")
-    return previous == "adler 0.20.0"
+    return previous != "adler 0.19.0"
 
 
 def check_rejection(proc, reason):
@@ -31,21 +32,22 @@ def check_rejection(proc, reason):
         raise RuntimeError(f"expected explicit replay rejection: {reason}")
 
 
-def manifests(previous, candidate, history, root, execute):
+def manifests(previous, candidate, history, root, execute, schemas, models):
     """Pin all eligible inputs. Only each originating reader may replay its manifest."""
     folder = root / "manifests"
     folder.mkdir()
-    paths = [folder / f"model{m}.json" for m in (2, 3)]
+    paths = [folder / f"report{schema}-model{model}.json"
+             for schema, model in zip(schemas, models, strict=True)]
     args = ("--scans-dir", history, "--report-format", "json")
     target = "example5"
     expected = inventory(history)
     pinned = {}
     reports = []
-    for binary, model, path in zip((previous, candidate), (2, 3), paths, strict=True):
+    for binary, schema, model, path in zip((previous, candidate), schemas, models, paths, strict=True):
         report = execute(binary, *args, "--report-scan", target, "--report-manifest", path).stdout
         manifest = json.loads(path.read_bytes())
         if (manifest["version"] != 1
-                or manifest["interpretation"] != f"saved_report_v5_points_v{model}_timeline_v{model-1}"
+                or manifest["interpretation"] != f"saved_report_v{schema}_points_v{model}_timeline_v{model-1}"
                 or manifest["target"]["id"] != target
                 or manifest["target"]["revision"] != json.loads(report)["revision"]
                 or manifest["excluded"]["undated"] != 1
@@ -109,6 +111,9 @@ def audit(previous, candidate, root):
 
     versions = [run(b, "--version").splitlines()[0] for b in (previous, candidate)]
     modern = check_pair(versions)
+    current = versions[0] == "adler 0.21.0"
+    schemas = (5, 6) if current else (5, 5)
+    models = (3, 3) if current else (2, 3)
     history = root / "originals"
     history.mkdir()
     for version in range(6):
@@ -125,7 +130,10 @@ def audit(previous, candidate, root):
     original = [report(previous, history, key) for key in keys]
     upgraded = [report(candidate, history, key) for key in keys]
     if modern:
-        for reports, model in ((original, 2), (upgraded, 3)):
+        for reports, schema, model in zip((original, upgraded), schemas, models, strict=True):
+            if any(r["schema_version"] != schema or r.get("undated", False) != (i == 0)
+                   for i, r in enumerate(reports)):
+                raise RuntimeError("report schema or undated status changed")
             if any(r["found_accounts"][0]["confidence"]["model_version"] != model for r in reports):
                 raise RuntimeError("unexpected model in rollback pair")
     if before != inventory(history) or not all(r.get("revision") for r in upgraded):
@@ -148,7 +156,7 @@ def audit(previous, candidate, root):
     result = dict(versions=versions, original_sha256=before, unchanged=True,
                   new_schema=5, new_record_reopened=True)
     if modern:
-        result["replay"] = manifests(previous, candidate, history, root, execute)
+        result["replay"] = manifests(previous, candidate, history, root, execute, schemas, models)
         # Also test a native record written by the previous reader, rather
         # than relying solely on modeled schema versions.
         prior = root / "previous"
@@ -169,7 +177,8 @@ def audit(previous, candidate, root):
         test_id = run_fixture(candidate, isolated, ephemeral=False, constraint="[")
         folder = isolated / "history"
         before_retry = inventory(folder)
-        for binary, expected in [(previous, {"other": "unsupported_constraint"}),
+        legacy_reason = "unsupported_constraint" if current else {"other": "unsupported_constraint"}
+        for binary, expected in [(previous, legacy_reason),
                                  (candidate, "unsupported_constraint")]:
             view = report(binary, folder, test_id)
             if (view["summary"]["uncertain"] != 1 or
@@ -177,7 +186,20 @@ def audit(previous, candidate, root):
                 raise RuntimeError("rollback lost typed reason or issued a definite verdict")
         if before_retry != inventory(folder):
             raise RuntimeError("rollback modified typed outcome")
-        result.update(typed_reason_round_trip=True, models=[2, 3])
+        result.update(typed_reason_round_trip=True, models=list(models))
+        if current:
+            from audit22_cache import audit as cache_audit
+            from audit_ephemeral import audit as ephemeral_audit
+            prior_cache = cache_audit(previous)
+            cache_audit(candidate, candidate=True)
+            if cache_audit(previous) != prior_cache:
+                raise RuntimeError("previous cache controls changed after rollback")
+            for index, binary in enumerate((previous, candidate, previous)):
+                home = root / f"ephemeral-{index}"
+                home.mkdir()
+                ephemeral_audit(binary, home)
+            result.update(report_schemas=list(schemas), undated_preserved=True,
+                          cache_control_rounds=3, ephemeral_rounds=3)
     return result
 
 

@@ -2,7 +2,7 @@ import { t, count, locale, sites } from "../lib/i18n";
 import { For, Show, createMemo, createSignal, type Component } from "solid-js";
 import { actions, store } from "../store";
 import { storageLabel } from "../lib/format";
-import type { ScanListEntry } from "../types";
+import { partialExecution, type ScanListEntry } from "../types";
 import { Modal, SearchInput } from "../ui";
 
 interface Props {
@@ -37,12 +37,12 @@ export const HistoryDrawer: Component<Props> = (p) => {
                     <span class="a">{count(h.summary.uncertain)} {t("uncertain")}</span>
                 </Show>
                 <span class="sep">·</span>
-                <span class="nf">{h.integrity || (h.execution &&
+                <span class="nf">{h.integrity || partialExecution(h.execution) || (h.execution &&
                     h.execution.completed + h.execution.unresolved !== total)
                     ? `${t("sourceRows")} ${count(total)}`
                     : `${t("of")} ${sites(total)}`}</span>
-                <Show when={h.execution?.status === "incomplete"}>
-                    <span class="a">{t("partialResults")}</span>
+                <Show when={partialExecution(h.execution)}>
+                    <span class="a">{t("partialResults")} · {t("selectedChecks")} {count(h.execution!.selected)}</span>
                 </Show>
                 <Show when={h.storage_status}>
                     <span class="sep">·</span>

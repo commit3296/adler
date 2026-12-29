@@ -61,7 +61,7 @@ def check_execution(view, expected):
 
 
 @contextmanager
-def session(binary, root, history, sites, env):
+def session(binary, root, history, sites, env, *, flags=()):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         address = f"127.0.0.1:{sock.getsockname()[1]}"
@@ -69,14 +69,15 @@ def session(binary, root, history, sites, env):
 
     def request(path, body=None, raw=False):
         req = urllib.request.Request(f"http://{address}/api/{path}",
-                                     data=json.dumps(body).encode() if body else None,
+                                     data=json.dumps(body).encode() if body is not None else None,
                                      headers={"Content-Type": "application/json"})
         with opener.open(req, timeout=10) as response:
             data = response.read().decode()
         return data if raw else json.loads(data)
 
+    catalog = ["--sites", sites] if sites is not None else []
     with subprocess.Popen([binary, "--web", "--web-bind", address, "--scans-dir", history,
-                           "--sites", sites], cwd=root, env=env, stdout=subprocess.DEVNULL) as proc:
+                           *catalog, *flags], cwd=root, env=env, stdout=subprocess.DEVNULL) as proc:
         try:
             for _ in range(150):
                 if proc.poll() is not None:

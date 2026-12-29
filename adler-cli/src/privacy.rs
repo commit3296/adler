@@ -1,7 +1,7 @@
 //! Local inventory is deliberately read-only, including the scoped preview.
 use std::{fs, io, path::Path};
 
-use adler_core::{Cache, CheckOutcome, Username};
+use adler_core::{Cache, Username};
 use anyhow::Result;
 use clap::ValueEnum;
 use serde::Serialize;
@@ -52,9 +52,8 @@ impl Inventory {
                 (valid, valid)
             }
             Scope::Watch => {
-                let valid = Username::new(id).is_ok()
-                    && serde_json::from_slice::<Vec<CheckOutcome>>(&bytes)
-                        .is_ok_and(|rows| rows.iter().all(|row| row.kind.is_found()));
+                let valid =
+                    Username::new(id).is_ok() && crate::scan::parse_watch_snapshot(&bytes).is_ok();
                 (valid, valid)
             }
             Scope::History => adler_server::history_store::classify_snapshot(id, &bytes),

@@ -12,6 +12,7 @@ import tempfile
 import cohort06
 import metrics06
 import probe06
+import projection07
 from compare import ROOT, unique_keys
 from snapshot import RELEASES, digest, tagged_source
 
@@ -48,7 +49,7 @@ def parse_controls(output, cases):
             for c, v in zip(cases, observed, strict=True)]
 
 
-def measure(source, groups):
+def measure(source, groups, observe=probe06.observe):
     # Build the CLI and the private test adapter from the same tree.
     target = source / "target"
     env = dict(os.environ, CARGO_TARGET_DIR=str(target))
@@ -64,7 +65,7 @@ def measure(source, groups):
             "--ignored", "--exact", "synthetic_controls::classify_controls", "--nocapture",
             "--format=terse"], env=dict(env, ADLER_LAB_CONTROLS=str(payload)), cwd=source, text=True)
     return {"response_controls": parse_controls(output, controls),
-            "saved_projections": probe06.observe(binary, saved)}
+            "saved_projections": observe(binary, saved)}
 
 
 def historical(groups):
@@ -153,7 +154,7 @@ def main():
         if dict(binding=binding(), **historical(groups)) != baseline:
             raise ValueError("historical replay differs from frozen observations")
         return 0
-    report = paired(groups, baseline, measure(ROOT, groups))
+    report = paired(groups, baseline, measure(ROOT, groups, projection07.observe))
     print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
     return int(bool(report["violations"]))
 

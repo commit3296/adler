@@ -1,0 +1,11 @@
+{
+  "as_of": "2026-12-28",
+  "census_sha256": "b4e964576682898b5418b21df7b286e47f965c8d6949b930304c707eea659096",
+  "roster_sha256": {
+    "base_default": "45059b2b9ec0a4825cd16f478249688580fc78ecfa466e029c7146bb13a8cbe2",
+    "default": "aa92a174ce6241ea1243c14600c26edfbff8dffe04e3756944a373afec34bec3",
+    "enabled": "8782785d5d0016ef4928849574c383dc7ee8f75937271e306e3d184aa7094e30",
+    "raw": "c177602ad6cf6c399f6ec209dea0b16e5b7916d88ec7169642db4621a204d454"
+  },
+  "schema_version": 1
+}

@@ -13,11 +13,12 @@ use serde::{Deserialize, Serialize};
 use crate::check::{CheckOutcome, MatchKind, UncertainReason};
 use crate::confidence::{ConfidenceLabel, ConfidenceReason, ConfidenceScore};
 use crate::escalation::TransportTier;
+use crate::execution::{ExecutionCounts, ExecutionStatus};
 use crate::identity::IdentityCluster;
 use crate::profile::{EvidenceSource, ProfileEvidence, ProfileEvidenceKind};
 
 /// Current schema version for investigation report JSON.
-pub const INVESTIGATION_REPORT_SCHEMA_VERSION: u16 = 5;
+pub const INVESTIGATION_REPORT_SCHEMA_VERSION: u16 = 6;
 
 /// Structured report over one scan or scan-derived artifact.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,7 +43,11 @@ pub struct InvestigationReport {
     /// supplies it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub generated_at_ms: Option<u64>,
-    /// Aggregate scan/report counts.
+    /// Distinct-site counts for reports with recorded scope. Standalone reports
+    /// and older schemas may lack this context.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution: Option<ExecutionCounts>,
+    /// Aggregate row counts, including repeated deliveries.
     pub summary: ReportSummary,
     /// All found accounts, sorted by confidence descending and then site.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -99,6 +104,7 @@ impl InvestigationReport {
             timeline: Vec::new(),
             disabled_sites: Vec::new(),
             generated_at_ms: None,
+            scope: None,
         }
     }
 }
@@ -112,6 +118,7 @@ pub struct InvestigationReportBuilder {
     timeline: Vec<ReportTimelineEvent>,
     disabled_sites: Vec<ReportDisabledSite>,
     generated_at_ms: Option<u64>,
+    scope: Option<(usize, Option<usize>, ExecutionStatus)>,
 }
 
 impl InvestigationReportBuilder {
@@ -140,6 +147,19 @@ impl InvestigationReportBuilder {
     #[must_use]
     pub fn generated_at_ms(mut self, generated_at_ms: u64) -> Self {
         self.generated_at_ms = Some(generated_at_ms);
+        self
+    }
+
+    /// Supply the selected site count, optional catalog size and execution phase.
+    /// The builder recomputes all verdict counts from the report's own rows.
+    #[must_use]
+    pub fn execution_scope(
+        mut self,
+        selected: usize,
+        catalog_size: Option<usize>,
+        status: ExecutionStatus,
+    ) -> Self {
+        self.scope = Some((selected, catalog_size, status));
         self
     }
 
@@ -172,6 +192,9 @@ impl InvestigationReportBuilder {
             revision: None,
             username: self.username,
             generated_at_ms: self.generated_at_ms,
+            execution: self.scope.map(|(selected, catalog, status)| {
+                ExecutionCounts::derive(selected, catalog, &self.outcomes, status)
+            }),
             summary,
             found_accounts: sections.found_accounts,
             high_confidence_accounts,
@@ -854,7 +877,7 @@ mod tests {
         let report = InvestigationReport::builder("alice", &[low_found]).build();
         let json = serde_json::to_value(&report).unwrap();
 
-        assert_eq!(json["schema_version"], 5);
+        assert_eq!(json["schema_version"], 6);
         assert_eq!(json["limitations"][0]["kind"], "low_confidence_found");
         assert_eq!(json["found_accounts"][0]["confidence"]["label"], "low");
     }

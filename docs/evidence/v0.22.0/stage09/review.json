@@ -1,0 +1,8 @@
+{
+  "decision": "approved",
+  "disagreements_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+  "freeze_sha256": "f1390b4bbab8fd84056a9ab3ed18f9d7d3524dfb64b2f796adc42598e878a3e9",
+  "reviewed_at": "2026-12-29T10:15:24Z",
+  "reviewer": "Codex review09",
+  "scope": "Independent Codex agent review of generator, source and batch hashes, split isolation, references, abstention policy, saved controls and missing replies before scoring. Seven shared signal shapes and the HTTP 202 cue for pending replies limit interpretation to synthetic behavior."
+}

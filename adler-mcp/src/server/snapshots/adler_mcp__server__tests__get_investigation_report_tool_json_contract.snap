@@ -3,7 +3,7 @@ source: adler-mcp/src/server/mod.rs
 expression: pretty_json(&value)
 ---
 {
-  "schema_version": 5,
+  "schema_version": 6,
   "integrity": {
     "source_rows": 3,
     "definite_sites": 2,
@@ -18,6 +18,15 @@ expression: pretty_json(&value)
   },
   "revision": "02039922018c6b89bda69525b510e6c5245ed9f6efbc5d151f23abc5babae1ec",
   "username": "alice",
+  "execution": {
+    "selected": 3,
+    "excluded": null,
+    "completed": 2,
+    "unresolved": 1,
+    "cancelled": 0,
+    "unreturned": 0,
+    "status": "finished"
+  },
   "summary": {
     "total": 3,
     "found": 2,

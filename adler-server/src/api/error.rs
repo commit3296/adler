@@ -33,6 +33,13 @@ impl From<crate::state::AdmissionError> for ApiError {
 }
 
 impl ApiError {
+    pub(super) fn coverage_unavailable() -> Self {
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            ..Self::bad_request("coverage_unavailable", "catalog metadata unavailable")
+        }
+    }
+
     pub(super) fn cancelled() -> Self {
         Self {
             status: StatusCode::CONFLICT,

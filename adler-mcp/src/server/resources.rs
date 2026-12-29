@@ -43,7 +43,7 @@ pub(super) const STATIC_RESOURCES: &[StaticResourceSpec] = &[
     StaticResourceSpec {
         uri: "adler://registry/sites",
         name: "registry_sites",
-        description: "Compact view of every enabled site in the registry: name, URL template, \
+        description: "Default-visible registry entries: name, URL template, \
                       tags, popularity. The `list_sites` tool returns the same shape with \
                       filter parameters; the resource is for one-shot browsing.",
     },
@@ -56,7 +56,7 @@ pub(super) const STATIC_RESOURCES: &[StaticResourceSpec] = &[
     StaticResourceSpec {
         uri: "adler://registry/disabled",
         name: "registry_disabled",
-        description: "Disabled entries with their `disabled_reason` annotations. Audit surface \
+        description: "Default-visible disabled entries with their `disabled_reason` annotations. Audit surface \
                       for the dedup / Honest Limits / nightly auto-disable conventions \
                       (see CONTRIBUTING.md).",
     },
@@ -145,13 +145,12 @@ impl AdlerMcp {
     fn render_registry_sites(&self) -> Result<String, ResourceError> {
         let entries: Vec<SiteEntry> = self
             .registry
-            .sites()
-            .iter()
-            .filter(|s| !s.disabled)
+            .filter_with(&SiteFilter::default())
+            .into_iter()
             .map(|s| SiteEntry {
-                name: s.name.clone(),
+                name: s.name,
                 url: s.url.as_str().to_owned(),
-                tags: s.tags.clone(),
+                tags: s.tags,
                 popularity: s.popularity,
             })
             .collect();
@@ -165,12 +164,9 @@ impl AdlerMcp {
     fn render_registry_tags(&self) -> Result<String, ResourceError> {
         use std::collections::BTreeMap;
         let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-        for site in self.registry.sites() {
-            if site.disabled {
-                continue;
-            }
-            for tag in &site.tags {
-                *counts.entry(tag.clone()).or_insert(0) += 1;
+        for site in self.registry.filter_with(&SiteFilter::default()) {
+            for tag in site.tags {
+                *counts.entry(tag).or_insert(0) += 1;
             }
         }
         let entries: Vec<serde_json::Value> = counts
@@ -187,9 +183,8 @@ impl AdlerMcp {
     fn render_registry_disabled(&self) -> Result<String, ResourceError> {
         let entries: Vec<serde_json::Value> = self
             .registry
-            .sites()
-            .iter()
-            .filter(|s| s.disabled)
+            .disabled_matches_with(&SiteFilter::default())
+            .into_iter()
             .map(|s| {
                 serde_json::json!({
                     "name": s.name,

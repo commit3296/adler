@@ -1,8 +1,10 @@
 //! Cooperating writers serialize mutations of a history directory. Reads
 //! require no lock because the only publication point is atomic replacement.
+use std::collections::VecDeque;
 use std::fs::File;
 use std::io;
 use std::path::Path;
+use std::sync::Mutex;
 
 use adler_core::CheckOutcome;
 use serde::Serialize;
@@ -90,6 +92,62 @@ pub(crate) fn lock(dir: &Path) -> io::Result<File> {
     Ok(file)
 }
 
+// Only a typed serializer can establish that every JSON object has unique
+// fields. Never remember a payload, filename or interpreted decision. Readers
+// still open the file, check its exact bytes, validate and derive fresh fields.
+type Fingerprint = [u8; 32];
+static WRITES: Mutex<VecDeque<Fingerprint>> = Mutex::new(VecDeque::new());
+
+pub(crate) fn native_write(bytes: &[u8]) -> bool {
+    let digest: Fingerprint = Sha256::digest(bytes).into();
+    WRITES.lock().is_ok_and(|recent| recent.contains(&digest))
+}
+
+struct HashWriter<'a> {
+    file: &'a mut File,
+    hash: &'a mut Sha256,
+}
+
+impl io::Write for HashWriter<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let n = self.file.write(bytes)?;
+        self.hash.update(&bytes[..n]);
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.file.flush()
+    }
+}
+
+pub(crate) fn publish_native(dir: &Path, scan: &PersistedScan, create: bool) -> io::Result<()> {
+    let mut hash = Sha256::new();
+    publish_with(dir, &scan.scan_id, create, |file| {
+        write_record(
+            HashWriter {
+                file,
+                hash: &mut hash,
+            },
+            scan,
+        )
+    })?;
+    let digest = hash.finalize().into();
+    if let Ok(mut recent) = WRITES.lock() {
+        if recent.len() == crate::persist::MAX_PERSISTED_SCANS {
+            recent.pop_front();
+        }
+        recent.push_back(digest);
+    }
+    Ok(())
+}
+
+fn write_record(file: impl io::Write, record: &impl Serialize) -> io::Result<()> {
+    use std::io::Write;
+    let mut buffer = io::BufWriter::new(file);
+    serde_json::to_writer_pretty(&mut buffer, record).map_err(io::Error::other)?;
+    buffer.flush()
+}
+
 /// A successful save promises atomic visibility after restart, not power-loss
 /// durability of the directory entry. Failures before rename keep prior bytes.
 pub(crate) fn publish(
@@ -98,14 +156,18 @@ pub(crate) fn publish(
     record: &impl Serialize,
     create: bool,
 ) -> io::Result<()> {
+    publish_with(dir, id, create, |file| write_record(file, record))
+}
+
+fn publish_with(
+    dir: &Path,
+    id: &ScanId,
+    create: bool,
+    write: impl FnOnce(&mut File) -> io::Result<()>,
+) -> io::Result<()> {
     let path = dir.join(format!("{id}.json"));
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-    {
-        use std::io::Write;
-        let mut buffer = io::BufWriter::new(tmp.as_file_mut());
-        serde_json::to_writer_pretty(&mut buffer, record).map_err(io::Error::other)?;
-        buffer.flush()?;
-    }
+    write(tmp.as_file_mut())?;
     tmp.as_file().sync_all()?;
     if create {
         tmp.persist_noclobber(path)
@@ -170,6 +232,25 @@ mod tests {
         })).unwrap();
         scan.refresh_derived_fields();
         scan
+    }
+
+    #[test]
+    fn only_successful_typed_writes_are_recognized_by_exact_bytes() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let mut scan = fixture();
+        scan.username = "fingerprint".repeat(1024);
+        publish_native(dir, &scan, true).unwrap();
+        let mut bytes = fs::read(dir.join("local.json")).unwrap();
+        assert_eq!(bytes, serde_json::to_vec_pretty(&scan).unwrap());
+        assert!(native_write(&bytes));
+        bytes.push(b' ');
+        assert!(!native_write(&bytes));
+        scan.username.push('x');
+        assert!(publish_native(dir, &scan, true).is_err());
+        assert!(!native_write(&serde_json::to_vec_pretty(&scan).unwrap()));
+        publish(dir, &scan.scan_id, &serde_json::json!(scan), false).unwrap();
+        assert!(!native_write(&fs::read(dir.join("local.json")).unwrap()));
     }
 
     #[test]

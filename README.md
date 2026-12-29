@@ -24,7 +24,7 @@ public profiles in the CLI or web UI, inspect evidence behind uncertain
 results and export reports. Integrations include a Rust library, an HTTP
 API and a Model Context Protocol (MCP) server.
 
-Adler v0.21.0 lists 2,205 [registry entries](#site-registry) by default.
+Adler v0.22.0 lists 2,205 [registry entries](#site-registry) by default.
 Policy checks block 645 of these entries before dispatch. Availability varies by site. A matching username alone
 cannot establish who owns a profile.
 
@@ -42,6 +42,16 @@ cannot establish who owns a profile.
 by interface, integration, retention and export format. The individual
 guides cover [Sherlock and spreadsheet workflows](https://adler-docs.pages.dev/alternatives/sherlock/)
 and [Maigret and visual reports](https://adler-docs.pages.dev/alternatives/maigret/).
+
+## Check coverage without a scan
+
+Run `adler --coverage` for English,
+`adler --coverage ru` for Russian or `adler --coverage --format json`
+for aggregate counts. Web offers **Preview coverage** in advanced
+filters. MCP exposes `catalog_coverage`. No username is needed.
+
+[Selection and execution counts](docs/v0.22.0-stage07.md) explain the
+eligibility ceiling, private report schema 6 and replay compatibility.
 
 ## Evidence, confidence, and reports
 
@@ -140,7 +150,7 @@ transparency log). The signature (`.sig`) and certificate (`.pem`) are
 uploaded alongside each archive on the release page.
 
 ```bash
-TAG=v0.21.0                                  # or whichever release
+TAG=v0.22.0                                  # or whichever release
 ARCHIVE=adler-x86_64-unknown-linux-gnu.tar.gz
 
 # Pull the archive + its signature + certificate from the release.
@@ -270,8 +280,8 @@ with `npm ci && npm run build` in `adler-server/web/`).
 ## MCP server
 
 Adler exposes its OSINT surface to AI assistants over the
-[Model Context Protocol](https://modelcontextprotocol.io/). Seven
-**tools** the agent can call (`list_sites`, `scan_username` with
+[Model Context Protocol](https://modelcontextprotocol.io/). Eight
+**tools** the agent can call (`catalog_coverage`, `list_sites`, `scan_username` with
 streamed progress, `scan_batch`, `doctor_check`, `get_scan_history`,
 `diff_scans`, `get_investigation_report`),
 nine **resources** it can browse (`adler://registry/{sites,tags,
@@ -287,6 +297,13 @@ agent runs.
 adler --mcp                              # stdio: Claude Desktop / Cursor / local agents
 adler --mcp-http 127.0.0.1:8766          # HTTP+SSE: remote agents, mounted at /mcp
 ```
+
+Both CLI-launched MCP transports use the embedded base registry without
+the WhatsMyName supplement. Startup overrides (`--sites`, `--only`,
+`--exclude`, `--tag`, `--exclude-tag`, `--nsfw`, `--top`) are rejected
+before startup. `--no-wmn` explicitly selects the existing default.
+Registry resources and single-site health checks follow default visibility.
+Tool-level filters operate within the server registry.
 
 The HTTP transport inherits `rmcp`'s loopback `allowed_hosts`
 DNS-rebind guard out of the box; non-loopback binds expose the API

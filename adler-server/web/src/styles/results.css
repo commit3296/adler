@@ -35,6 +35,15 @@
             padding: 0.55rem 0 0.7rem;
             border-bottom: 1px solid var(--line);
         }
+        .report-export-info {
+            flex: 1 1 15rem;
+            min-width: 0;
+            overflow-wrap: anywhere;
+            color: var(--fg-dim);
+            font-size: 0.83rem;
+            line-height: 1.45;
+        }
+        .report-scope-warning { color: var(--amber-text); }
         .report-export-title {
             color: var(--fg);
             font-family: var(--sans);

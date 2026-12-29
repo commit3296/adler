@@ -1,0 +1,287 @@
+{
+  "as_of": "2026-12-29",
+  "blocked_sha256": "7d7dfd3bf7ed1a40c8543b4dba5726e49927c60a6f2976487fbfd4fddee96659",
+  "exceptions": {
+    "base-0e687aaa28b03552c11dca34": {
+      "actions": [
+        "quarantine_constraint"
+      ],
+      "owner": "@commit3296",
+      "revision": "ac523229fcba5d86b803dbb04c86cec046c0564e8bf1bf83af64b0fe460e52e2",
+      "state": "unsupported"
+    },
+    "base-1e5ef32a36a4fb789a2e00b9": {
+      "actions": [
+        "quarantine_constraint"
+      ],
+      "owner": "@commit3296",
+      "revision": "d5dd684e51896438572821ad14cb1682256affaf77f772efff1b4ec503d986ea",
+      "state": "unsupported"
+    },
+    "base-32d6e4a20c1cd7a5aabd13bb": {
+      "actions": [
+        "withhold_example_pending_manual_review"
+      ],
+      "owner": "@commit3296",
+      "revision": "b8ec4f4b63140694721856c325bf866c8632a9f021ee00032b1482a6f95734d6",
+      "state": "conflict"
+    },
+    "base-3b89a0c5e93aa5f91913ae4c": {
+      "actions": [
+        "quarantine_constraint"
+      ],
+      "owner": "@commit3296",
+      "revision": "69b011453a363479f1a1924f6d9f36023a7701d460f041f57a5b136edaf163a9",
+      "state": "unsupported"
+    },
+    "base-46a9d297d94c37217441953f": {
+      "actions": [
+        "block_plaintext",
+        "quarantine_constraint"
+      ],
+      "owner": "@commit3296",
+      "revision": "375e9a20325b6ca2f1b4052149674ae213fc7074f4086044422037f2bba47151",
+      "state": "unsupported"
+    },
+    "base-7a75f8b57fd66d97bafcf528": {
+      "actions": [
+        "quarantine_constraint"
+      ],
+      "owner": "@commit3296",
+      "revision": "8213c545b4707174d9a36868be5f4cb8f68850cec513c50956ef946b2e4967ba",
+      "state": "unsupported"
+    },
+    "base-89284dae4557a816fc293944": {
+      "actions": [
+        "quarantine_constraint"
+      ],
+      "owner": "@commit3296",
+      "revision": "7be8bc429a616eb3cc91a4659a7b8413a90024ba7c5911079241aefed0a73be0",
+      "state": "unsupported"
+    },
+    "base-b11672b0fe275537d627f272": {
+      "actions": [
+        "quarantine_constraint"
+      ],
+      "owner": "@commit3296",
+      "revision": "ca2aa1ef87c5ecd526ef6a56a86992645cb66d7a67ed8dd295165039d7a31338",
+      "state": "unsupported"
+    },
+    "base-c0b0109d9439de57fe3cf03a": {
+      "actions": [
+        "quarantine_constraint"
+      ],
+      "owner": "@commit3296",
+      "revision": "df7f16586af2643a3aea0aa79f28da08d93853c9e33a226fd5a5a31a0bf61ef8",
+      "state": "unsupported"
+    }
+  },
+  "schema_version": 1,
+  "shadows": {
+    "wmn-2b78da3dc866654e6ea7cb2f": {
+      "action": "retain_excluded_overlap",
+      "canonical_id": null,
+      "disabled_id": "base-2b78da3dc866654e6ea7cb2f",
+      "overlap": "overlap_name_only",
+      "restricted": false,
+      "revision": "26a80e533424b06b2ad5f907dc5db77a39ff684b222daa0a24f3f98022492497",
+      "winners": {
+        "base-2b78da3dc866654e6ea7cb2f": [
+          "cede57fdace36e665c673fc3e6d7f33feb64047d09afe02c67ab33773c286bd4",
+          "disabled",
+          false
+        ]
+      }
+    },
+    "wmn-33cd8916347d25767df0e005": {
+      "action": "retain_excluded_overlap",
+      "canonical_id": "base-b55c400a193164fff45036c0",
+      "disabled_id": "base-33cd8916347d25767df0e005",
+      "overlap": "overlap_both",
+      "restricted": false,
+      "revision": "e459f64099bc6451573a758dea738a832c96e07da72243a4dbfcce01bde4ffd9",
+      "winners": {
+        "base-33cd8916347d25767df0e005": [
+          "5f24b3f4bd010ea8a221b62722d9d272f77a4ea820d396d56f8dcad67f3695f8",
+          "disabled",
+          false
+        ],
+        "base-b55c400a193164fff45036c0": [
+          "4852bbe7c2d4f49d0e33c705afab190754ff0b8b7968df508a1c6596d664a6ff",
+          "default",
+          false
+        ]
+      }
+    },
+    "wmn-3d59f7548e1af2151b641350": {
+      "action": "retain_excluded_overlap",
+      "canonical_id": null,
+      "disabled_id": "base-3d59f7548e1af2151b641350",
+      "overlap": "overlap_name_only",
+      "restricted": false,
+      "revision": "0bba1c20349c9c559b7de761ca6366e2498225aa7e6f5b4b1c4aef3fab18f925",
+      "winners": {
+        "base-3d59f7548e1af2151b641350": [
+          "022c4549acedb8e7dc96f1f1974bb3ca36a9fc4e303d5bdc09e8e8c2a9e6d536",
+          "disabled",
+          false
+        ]
+      }
+    },
+    "wmn-43a798984a63bed329762d3b": {
+      "action": "retain_excluded_overlap",
+      "canonical_id": "base-a0a6df0d44c07c5b474b5aac",
+      "disabled_id": "base-43a798984a63bed329762d3b",
+      "overlap": "overlap_both",
+      "restricted": false,
+      "revision": "8f82d1374da71aaf3d3801d1c3699fbde8d04f537d13b009db5148c31eb85542",
+      "winners": {
+        "base-43a798984a63bed329762d3b": [
+          "8558efca57b483ab141be6ae996bbd750879953a408da48e7a2253563a3a88f7",
+          "disabled",
+          false
+        ],
+        "base-a0a6df0d44c07c5b474b5aac": [
+          "d4aa70391d3e015d74dbc29333098b318505e83ba7e09a082ca9df8eb725c3f6",
+          "default",
+          false
+        ]
+      }
+    },
+    "wmn-6a9d40c3cb37292aae595c14": {
+      "action": "retain_excluded_overlap",
+      "canonical_id": "base-593f2d04aab251f60c9e4b8b",
+      "disabled_id": "base-6a9d40c3cb37292aae595c14",
+      "overlap": "overlap_name_only",
+      "restricted": false,
+      "revision": "41253d754faee4c67c17a93eed93d83decda26a8bd2baa3f202c5ba7705efc2a",
+      "winners": {
+        "base-6a9d40c3cb37292aae595c14": [
+          "698fad13c034aac11b45c37d9be5ab834ef12b90ad0cca42e60efe83f8580119",
+          "disabled",
+          false
+        ]
+      }
+    },
+    "wmn-6c81e5ff14146b293f699e9d": {
+      "action": "retain_excluded_overlap",
+      "canonical_id": "base-a9e725e9d3bb9aeb18dd8549",
+      "disabled_id": "base-6c81e5ff14146b293f699e9d",
+      "overlap": "overlap_name_only",
+      "restricted": false,
+      "revision": "43ff90a66d77f4be7b33f34d627097155c1294330a001fa70a23b524ed297ccd",
+      "winners": {
+        "base-6c81e5ff14146b293f699e9d": [
+          "e8417f29e88fde081b4d670bb840f29d898e5866d5d83c825609828c1fd7e905",
+          "disabled",
+          false
+        ]
+      }
+    },
+    "wmn-c28e81b1add7b4431bbbabe1": {
+      "action": "retain_excluded_overlap",
+      "canonical_id": "base-cca42341341731cb716d2b30",
+      "disabled_id": "base-c28e81b1add7b4431bbbabe1",
+      "overlap": "overlap_both",
+      "restricted": false,
+      "revision": "0c250c9c410089463bee88f62bcb95fcb18abafdda0475f4a079fa2dcd06a989",
+      "winners": {
+        "base-c28e81b1add7b4431bbbabe1": [
+          "268951f3685d32e03198e4441c6015c4ec5c68a5a1d4a14bc57444bc4e42d84d",
+          "disabled",
+          false
+        ],
+        "base-cca42341341731cb716d2b30": [
+          "7a225a338d5cc25bf60bf08ded23f49caa368da83a2f47ce1a2c7bb96ec06ef6",
+          "default",
+          false
+        ]
+      }
+    },
+    "wmn-d203a277f19a8f7d78fe8e9a": {
+      "action": "retain_excluded_overlap",
+      "canonical_id": "base-e3ce9cc5efa9354c42b30704",
+      "disabled_id": "base-d203a277f19a8f7d78fe8e9a",
+      "overlap": "overlap_both",
+      "restricted": false,
+      "revision": "4b18589db7341ed3a715b2fbfa9d42692066e2a6b087b6881ad2e8ab241134af",
+      "winners": {
+        "base-d203a277f19a8f7d78fe8e9a": [
+          "4ba7ee421df3a5952911abe2e8f4c83da4e7faab99d635c2dc9daa63be9eda74",
+          "disabled",
+          false
+        ],
+        "base-e3ce9cc5efa9354c42b30704": [
+          "8fbe0cec8b8b1ab675bf88de556ce82aa63c92e39f8e87b64a4c6cc27bc3666d",
+          "default",
+          false
+        ]
+      }
+    },
+    "wmn-da1485ed3363abfccaccf9aa": {
+      "action": "retain_excluded_overlap",
+      "canonical_id": "base-54b06fba8d07757301b09307",
+      "disabled_id": "base-da1485ed3363abfccaccf9aa",
+      "overlap": "overlap_name_only",
+      "restricted": false,
+      "revision": "7935f5996e66d6b32562be283e4b5218895bfbae173cf5c7b586c2d7ad3380e9",
+      "winners": {
+        "base-da1485ed3363abfccaccf9aa": [
+          "98da4160ecb5bfc61cbe627c1e1b55fb859e347e7f5caa77c75668784782a53a",
+          "disabled",
+          false
+        ]
+      }
+    },
+    "wmn-e98738577e236bf968ea5c46": {
+      "action": "retain_excluded_overlap",
+      "canonical_id": "base-00a7039697395b6af1056bf4",
+      "disabled_id": "base-e98738577e236bf968ea5c46",
+      "overlap": "overlap_both",
+      "restricted": false,
+      "revision": "76df2d9986b41f5916d07061eca995e9bf76e9bb9cc893e6d5333db5a8c8ba89",
+      "winners": {
+        "base-00a7039697395b6af1056bf4": [
+          "42b99486ad79d142fa143373ed2a7f9c66c4346c1edb53d8c75298f521733bd7",
+          "default",
+          false
+        ],
+        "base-e98738577e236bf968ea5c46": [
+          "e8a8ce2ffa9342bb40884889c47247212aeb9dadd50020d426b71a952422e59f",
+          "disabled",
+          false
+        ]
+      }
+    },
+    "wmn-f15800988caf887aee34c2c8": {
+      "action": "retain_excluded_overlap",
+      "canonical_id": "base-92832f9b167a0961eed7662f",
+      "disabled_id": "base-f15800988caf887aee34c2c8",
+      "overlap": "overlap_name_only",
+      "restricted": true,
+      "revision": "d862a455842bb54e92fc7e04e349ee034b2ed5258f561394936595bc914dbc8d",
+      "winners": {
+        "base-f15800988caf887aee34c2c8": [
+          "8a0de7d112a994ce1063f7bcceb87b1175074a20ac81beb7dd1d84732bbc8c90",
+          "disabled",
+          true
+        ]
+      }
+    }
+  },
+  "totals": {
+    "blocked": 645,
+    "both_blocks": 1,
+    "eligible_ceiling": 1560,
+    "examples_withheld": 1,
+    "listed": 2205,
+    "overlaps": 264,
+    "plaintext": 638,
+    "shadowed": 11,
+    "shadowed_both": 5,
+    "shadowed_name_only": 6,
+    "shadowed_restricted": 1,
+    "shadowed_with_canonical": 9,
+    "unsupported": 8
+  }
+}

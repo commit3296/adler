@@ -3,9 +3,18 @@ source: adler-core/tests/json_contracts.rs
 expression: pretty_json(&report)
 ---
 {
-  "schema_version": 5,
+  "schema_version": 6,
   "username": "alice",
   "generated_at_ms": 1781192452000,
+  "execution": {
+    "selected": 3,
+    "excluded": 2,
+    "completed": 2,
+    "unresolved": 1,
+    "cancelled": 0,
+    "unreturned": 0,
+    "status": "finished"
+  },
   "summary": {
     "total": 3,
     "found": 2,

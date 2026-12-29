@@ -297,6 +297,42 @@ test("home view loads catalogue and opens filters", async ({ page }) => {
     await expect(page.getByRole("checkbox", { name: "social 1" })).toBeVisible();
 });
 
+for (const language of ["en", "ru"]) {
+    test(`coverage is opt-in and follows filter changes in ${language}`, async ({ page }) => {
+        const ru = language === "ru";
+        await page.setViewportSize({ width: 320, height: 800 });
+        const bodies: unknown[] = [];
+        await page.route("/api/coverage", route => {
+            bodies.push(route.request().postDataJSON());
+            return route.fulfill({ json: {
+                schema_version: 1, catalog: "custom", lineage: "unknown",
+                listed: 2, policy_blocked: 1, eligible_ceiling: 1,
+                plaintext_blocked: 1, unsupported_constraints: 1, overlap: 1,
+                unknown_upstream: 2, without_non_source_tag: 0, unknown_validation: 2,
+            } });
+        });
+        await page.goto("/");
+        await page.getByPlaceholder("username").fill("private");
+        await page.getByRole("combobox").selectOption(language);
+        await page.getByRole("button", { name: ru ? "Настроить фильтры" : "Advanced filters" }).click();
+        await page.locator("#top-n").fill("25");
+        const preview = page.locator(".coverage-preview");
+        const button = preview.getByRole("button", { name: ru ? "Оценить охват" : "Preview coverage" });
+        await expect(button).toBeVisible();
+        expect(bodies).toHaveLength(0);
+        await button.click();
+        await expect(preview.locator("dd")).toHaveText(["2", "1", "1", "1", "1", "1", "2", "0", "2"]);
+        await expect(preview).toContainText(ru ? "Происхождение неизвестно" : "Unknown origin");
+        await expect(preview).toContainText(ru ? "учтён один раз" : "counts once");
+        expect(bodies[0]).toMatchObject({ top: 25 });
+        expect(bodies[0]).not.toHaveProperty("username");
+        expect(await preview.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await page.locator("#top-n").fill("35");
+        await expect(preview.locator("dl")).toHaveCount(0);
+        expect(bodies).toHaveLength(1);
+    });
+}
+
 test("routed finished scan renders snapshot results", async ({ page }) => {
     await page.goto("/#/scan/finished123");
 
@@ -657,10 +693,15 @@ for (const [width, language] of [[320, "ru"], [375, "en"]] as const) {
         await page.keyboard.press("Enter");
         await expect(toggle).toBeFocused();
         const counts = page.locator(".execution dl");
-        await expect(counts.locator("dd")).toHaveText(["4", ru ? "Неизвестно" : "Unknown", "0", "3", "0", "1"]);
+        await expect(counts.locator("dd")).toHaveText(["3", "4", ru ? "Неизвестно" : "Unknown", "0", "3", "0", "1"]);
         await expect(page.locator(".execution p")).toContainText(ru ? "явный отрицательный" : "explicit negative");
         await page.keyboard.press("Space");
         await expect(counts).toBeHidden();
+        const panel = page.getByTestId("report-export-panel");
+        await expect(panel).toContainText(ru ? "Исходные строки 3 · Выбрано сайтов 4" : "Source rows 3 · Sites selected 4");
+        await expect(panel.locator(".report-scope-warning")).toContainText(ru ? "не совпадает" : "differ");
+        await panel.getByRole("checkbox").check();
+        await expect(panel).toContainText(ru ? "Размер выборки" : "selection size");
         const rows = page.locator(".result-row");
         await expect(rows).toHaveCount(3);
         await expect(rows.filter({ hasText: "Inconclusive" })).toContainText(ru ? "Недостаточно данных" : "Insufficient evidence");
@@ -674,6 +715,31 @@ for (const [width, language] of [[320, "ru"], [375, "en"]] as const) {
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
 }
+
+test("a conclusive row does not hide an incomplete or interrupted selection", async ({ page }) => {
+    for (const status of ["finished", "incomplete", "interrupted"] as const) {
+        const selected = status === "finished" ? 1 : 100;
+        await page.route(`/api/scan/${status}`, route => route.fulfill({ json: {
+            status: "finished", username: "fixture", site_count: selected, elapsed_ms: 10,
+            summary: { found: 0, not_found: 1, uncertain: 0 },
+            outcomes: [{ site: "Local", url: "https://fixture.invalid", kind: "not_found", elapsed_ms: 10 }],
+            execution: { selected, completed: 1, excluded: null, unresolved: 0,
+                unreturned: status === "incomplete" ? 99 : 0,
+                cancelled: status === "interrupted" ? 99 : 0, status },
+        } }));
+        await page.goto(`/#/scan/${status}`);
+        const panel = page.getByTestId("report-export-panel");
+        await expect(panel).toContainText(`Source rows 1 · Sites selected ${selected}`);
+        const warning = panel.locator(".report-scope-warning");
+        if (status === "finished") {
+            await expect(warning).toHaveCount(0);
+        } else {
+            await expect(warning).toContainText(status === "interrupted" ? "stopped early" : "differ");
+            await expect(page.locator(".state-pill")).toHaveText("Incomplete results");
+            await expect(page.getByText(/No accounts found/)).toHaveCount(0);
+        }
+    }
+});
 
 test("saved SSE results warn when history could not be applied", async ({ page }) => {
     await page.route("/api/scan/warning", route => route.fulfill({ json: {

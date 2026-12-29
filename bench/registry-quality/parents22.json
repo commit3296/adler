@@ -1,0 +1,1684 @@
+{
+  "parents": [
+    {
+      "directory": {
+        "absent": "ua6752177c656c88f",
+        "indeterminate": "u059faa2e9708cfcb",
+        "present": "u268f6cbc5b5ec852"
+      },
+      "family": "both_body_kinds",
+      "id": "3259472773153da01956625d1897dfda9995282fbf7158122971a65eacaa943e",
+      "observations": {
+        "u059faa2e9708cfcb": {
+          "body": "[acorn]",
+          "final_url": "https://acorn.invalid/notes/u059faa2e9708cfcb",
+          "status": 202
+        },
+        "u268f6cbc5b5ec852": {
+          "body": "[acorn]",
+          "final_url": "https://acorn.invalid/notes/u268f6cbc5b5ec852",
+          "status": 202
+        },
+        "ua6752177c656c88f": {
+          "body": "<acorn:blank>",
+          "final_url": "https://acorn.invalid/notes/ua6752177c656c88f",
+          "status": 200
+        }
+      },
+      "signals": [
+        {
+          "kind": "body_present",
+          "text": "acorn:inked"
+        },
+        {
+          "kind": "body_absent",
+          "text": "acorn:blank"
+        }
+      ],
+      "split": "development",
+      "template": "https://acorn.invalid/notes/{username}",
+      "withheld": [
+        "present"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "u028c811f2458eadc",
+        "indeterminate": "ubf64e83c9b11a6d9",
+        "present": "u63455ef0d400b76a"
+      },
+      "family": "both_body_kinds",
+      "id": "9c18a186e0c01ed1848174431c89e2ce546d9207298e0f01020c836578e63712",
+      "observations": {
+        "u028c811f2458eadc": {
+          "body": "<brass:raw>",
+          "final_url": "https://brass.invalid/keys/u028c811f2458eadc",
+          "status": 200
+        },
+        "u63455ef0d400b76a": {
+          "body": "<brass:cut>",
+          "final_url": "https://brass.invalid/keys/u63455ef0d400b76a",
+          "status": 200
+        },
+        "ubf64e83c9b11a6d9": {
+          "body": "[brass]",
+          "final_url": "https://brass.invalid/keys/ubf64e83c9b11a6d9",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "kind": "body_present",
+          "text": "brass:cut"
+        },
+        {
+          "kind": "body_absent",
+          "text": "brass:raw"
+        }
+      ],
+      "split": "development",
+      "template": "https://brass.invalid/keys/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "u1819318383c49cab",
+        "indeterminate": "uf9c36e239f94fe10",
+        "present": "u997fe47745630bdd"
+      },
+      "family": "both_body_kinds",
+      "id": "e18a3f36b949eb6ac92603582c4da9419ea4b2e420da0451be683a950788baa0",
+      "observations": {
+        "u1819318383c49cab": {
+          "body": "[copper]",
+          "final_url": "https://copper.invalid/lines/u1819318383c49cab",
+          "status": 202
+        },
+        "u997fe47745630bdd": {
+          "body": "<copper:live>",
+          "final_url": "https://copper.invalid/lines/u997fe47745630bdd",
+          "status": 200
+        },
+        "uf9c36e239f94fe10": {
+          "body": "[copper]",
+          "final_url": "https://copper.invalid/lines/uf9c36e239f94fe10",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "kind": "body_present",
+          "text": "copper:live"
+        },
+        {
+          "kind": "body_absent",
+          "text": "copper:idle"
+        }
+      ],
+      "split": "development",
+      "template": "https://copper.invalid/lines/{username}",
+      "withheld": [
+        "absent"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "u9eefbc62d4509766",
+        "indeterminate": "ub6f7f84e7557a99f",
+        "present": "u0bf7d59d9e9467a4"
+      },
+      "family": "both_body_kinds",
+      "id": "21032bedd247190dcaf1c505916efd961486d9ad32b5e1dc56b32630bc58fd66",
+      "observations": {
+        "u0bf7d59d9e9467a4": {
+          "body": "<drift:moored>",
+          "final_url": "https://drift.invalid/logs/u0bf7d59d9e9467a4",
+          "status": 200
+        },
+        "u9eefbc62d4509766": {
+          "body": "<drift:afloat>",
+          "final_url": "https://drift.invalid/logs/u9eefbc62d4509766",
+          "status": 200
+        },
+        "ub6f7f84e7557a99f": {
+          "body": "[drift]",
+          "final_url": "https://drift.invalid/logs/ub6f7f84e7557a99f",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "kind": "body_present",
+          "text": "drift:moored"
+        },
+        {
+          "kind": "body_absent",
+          "text": "drift:afloat"
+        }
+      ],
+      "split": "development",
+      "template": "https://drift.invalid/logs/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "u7a009d331191420d",
+        "indeterminate": "uc7ea41b32def751a",
+        "present": "ucb467d100fa93623"
+      },
+      "family": "both_body_kinds",
+      "id": "50e58e2deec5df9d800bce7197f9c39d0bd288889eca22fcc580343e45f620c6",
+      "observations": {
+        "u7a009d331191420d": {
+          "body": "<easel:bare>",
+          "final_url": "https://easel.invalid/frames/u7a009d331191420d",
+          "status": 200
+        },
+        "uc7ea41b32def751a": {
+          "body": "[easel]",
+          "final_url": "https://easel.invalid/frames/uc7ea41b32def751a",
+          "status": 202
+        },
+        "ucb467d100fa93623": {
+          "body": "<easel:painted>",
+          "final_url": "https://easel.invalid/frames/ucb467d100fa93623",
+          "status": 200
+        }
+      },
+      "signals": [
+        {
+          "kind": "body_present",
+          "text": "easel:painted"
+        },
+        {
+          "kind": "body_absent",
+          "text": "easel:bare"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://easel.invalid/frames/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "ubf601d6af996e828",
+        "indeterminate": "u8e99ce6e145d2702",
+        "present": "ue0c82fd49501c8f8"
+      },
+      "family": "both_body_kinds",
+      "id": "7ae07d6a5be70116697b7f51feff3ec1085ce916580e776d0ddd0f31ed83d1ee",
+      "observations": {
+        "u8e99ce6e145d2702": {
+          "body": "[fable]",
+          "final_url": "https://fable.invalid/books/u8e99ce6e145d2702",
+          "status": 202
+        },
+        "ubf601d6af996e828": {
+          "body": "[fable]",
+          "final_url": "https://fable.invalid/books/ubf601d6af996e828",
+          "status": 202
+        },
+        "ue0c82fd49501c8f8": {
+          "body": "<fable:bound>",
+          "final_url": "https://fable.invalid/books/ue0c82fd49501c8f8",
+          "status": 200
+        }
+      },
+      "signals": [
+        {
+          "kind": "body_present",
+          "text": "fable:bound"
+        },
+        {
+          "kind": "body_absent",
+          "text": "fable:loose"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://fable.invalid/books/{username}",
+      "withheld": [
+        "absent"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "uba5f3331caeb1cd1",
+        "indeterminate": "u1e48fee928d7cb5c",
+        "present": "ua605ea2008b9a550"
+      },
+      "family": "both_body_kinds",
+      "id": "20aac9bb220eebb99fefef5c104aef5e88e48a78ccebf73cdf12689e48fa2bc3",
+      "observations": {
+        "u1e48fee928d7cb5c": {
+          "body": "[glaze]",
+          "final_url": "https://glaze.invalid/tiles/u1e48fee928d7cb5c",
+          "status": 202
+        },
+        "ua605ea2008b9a550": {
+          "body": "<glaze:fired>",
+          "final_url": "https://glaze.invalid/tiles/ua605ea2008b9a550",
+          "status": 200
+        },
+        "uba5f3331caeb1cd1": {
+          "body": "<glaze:clay>",
+          "final_url": "https://glaze.invalid/tiles/uba5f3331caeb1cd1",
+          "status": 200
+        }
+      },
+      "signals": [
+        {
+          "kind": "body_present",
+          "text": "glaze:fired"
+        },
+        {
+          "kind": "body_absent",
+          "text": "glaze:clay"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://glaze.invalid/tiles/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "ub20741b910da53eb",
+        "indeterminate": "u065a3ad742d99071",
+        "present": "uf2e8aa34f87fc624"
+      },
+      "family": "both_body_kinds",
+      "id": "321154f1f0038143d3f2c8bfdfd6dfd8a4fb088e7d1a4b7e6316fccce0d84b5f",
+      "observations": {
+        "u065a3ad742d99071": {
+          "body": "[hearth]",
+          "final_url": "https://hearth.invalid/lamps/u065a3ad742d99071",
+          "status": 202
+        },
+        "ub20741b910da53eb": {
+          "body": "<hearth:dark>",
+          "final_url": "https://hearth.invalid/lamps/ub20741b910da53eb",
+          "status": 200
+        },
+        "uf2e8aa34f87fc624": {
+          "body": "[hearth]",
+          "final_url": "https://hearth.invalid/lamps/uf2e8aa34f87fc624",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "kind": "body_present",
+          "text": "hearth:lit"
+        },
+        {
+          "kind": "body_absent",
+          "text": "hearth:dark"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://hearth.invalid/lamps/{username}",
+      "withheld": [
+        "present"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "u926c3d48d600165c",
+        "indeterminate": "u143f54e917405387",
+        "present": "u6403785591d0ec31"
+      },
+      "family": "one_body_kind",
+      "id": "d668030cb7247d9b7e47bfc40cad24c4cdb6139c780474ab0c38e8af93eca8a8",
+      "observations": {
+        "u143f54e917405387": {
+          "body": "[ibis]",
+          "final_url": "https://ibis.invalid/nests/u143f54e917405387",
+          "status": 202
+        },
+        "u6403785591d0ec31": {
+          "body": "<ibis:woven>",
+          "final_url": "https://ibis.invalid/nests/u6403785591d0ec31",
+          "status": 200
+        },
+        "u926c3d48d600165c": {
+          "body": "[ibis]",
+          "final_url": "https://ibis.invalid/nests/u926c3d48d600165c",
+          "status": 404
+        }
+      },
+      "signals": [
+        {
+          "kind": "body_present",
+          "text": "ibis:woven"
+        },
+        {
+          "codes": [
+            404
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "development",
+      "template": "https://ibis.invalid/nests/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "u90ccfaea1a6a6d8d",
+        "indeterminate": "ud7678e18b8af7e3f",
+        "present": "ue6dab23faf7c76f2"
+      },
+      "family": "one_body_kind",
+      "id": "c598312861ef615ee87957d03f967b8dce09f18f664a1b96aa1c8bb24f0bdf1f",
+      "observations": {
+        "u90ccfaea1a6a6d8d": {
+          "body": "[jasper]",
+          "final_url": "https://jasper.invalid/stones/u90ccfaea1a6a6d8d",
+          "status": 202
+        },
+        "ud7678e18b8af7e3f": {
+          "body": "[jasper]",
+          "final_url": "https://jasper.invalid/stones/ud7678e18b8af7e3f",
+          "status": 202
+        },
+        "ue6dab23faf7c76f2": {
+          "body": "[jasper]",
+          "final_url": "https://jasper.invalid/stones/ue6dab23faf7c76f2",
+          "status": 200
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            200
+          ],
+          "kind": "status_found"
+        },
+        {
+          "kind": "body_absent",
+          "text": "jasper:rough"
+        }
+      ],
+      "split": "development",
+      "template": "https://jasper.invalid/stones/{username}",
+      "withheld": [
+        "absent"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "u50f0cdb40ae39ce0",
+        "indeterminate": "ua5a1c37e909c653b",
+        "present": "u17350f464b37dcd0"
+      },
+      "family": "one_body_kind",
+      "id": "d0c0d9727b1b12d521c9f41d70a2435b9aa9a1fbf19764c8a4a1b93e999497b6",
+      "observations": {
+        "u17350f464b37dcd0": {
+          "body": "[kiln]",
+          "final_url": "https://kiln.invalid/bowls/u17350f464b37dcd0",
+          "status": 203
+        },
+        "u50f0cdb40ae39ce0": {
+          "body": "<kiln:broken>",
+          "final_url": "https://kiln.invalid/bowls/u50f0cdb40ae39ce0",
+          "status": 200
+        },
+        "ua5a1c37e909c653b": {
+          "body": "[kiln]",
+          "final_url": "https://kiln.invalid/bowls/ua5a1c37e909c653b",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            203
+          ],
+          "kind": "status_found"
+        },
+        {
+          "kind": "body_absent",
+          "text": "kiln:broken"
+        }
+      ],
+      "split": "development",
+      "template": "https://kiln.invalid/bowls/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "u172d43fc650c7bd7",
+        "indeterminate": "uca770c4145fe9f11",
+        "present": "u9820b37216ec0c76"
+      },
+      "family": "one_body_kind",
+      "id": "7200ab1f83c4ae5483c75d0dec5908bc6ed764e7d9456e52fa62c35eb7b6e146",
+      "observations": {
+        "u172d43fc650c7bd7": {
+          "body": "[larch]",
+          "final_url": "https://larch.invalid/cones/u172d43fc650c7bd7",
+          "status": 410
+        },
+        "u9820b37216ec0c76": {
+          "body": "[larch]",
+          "final_url": "https://larch.invalid/cones/u9820b37216ec0c76",
+          "status": 202
+        },
+        "uca770c4145fe9f11": {
+          "body": "[larch]",
+          "final_url": "https://larch.invalid/cones/uca770c4145fe9f11",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "kind": "body_present",
+          "text": "larch:seeded"
+        },
+        {
+          "codes": [
+            410
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "development",
+      "template": "https://larch.invalid/cones/{username}",
+      "withheld": [
+        "present"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "ua7f0de2883dca542",
+        "indeterminate": "u94cf8c4798b928af",
+        "present": "u44c05bca358c1a52"
+      },
+      "family": "one_body_kind",
+      "id": "69e813a637261286e093e6c48d116e1064ba01ef295232a4927e67600ef6a7ba",
+      "observations": {
+        "u44c05bca358c1a52": {
+          "body": "[moss]",
+          "final_url": "https://moss.invalid/trails/u44c05bca358c1a52",
+          "status": 200
+        },
+        "u94cf8c4798b928af": {
+          "body": "[moss]",
+          "final_url": "https://moss.invalid/trails/u94cf8c4798b928af",
+          "status": 202
+        },
+        "ua7f0de2883dca542": {
+          "body": "[moss]",
+          "final_url": "https://moss.invalid/trails/ua7f0de2883dca542",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            200
+          ],
+          "kind": "status_found"
+        },
+        {
+          "kind": "body_absent",
+          "text": "moss:overgrown"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://moss.invalid/trails/{username}",
+      "withheld": [
+        "absent"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "u1aa5fe7d41138e9a",
+        "indeterminate": "ubb75b7db06f7031d",
+        "present": "u6c29d0b5d74e8a2a"
+      },
+      "family": "one_body_kind",
+      "id": "0f4dc299dea6d7be3843daca68358a64775f4fc82a076084fe39231a0127c58a",
+      "observations": {
+        "u1aa5fe7d41138e9a": {
+          "body": "[nimbus]",
+          "final_url": "https://nimbus.invalid/clouds/u1aa5fe7d41138e9a",
+          "status": 410
+        },
+        "u6c29d0b5d74e8a2a": {
+          "body": "<nimbus:rain>",
+          "final_url": "https://nimbus.invalid/clouds/u6c29d0b5d74e8a2a",
+          "status": 200
+        },
+        "ubb75b7db06f7031d": {
+          "body": "[nimbus]",
+          "final_url": "https://nimbus.invalid/clouds/ubb75b7db06f7031d",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "kind": "body_present",
+          "text": "nimbus:rain"
+        },
+        {
+          "codes": [
+            410
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://nimbus.invalid/clouds/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "u9c6b631b4e02bbda",
+        "indeterminate": "ua0ed2f6240cb6388",
+        "present": "uc206a54fb0958cf1"
+      },
+      "family": "one_body_kind",
+      "id": "2b292f16a352f03327d02e1e0040b68fd4e08128dc92032bf40426f98feb5ac3",
+      "observations": {
+        "u9c6b631b4e02bbda": {
+          "body": "[oak]",
+          "final_url": "https://oak.invalid/rings/u9c6b631b4e02bbda",
+          "status": 404
+        },
+        "ua0ed2f6240cb6388": {
+          "body": "[oak]",
+          "final_url": "https://oak.invalid/rings/ua0ed2f6240cb6388",
+          "status": 202
+        },
+        "uc206a54fb0958cf1": {
+          "body": "[oak]",
+          "final_url": "https://oak.invalid/rings/uc206a54fb0958cf1",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "kind": "body_present",
+          "text": "oak:carved"
+        },
+        {
+          "codes": [
+            404
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://oak.invalid/rings/{username}",
+      "withheld": [
+        "present"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "u4db6a9d18eccabbe",
+        "indeterminate": "ua521df03406c934a",
+        "present": "uc06421c64b1896c1"
+      },
+      "family": "one_body_kind",
+      "id": "177e0cf8ac15935c6a26d5093063f91ffdb63ae5f842f54fb41bc3c034691fd2",
+      "observations": {
+        "u4db6a9d18eccabbe": {
+          "body": "<pearl:hollow>",
+          "final_url": "https://pearl.invalid/shells/u4db6a9d18eccabbe",
+          "status": 200
+        },
+        "ua521df03406c934a": {
+          "body": "[pearl]",
+          "final_url": "https://pearl.invalid/shells/ua521df03406c934a",
+          "status": 202
+        },
+        "uc06421c64b1896c1": {
+          "body": "[pearl]",
+          "final_url": "https://pearl.invalid/shells/uc06421c64b1896c1",
+          "status": 203
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            203
+          ],
+          "kind": "status_found"
+        },
+        {
+          "kind": "body_absent",
+          "text": "pearl:hollow"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://pearl.invalid/shells/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "u2a5c9700752963b1",
+        "indeterminate": "ubdf466b5ea5c8542",
+        "present": "udc84ab764ddb04fb"
+      },
+      "family": "status_only",
+      "id": "91bc504cbdea2d772ce21a1e05f96bef750fab1e169a051aac77248a6bc0890e",
+      "observations": {
+        "u2a5c9700752963b1": {
+          "body": "[quartz]",
+          "final_url": "https://quartz.invalid/veins/u2a5c9700752963b1",
+          "status": 202
+        },
+        "ubdf466b5ea5c8542": {
+          "body": "[quartz]",
+          "final_url": "https://quartz.invalid/veins/ubdf466b5ea5c8542",
+          "status": 202
+        },
+        "udc84ab764ddb04fb": {
+          "body": "[quartz]",
+          "final_url": "https://quartz.invalid/veins/udc84ab764ddb04fb",
+          "status": 200
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            200
+          ],
+          "kind": "status_found"
+        },
+        {
+          "codes": [
+            410
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "development",
+      "template": "https://quartz.invalid/veins/{username}",
+      "withheld": [
+        "absent"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "u97e41c6b3d1d3fde",
+        "indeterminate": "u57df52fb439a36f5",
+        "present": "u9176f65e560f381b"
+      },
+      "family": "status_only",
+      "id": "5736200e0fe9c1c8f1d46b3f7665c3f4eef389e0c3825283ec8d4b53e3e93a24",
+      "observations": {
+        "u57df52fb439a36f5": {
+          "body": "[reed]",
+          "final_url": "https://reed.invalid/pipes/u57df52fb439a36f5",
+          "status": 202
+        },
+        "u9176f65e560f381b": {
+          "body": "[reed]",
+          "final_url": "https://reed.invalid/pipes/u9176f65e560f381b",
+          "status": 201
+        },
+        "u97e41c6b3d1d3fde": {
+          "body": "[reed]",
+          "final_url": "https://reed.invalid/pipes/u97e41c6b3d1d3fde",
+          "status": 404
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            201
+          ],
+          "kind": "status_found"
+        },
+        {
+          "codes": [
+            404
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "development",
+      "template": "https://reed.invalid/pipes/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "u9bd7c5843373ac83",
+        "indeterminate": "u5012a230788813cd",
+        "present": "ub541294e236918f4"
+      },
+      "family": "status_only",
+      "id": "53d7a8129f160a271837d84de8b238439f644407e156b6ab354ab55a20c4dad3",
+      "observations": {
+        "u5012a230788813cd": {
+          "body": "[spruce]",
+          "final_url": "https://spruce.invalid/trees/u5012a230788813cd",
+          "status": 202
+        },
+        "u9bd7c5843373ac83": {
+          "body": "[spruce]",
+          "final_url": "https://spruce.invalid/trees/u9bd7c5843373ac83",
+          "status": 404
+        },
+        "ub541294e236918f4": {
+          "body": "[spruce]",
+          "final_url": "https://spruce.invalid/trees/ub541294e236918f4",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            203
+          ],
+          "kind": "status_found"
+        },
+        {
+          "codes": [
+            404
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "development",
+      "template": "https://spruce.invalid/trees/{username}",
+      "withheld": [
+        "present"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "u774b3ab98902d91f",
+        "indeterminate": "u5c75157563bed1f9",
+        "present": "udc4e2a85b86a58bd"
+      },
+      "family": "status_only",
+      "id": "e65ed0d963f8f3796fb667b7390898e8894bc4b46ac519c17291b69acf5d2759",
+      "observations": {
+        "u5c75157563bed1f9": {
+          "body": "[tulip]",
+          "final_url": "https://tulip.invalid/bulbs/u5c75157563bed1f9",
+          "status": 202
+        },
+        "u774b3ab98902d91f": {
+          "body": "[tulip]",
+          "final_url": "https://tulip.invalid/bulbs/u774b3ab98902d91f",
+          "status": 410
+        },
+        "udc4e2a85b86a58bd": {
+          "body": "[tulip]",
+          "final_url": "https://tulip.invalid/bulbs/udc4e2a85b86a58bd",
+          "status": 206
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            206
+          ],
+          "kind": "status_found"
+        },
+        {
+          "codes": [
+            410
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "development",
+      "template": "https://tulip.invalid/bulbs/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "uae62a43a61635122",
+        "indeterminate": "u71ee309633487c2f",
+        "present": "u2a9cd91dcaf86291"
+      },
+      "family": "status_only",
+      "id": "0e28d87ef05ec8960057e1476253713e2f72dc11a8bb63e07759899b5c65469c",
+      "observations": {
+        "u2a9cd91dcaf86291": {
+          "body": "[umber]",
+          "final_url": "https://umber.invalid/dyes/u2a9cd91dcaf86291",
+          "status": 203
+        },
+        "u71ee309633487c2f": {
+          "body": "[umber]",
+          "final_url": "https://umber.invalid/dyes/u71ee309633487c2f",
+          "status": 202
+        },
+        "uae62a43a61635122": {
+          "body": "[umber]",
+          "final_url": "https://umber.invalid/dyes/uae62a43a61635122",
+          "status": 410
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            203
+          ],
+          "kind": "status_found"
+        },
+        {
+          "codes": [
+            410
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://umber.invalid/dyes/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "u08004edaf139ebe5",
+        "indeterminate": "u9ffd3b565c0c9161",
+        "present": "u04b81f8d6500767d"
+      },
+      "family": "status_only",
+      "id": "c14636c727e75bae1a1db15cf12ce656597b43af89089dc65266993c45ce992c",
+      "observations": {
+        "u04b81f8d6500767d": {
+          "body": "[violet]",
+          "final_url": "https://violet.invalid/blooms/u04b81f8d6500767d",
+          "status": 202
+        },
+        "u08004edaf139ebe5": {
+          "body": "[violet]",
+          "final_url": "https://violet.invalid/blooms/u08004edaf139ebe5",
+          "status": 404
+        },
+        "u9ffd3b565c0c9161": {
+          "body": "[violet]",
+          "final_url": "https://violet.invalid/blooms/u9ffd3b565c0c9161",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            206
+          ],
+          "kind": "status_found"
+        },
+        {
+          "codes": [
+            404
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://violet.invalid/blooms/{username}",
+      "withheld": [
+        "present"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "ud30be5440aee6a9d",
+        "indeterminate": "u5681406df29136a6",
+        "present": "uacc89b8b4afb8d23"
+      },
+      "family": "status_only",
+      "id": "a257483dbbfee8ee882aec921573099dc94996b821db6c51a407d6878514efd1",
+      "observations": {
+        "u5681406df29136a6": {
+          "body": "[wax]",
+          "final_url": "https://wax.invalid/seals/u5681406df29136a6",
+          "status": 202
+        },
+        "uacc89b8b4afb8d23": {
+          "body": "",
+          "final_url": "https://wax.invalid/seals/uacc89b8b4afb8d23",
+          "status": 204
+        },
+        "ud30be5440aee6a9d": {
+          "body": "[wax]",
+          "final_url": "https://wax.invalid/seals/ud30be5440aee6a9d",
+          "status": 410
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            204
+          ],
+          "kind": "status_found"
+        },
+        {
+          "codes": [
+            410
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://wax.invalid/seals/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "uec95b579a489110e",
+        "indeterminate": "u28ae221040eb98b1",
+        "present": "u385db0f2d016bbf7"
+      },
+      "family": "status_only",
+      "id": "218d0e56d444d80ed01edbfdb8311080a7d0905b769566b7ce862072807534b2",
+      "observations": {
+        "u28ae221040eb98b1": {
+          "body": "[yarn]",
+          "final_url": "https://yarn.invalid/spools/u28ae221040eb98b1",
+          "status": 202
+        },
+        "u385db0f2d016bbf7": {
+          "body": "",
+          "final_url": "https://yarn.invalid/spools/u385db0f2d016bbf7",
+          "status": 204
+        },
+        "uec95b579a489110e": {
+          "body": "[yarn]",
+          "final_url": "https://yarn.invalid/spools/uec95b579a489110e",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            204
+          ],
+          "kind": "status_found"
+        },
+        {
+          "codes": [
+            404
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://yarn.invalid/spools/{username}",
+      "withheld": [
+        "absent"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "u3806b85bb32b084a",
+        "indeterminate": "u4d2c4c41a1a7c137",
+        "present": "uf7ce8791b29258b0"
+      },
+      "family": "redirect",
+      "id": "6b6ed42b3ad64f10d2de1bcc0e7858d3802065df269fc0769b92680f4159059d",
+      "observations": {
+        "u3806b85bb32b084a": {
+          "body": "[alder]",
+          "final_url": "https://alder.invalid/stump/alder/",
+          "status": 302
+        },
+        "u4d2c4c41a1a7c137": {
+          "body": "[alder]",
+          "final_url": "https://alder.invalid/grove/u4d2c4c41a1a7c137",
+          "status": 202
+        },
+        "uf7ce8791b29258b0": {
+          "body": "[alder]",
+          "final_url": "https://alder.invalid/grove/uf7ce8791b29258b0",
+          "status": 200
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            200
+          ],
+          "kind": "status_found"
+        },
+        {
+          "fragment": "/stump/alder/",
+          "kind": "redirect_absent"
+        }
+      ],
+      "split": "development",
+      "template": "https://alder.invalid/grove/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "ufd8be12d93265d35",
+        "indeterminate": "u1e1e513ce5004b41",
+        "present": "uf02aea76c3822501"
+      },
+      "family": "redirect",
+      "id": "c4678e8fbd5ded5f4de048653c4266054040975ff06759e1edeac728b8b28b3a",
+      "observations": {
+        "u1e1e513ce5004b41": {
+          "body": "[breeze]",
+          "final_url": "https://breeze.invalid/sails/u1e1e513ce5004b41",
+          "status": 202
+        },
+        "uf02aea76c3822501": {
+          "body": "[breeze]",
+          "final_url": "https://breeze.invalid/sails/uf02aea76c3822501",
+          "status": 202
+        },
+        "ufd8be12d93265d35": {
+          "body": "[breeze]",
+          "final_url": "https://breeze.invalid/calm/breeze/",
+          "status": 302
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            203
+          ],
+          "kind": "status_found"
+        },
+        {
+          "fragment": "/calm/breeze/",
+          "kind": "redirect_absent"
+        }
+      ],
+      "split": "development",
+      "template": "https://breeze.invalid/sails/{username}",
+      "withheld": [
+        "present"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "ubf56bf103fc8ab9c",
+        "indeterminate": "u7150d1d32a4cb5b3",
+        "present": "u1ea5b0e5a4d2a1e9"
+      },
+      "family": "redirect",
+      "id": "120e6598bcf168bca6951769c50dc68d971c059a8247fcb919cdfe00ae238c8f",
+      "observations": {
+        "u1ea5b0e5a4d2a1e9": {
+          "body": "[coral]",
+          "final_url": "https://coral.invalid/reefs/u1ea5b0e5a4d2a1e9",
+          "status": 200
+        },
+        "u7150d1d32a4cb5b3": {
+          "body": "[coral]",
+          "final_url": "https://coral.invalid/reefs/u7150d1d32a4cb5b3",
+          "status": 202
+        },
+        "ubf56bf103fc8ab9c": {
+          "body": "[coral]",
+          "final_url": "https://coral.invalid/sand/coral/",
+          "status": 302
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            200
+          ],
+          "kind": "status_found"
+        },
+        {
+          "fragment": "/sand/coral/",
+          "kind": "redirect_absent"
+        }
+      ],
+      "split": "development",
+      "template": "https://coral.invalid/reefs/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "ufeaf2ce9604d6360",
+        "indeterminate": "ueba5281ad91a0f6c",
+        "present": "u8fd701738e40468a"
+      },
+      "family": "redirect",
+      "id": "4bb4e74cfee3c24d33ff74cf25f118b2bed939ef8b97543a60b77d618b39c528",
+      "observations": {
+        "u8fd701738e40468a": {
+          "body": "[delta]",
+          "final_url": "https://delta.invalid/streams/u8fd701738e40468a",
+          "status": 201
+        },
+        "ueba5281ad91a0f6c": {
+          "body": "[delta]",
+          "final_url": "https://delta.invalid/streams/ueba5281ad91a0f6c",
+          "status": 202
+        },
+        "ufeaf2ce9604d6360": {
+          "body": "[delta]",
+          "final_url": "https://delta.invalid/streams/ufeaf2ce9604d6360",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            201
+          ],
+          "kind": "status_found"
+        },
+        {
+          "fragment": "/dry/delta/",
+          "kind": "redirect_absent"
+        }
+      ],
+      "split": "development",
+      "template": "https://delta.invalid/streams/{username}",
+      "withheld": [
+        "absent"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "u7f5a40d856f6f92a",
+        "indeterminate": "u40e3c3f635af3a7d",
+        "present": "ue1dbaf6d1c152275"
+      },
+      "family": "redirect",
+      "id": "6866181830a5a242059f7b49bab43e3190cc55955efc85578f0e9e70e160ad0f",
+      "observations": {
+        "u40e3c3f635af3a7d": {
+          "body": "[echo]",
+          "final_url": "https://echo.invalid/songs/u40e3c3f635af3a7d",
+          "status": 202
+        },
+        "u7f5a40d856f6f92a": {
+          "body": "[echo]",
+          "final_url": "https://echo.invalid/silence/echo/",
+          "status": 302
+        },
+        "ue1dbaf6d1c152275": {
+          "body": "[echo]",
+          "final_url": "https://echo.invalid/songs/ue1dbaf6d1c152275",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            203
+          ],
+          "kind": "status_found"
+        },
+        {
+          "fragment": "/silence/echo/",
+          "kind": "redirect_absent"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://echo.invalid/songs/{username}",
+      "withheld": [
+        "present"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "u60c9d8537efab246",
+        "indeterminate": "uba7d74b39a8f46a0",
+        "present": "u94935ec87f309173"
+      },
+      "family": "redirect",
+      "id": "b85473d7639b490836ac3229392ec4d8d44d68720212a3590a0f4f2a212bc216",
+      "observations": {
+        "u60c9d8537efab246": {
+          "body": "[fern]",
+          "final_url": "https://fern.invalid/wilt/fern/",
+          "status": 302
+        },
+        "u94935ec87f309173": {
+          "body": "[fern]",
+          "final_url": "https://fern.invalid/leaves/u94935ec87f309173",
+          "status": 201
+        },
+        "uba7d74b39a8f46a0": {
+          "body": "[fern]",
+          "final_url": "https://fern.invalid/leaves/uba7d74b39a8f46a0",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            201
+          ],
+          "kind": "status_found"
+        },
+        {
+          "fragment": "/wilt/fern/",
+          "kind": "redirect_absent"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://fern.invalid/leaves/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "u912bfc1e2bd1fe05",
+        "indeterminate": "uad5ad305e5d3bf61",
+        "present": "u5d1982872aea85cb"
+      },
+      "family": "redirect",
+      "id": "9e701ff53c33996aa5526ffe8f6d5225992fa93ec4698567c034a01eae55400c",
+      "observations": {
+        "u5d1982872aea85cb": {
+          "body": "[grain]",
+          "final_url": "https://grain.invalid/fields/u5d1982872aea85cb",
+          "status": 200
+        },
+        "u912bfc1e2bd1fe05": {
+          "body": "[grain]",
+          "final_url": "https://grain.invalid/fields/u912bfc1e2bd1fe05",
+          "status": 202
+        },
+        "uad5ad305e5d3bf61": {
+          "body": "[grain]",
+          "final_url": "https://grain.invalid/fields/uad5ad305e5d3bf61",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            200
+          ],
+          "kind": "status_found"
+        },
+        {
+          "fragment": "/fallow/grain/",
+          "kind": "redirect_absent"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://grain.invalid/fields/{username}",
+      "withheld": [
+        "absent"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "u9ce589396df63aa0",
+        "indeterminate": "uf134aab2b598d27d",
+        "present": "u352f9ab7268592d6"
+      },
+      "family": "redirect",
+      "id": "d3951e613d0dcdf523b32b1b647b9e7fe87c573063e6b9b9354c0c8ef9419d69",
+      "observations": {
+        "u352f9ab7268592d6": {
+          "body": "[harbor]",
+          "final_url": "https://harbor.invalid/docks/u352f9ab7268592d6",
+          "status": 203
+        },
+        "u9ce589396df63aa0": {
+          "body": "[harbor]",
+          "final_url": "https://harbor.invalid/tide/harbor/",
+          "status": 302
+        },
+        "uf134aab2b598d27d": {
+          "body": "[harbor]",
+          "final_url": "https://harbor.invalid/docks/uf134aab2b598d27d",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "codes": [
+            203
+          ],
+          "kind": "status_found"
+        },
+        {
+          "fragment": "/tide/harbor/",
+          "kind": "redirect_absent"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://harbor.invalid/docks/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "u06c2245c85b91af4",
+        "indeterminate": "u63271ddabd70bdd5",
+        "present": "uf856f96c198ff76d"
+      },
+      "family": "username",
+      "id": "18c4986b040ce5edc07fea35f3667ae6b5d588d008c5cdbfd54690e6e95810b0",
+      "observations": {
+        "u06c2245c85b91af4": {
+          "body": "[indigo]",
+          "final_url": "https://indigo.invalid/swatches/u06c2245c85b91af4",
+          "status": 404
+        },
+        "u63271ddabd70bdd5": {
+          "body": "[indigo]",
+          "final_url": "https://indigo.invalid/swatches/u63271ddabd70bdd5",
+          "status": 202
+        },
+        "uf856f96c198ff76d": {
+          "body": "[indigo]",
+          "final_url": "https://indigo.invalid/swatches/uf856f96c198ff76d",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "kind": "json_username",
+          "pointer": "/indigo/swatches"
+        },
+        {
+          "codes": [
+            404
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "development",
+      "template": "https://indigo.invalid/swatches/{username}",
+      "withheld": [
+        "present"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "u3f3482705dfdad9b",
+        "indeterminate": "u3a186e9999a42e49",
+        "present": "u7291f6c6e1fe4b8d"
+      },
+      "family": "username",
+      "id": "4a127ddb3800939f8acec40853b112c707b0d6b6e5634fc8fd126d483fefb9db",
+      "observations": {
+        "u3a186e9999a42e49": {
+          "body": "[juniper]",
+          "final_url": "https://juniper.invalid/berries/u3a186e9999a42e49",
+          "status": 202
+        },
+        "u3f3482705dfdad9b": {
+          "body": "[juniper]",
+          "final_url": "https://juniper.invalid/berries/u3f3482705dfdad9b",
+          "status": 410
+        },
+        "u7291f6c6e1fe4b8d": {
+          "body": "[juniper/berries=u7291f6c6e1fe4b8d]",
+          "final_url": "https://juniper.invalid/berries/u7291f6c6e1fe4b8d",
+          "status": 200
+        }
+      },
+      "signals": [
+        {
+          "kind": "body_username",
+          "text": "[juniper/berries={username}]"
+        },
+        {
+          "codes": [
+            410
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "development",
+      "template": "https://juniper.invalid/berries/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "ua565fd3aa1abe8bb",
+        "indeterminate": "u6e7651133069f3e0",
+        "present": "u4455b12eca75546d"
+      },
+      "family": "username",
+      "id": "63fe84cc637dd2899e283b93acf661516ba779551fb491289f378fe5594b0310",
+      "observations": {
+        "u4455b12eca75546d": {
+          "body": "[kite/tails=u4455b12eca75546d]",
+          "final_url": "https://kite.invalid/tails/u4455b12eca75546d",
+          "status": 200
+        },
+        "u6e7651133069f3e0": {
+          "body": "[kite]",
+          "final_url": "https://kite.invalid/tails/u6e7651133069f3e0",
+          "status": 202
+        },
+        "ua565fd3aa1abe8bb": {
+          "body": "[kite]",
+          "final_url": "https://kite.invalid/tails/ua565fd3aa1abe8bb",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "kind": "body_username",
+          "text": "[kite/tails={username}]"
+        },
+        {
+          "codes": [
+            404
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "development",
+      "template": "https://kite.invalid/tails/{username}",
+      "withheld": [
+        "absent"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "u712611cd2c0b7aff",
+        "indeterminate": "u64b79af7b3d2deb0",
+        "present": "ua97d9e7b8d472170"
+      },
+      "family": "username",
+      "id": "e9d324f78a0b82c93600bc260cb15bc88bd790da13e2e1436e1e4a1b1dcac087",
+      "observations": {
+        "u64b79af7b3d2deb0": {
+          "body": "[linen]",
+          "final_url": "https://linen.invalid/folds/u64b79af7b3d2deb0",
+          "status": 202
+        },
+        "u712611cd2c0b7aff": {
+          "body": "[linen]",
+          "final_url": "https://linen.invalid/folds/u712611cd2c0b7aff",
+          "status": 410
+        },
+        "ua97d9e7b8d472170": {
+          "body": "{\"linen\": {\"folds\": \"ua97d9e7b8d472170\"}}",
+          "final_url": "https://linen.invalid/folds/ua97d9e7b8d472170",
+          "status": 200
+        }
+      },
+      "signals": [
+        {
+          "kind": "json_username",
+          "pointer": "/linen/folds"
+        },
+        {
+          "codes": [
+            410
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "development",
+      "template": "https://linen.invalid/folds/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "u934de456c0e47fb9",
+        "indeterminate": "ub7f922c2a971fcb1",
+        "present": "ua7bac3c7bb26ceb0"
+      },
+      "family": "username",
+      "id": "6c5e161cc46f42a23a72c8a7ccae0a155b90607a055fa4c652e722795b59e69a",
+      "observations": {
+        "u934de456c0e47fb9": {
+          "body": "[maple]",
+          "final_url": "https://maple.invalid/seeds/u934de456c0e47fb9",
+          "status": 404
+        },
+        "ua7bac3c7bb26ceb0": {
+          "body": "[maple/seeds=ua7bac3c7bb26ceb0]",
+          "final_url": "https://maple.invalid/seeds/ua7bac3c7bb26ceb0",
+          "status": 200
+        },
+        "ub7f922c2a971fcb1": {
+          "body": "[maple]",
+          "final_url": "https://maple.invalid/seeds/ub7f922c2a971fcb1",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "kind": "body_username",
+          "text": "[maple/seeds={username}]"
+        },
+        {
+          "codes": [
+            404
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://maple.invalid/seeds/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "uf19b0ead6e847f21",
+        "indeterminate": "u9b7dca5f07c17fa8",
+        "present": "ua0320dba32fe29f0"
+      },
+      "family": "username",
+      "id": "846a7edd08c12ed9625bce1334fd02841987da0814f9aa468fe58a0c2f280e08",
+      "observations": {
+        "u9b7dca5f07c17fa8": {
+          "body": "[nectar]",
+          "final_url": "https://nectar.invalid/cups/u9b7dca5f07c17fa8",
+          "status": 202
+        },
+        "ua0320dba32fe29f0": {
+          "body": "{\"nectar\": {\"cups\": \"ua0320dba32fe29f0\"}}",
+          "final_url": "https://nectar.invalid/cups/ua0320dba32fe29f0",
+          "status": 200
+        },
+        "uf19b0ead6e847f21": {
+          "body": "[nectar]",
+          "final_url": "https://nectar.invalid/cups/uf19b0ead6e847f21",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "kind": "json_username",
+          "pointer": "/nectar/cups"
+        },
+        {
+          "codes": [
+            410
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://nectar.invalid/cups/{username}",
+      "withheld": [
+        "absent"
+      ]
+    },
+    {
+      "directory": {
+        "absent": "u21b1d638d177bad5",
+        "indeterminate": "u4d47f2e091c3c969",
+        "present": "u2f1ffc09d693bc85"
+      },
+      "family": "username",
+      "id": "426c1d3ebd38514412ec6381a43057a82aea0d45e720ad6958fc7475fd1eb57c",
+      "observations": {
+        "u21b1d638d177bad5": {
+          "body": "[opal]",
+          "final_url": "https://opal.invalid/gems/u21b1d638d177bad5",
+          "status": 404
+        },
+        "u2f1ffc09d693bc85": {
+          "body": "{\"opal\": {\"gems\": \"u2f1ffc09d693bc85\"}}",
+          "final_url": "https://opal.invalid/gems/u2f1ffc09d693bc85",
+          "status": 200
+        },
+        "u4d47f2e091c3c969": {
+          "body": "[opal]",
+          "final_url": "https://opal.invalid/gems/u4d47f2e091c3c969",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "kind": "json_username",
+          "pointer": "/opal/gems"
+        },
+        {
+          "codes": [
+            404
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://opal.invalid/gems/{username}",
+      "withheld": []
+    },
+    {
+      "directory": {
+        "absent": "u02fc184a0db6eca7",
+        "indeterminate": "u2b7616f0e4654774",
+        "present": "u45dfc9c55dada517"
+      },
+      "family": "username",
+      "id": "6aabdc52999ec6817ce2f66582f6e0c43438b9c97f2c44f55da1adac6c071ced",
+      "observations": {
+        "u02fc184a0db6eca7": {
+          "body": "[plume]",
+          "final_url": "https://plume.invalid/feathers/u02fc184a0db6eca7",
+          "status": 410
+        },
+        "u2b7616f0e4654774": {
+          "body": "[plume]",
+          "final_url": "https://plume.invalid/feathers/u2b7616f0e4654774",
+          "status": 202
+        },
+        "u45dfc9c55dada517": {
+          "body": "[plume]",
+          "final_url": "https://plume.invalid/feathers/u45dfc9c55dada517",
+          "status": 202
+        }
+      },
+      "signals": [
+        {
+          "kind": "body_username",
+          "text": "[plume/feathers={username}]"
+        },
+        {
+          "codes": [
+            410
+          ],
+          "kind": "status_not_found"
+        }
+      ],
+      "split": "sealed",
+      "template": "https://plume.invalid/feathers/{username}",
+      "withheld": [
+        "present"
+      ]
+    }
+  ]
+}

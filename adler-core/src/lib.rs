@@ -138,14 +138,18 @@ mod check;
 mod client;
 mod confidence;
 mod correlate;
+mod coverage;
 pub mod doctor;
 mod enrich;
 mod error;
 mod escalation;
+mod execution;
 pub mod executor;
 mod history;
 mod identity;
 pub mod integrity;
+#[cfg(test)]
+mod observations08;
 mod permute;
 mod profile;
 mod registry;
@@ -186,9 +190,11 @@ pub use confidence::{
     ConfidenceLabel, ConfidenceReason, ConfidenceScore, ObservationOrigin, Verification,
 };
 pub use correlate::{Cluster, CorrelationReport, LINK_THRESHOLD, correlate};
+pub use coverage::{Coverage, CoverageCatalog};
 pub use doctor::{DoctorReport, ExtractSuggestion, FixSuggestion};
 pub use error::{Error, Result};
 pub use escalation::{EscalationBudget, TransportTier};
+pub use execution::{ExecutionCounts, ExecutionStatus};
 pub use executor::ExecutorOptions;
 pub use history::{HistoricalScanRef, historical_consistency_counts};
 pub use identity::{

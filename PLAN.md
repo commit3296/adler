@@ -17,18 +17,21 @@ modern terminal UX, AI-agent-ready surface.
 
 ## Now
 
-The [v0.20.0 release](https://github.com/commit3296/adler/releases/tag/v0.20.0)
-adds saved-result revisions, private replay, redacted summaries, registry
-provenance and English/Russian views. Read the [migration guide](docs/v0.20.0-migration.md)
+The [v0.22.0 release](https://github.com/commit3296/adler/releases/tag/v0.22.0)
+adds coverage previews, safeguards for saved records and private report
+schema 6. See the [upgrade guide](https://adler-docs.pages.dev/upgrade-022/)
 and [release notes](CHANGELOG.md).
 
-The v0.20.0 workspace contains four crates.
+The v0.22.0 workspace contains four crates.
 
 - **`adler-core`** owns the registry, scan engine, evidence, confidence
   scoring, identity clusters and investigation reports. The base registry
   has 1,837 enabled and 63 disabled entries. The WhatsMyName supplement
   has 673 enabled and 2 disabled entries. These are pre-merge counts.
-  Removing 264 overlaps leaves 2,246 enabled entries. Default filters list 2,213 in v0.18.0 and 2,205 in v0.19.0 and v0.20.0.
+  Removing 264 overlaps leaves 2,246 enabled entries. Default filters list
+  2,213 in v0.18.0 and 2,205 from v0.19.0 through v0.22.0.
+  In v0.22.0, policy blocks 645 default entries before input-specific
+  checks, leaving at most 1,560 eligible. MCP defaults to the base list.
   See [registry health baselines](docs/registry-health-baselines.md)
   for dated measurements and their limitations.
 - **`adler-cli`** provides the `adler` executable, registry diagnostics,
@@ -50,18 +53,29 @@ Version 0.17 moves both persisted scans and investigation reports from
 schema 3 to 5. Keep legacy data readable and document new enum variants
 in the [changelog](CHANGELOG.md) before publishing.
 
-## Next
+## Release checks
 
-The [v0.21.0 roadmap](docs/v0.21.0-roadmap.md) prioritizes reliable
-verdicts, reproducible quality measurements and database review.
-[Stages 01–05](docs/v0.21.0-alpha.md) cover saved outcomes, cache validity,
-points model 3 and registry review. [Stage 06](docs/v0.21.0-stage06.md) adds locked synthetic
-response controls and saved-history comparisons. [Stage 07](docs/v0.21.0-stage07.md)
-checks uncertainty reasons and execution counts across clients.
-[Stage 08](docs/v0.21.0-stage08.md) adds paired history measurements.
-The [reader optimization](docs/v0.21.0-history-optimization.md) keeps
-the performance budget open until dedicated-host verification. [Stage 09](docs/v0.21.0-stage09.md) generates the aggregate quality preview.
-Stage 10 covers release rehearsal and the tag-based rebuild.
+The [v0.22.0 roadmap](docs/v0.22.0-roadmap.md) prioritizes reliable
+catalog boundaries, saved decisions and measurable registry quality.
+[Stages 01–05](docs/v0.22.0-integrity.md) have local regression coverage.
+The [stage 06 review](docs/v0.22.0-stage06.md) traces 670 distinct IDs.
+[Stage 07](docs/v0.22.0-stage07.md) adds coverage previews and private
+execution counts across clients. [Stage 08](docs/v0.22.0-stage08.md) binds each
+observation to its input. [Stage 09](docs/v0.22.0-stage09.md) freezes 120 synthetic
+observations from 40 fictional directories. [Stage 10](docs/v0.22.0-stage10.md)
+found no decision regressions or evidence of higher accuracy.
+[Stage 11](docs/v0.22.0-stage11.md) prepares a versioned quality preview.
+[Stage 12](docs/v0.22.0-rc.1.md) requires native builds and a new
+history benchmark on the stable commit. See the [release decision](https://github.com/commit3296/adler/pull/236).
+
+- [Core and retention audit](docs/v0.22.0-core-audit.md)
+- [Catalog scope across clients](docs/v0.22.0-scope-audit.md)
+- [Registry lineage and validation](docs/v0.22.0-registry-audit.md)
+- [Evaluation integrity and accuracy](docs/v0.22.0-evaluation-audit.md)
+
+The [v0.21.0 roadmap](docs/v0.21.0-roadmap.md) records the previous cycle.
+The [history performance budget](docs/v0.21.0-history-optimization.md)
+remains open pending dedicated-host measurement.
 
 The [v0.20.0 plan](docs/v0.20.0-roadmap.md) and
 [index experiment](docs/v0.20.0-index.md) remain historical references.

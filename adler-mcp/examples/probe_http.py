@@ -231,11 +231,28 @@ def main() -> int:
         result = expect_result(body, resp.req_id, "tools/list")  # type: ignore[attr-defined]
         names = sorted(t["name"] for t in result.get("tools", []))
         expected = sorted([
-            "list_sites", "scan_username", "scan_batch",
+            "catalog_coverage", "list_sites", "scan_username", "scan_batch",
             "doctor_check", "get_scan_history", "diff_scans",
             "get_investigation_report",
         ])
-        ok("tools/list returns all 7", names == expected, f"got {names}")
+        ok("tools/list returns all 8", names == expected, f"got {names}")
+
+        resp = call("tools/call", {"name": "list_sites", "arguments": {}})
+        body = parse_sse_response(resp, want_id=resp.req_id)  # type: ignore[attr-defined]
+        result = expect_result(body, resp.req_id, "tools/call list_sites")  # type: ignore[attr-defined]
+        sc = result.get("structuredContent", {})
+        base = subprocess.check_output([BIN, "--list-sites", "--no-wmn"],
+                                       text=True, timeout=30).splitlines()
+        ok("MCP default catalog matches CLI base",
+           sorted(s["name"] for s in sc["sites"]) == sorted(base) and sc["total"] == len(base))
+
+        resp = call("tools/call", {"name": "catalog_coverage", "arguments": {}})
+        body = parse_sse_response(resp, want_id=resp.req_id)  # type: ignore[attr-defined]
+        result = expect_result(body, resp.req_id, "tools/call catalog_coverage")  # type: ignore[attr-defined]
+        sc = result.get("structuredContent", {})
+        ok("aggregate coverage matches base", sc["listed"] == len(base)
+           and sc["catalog"] == "base" and sc["policy_blocked"] + sc["eligible_ceiling"] == len(base)
+           and "sites" not in sc)
 
         resp = call("tools/call", {"name": "list_sites", "arguments": {"tag": ["coding"]}})
         body = parse_sse_response(resp, want_id=resp.req_id)  # type: ignore[attr-defined]

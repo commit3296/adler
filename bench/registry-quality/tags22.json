@@ -1,0 +1,88 @@
+{
+  "attribution_overlap": 246,
+  "batches": {
+    "blocked": {
+      "source_only": {
+        "after": 111,
+        "before": 111,
+        "roster_sha256": "cb8ef9a64979c4991c885fb95d8d49c9ca3836d12dc3af673b35d689491e6443",
+        "supplementary_matches": {
+          "none": 110,
+          "template_only": 1
+        }
+      },
+      "untagged": {
+        "after": 8,
+        "before": 8,
+        "roster_sha256": "e23467a140c76eafb41653d81ec33b9a56925ddd991a4f0f23a40f0a40eea0aa",
+        "supplementary_matches": {
+          "both": 2,
+          "name_only": 1,
+          "none": 5
+        }
+      }
+    },
+    "disabled": {
+      "source_only": {
+        "after": 1,
+        "before": 1,
+        "roster_sha256": "959664c4a149666b3116cf89c2c13117551818f402f6c45491cfb43717816f32",
+        "supplementary_matches": {
+          "none": 1
+        }
+      },
+      "untagged": {
+        "after": 35,
+        "before": 35,
+        "roster_sha256": "0beddfdfcec5c57ce06574967a78e54847775c515672e3fbea5e5972e7819148",
+        "supplementary_matches": {
+          "both": 3,
+          "name_only": 1,
+          "none": 28,
+          "template_only": 3
+        }
+      }
+    },
+    "remaining": {
+      "source_only": {
+        "after": 198,
+        "before": 198,
+        "roster_sha256": "5bbd8e585aa851073cc123244bf3116a50b2fd951cab7ff0f1fc42f49d8d1c79",
+        "supplementary_matches": {
+          "both": 16,
+          "name_only": 2,
+          "none": 167,
+          "template_only": 13
+        }
+      },
+      "untagged": {
+        "after": 203,
+        "before": 203,
+        "roster_sha256": "9c151f7ee17b9f67e4e69e2f9f277595e5c41fc04162d99ab8eedf63f40c17b5",
+        "supplementary_matches": {
+          "both": 47,
+          "name_only": 38,
+          "none": 110,
+          "template_only": 8
+        }
+      }
+    }
+  },
+  "groups": {
+    "source_only": 310,
+    "untagged": 246
+  },
+  "history_matches": {
+    "history_name": 0,
+    "history_pair": 0,
+    "history_template": 26
+  },
+  "reasons": {
+    "historical_name_or_template_only": 19,
+    "no_local_tag_evidence": 402,
+    "partial_or_split_match": 67,
+    "separate_registry_identity_and_license": 68
+  },
+  "rows": 556,
+  "schema_version": 1
+}

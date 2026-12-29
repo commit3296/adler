@@ -1,0 +1,24 @@
+{
+  "accepted_substitutions": 0,
+  "byte_mutations_rejected": 610,
+  "compatibility": 360,
+  "controls": 30,
+  "missing_time_rejections": 90,
+  "observations_sha256": "736ccb9185007be33134e46a1aa8e74e258a9730954e697d79515567d508f34f",
+  "orders": [
+    "original",
+    "reverse",
+    220801,
+    220802
+  ],
+  "positional_orders_failed": 3,
+  "revisions_sha256": "6b4ab19526c6731a7534a2a11595e8ebca7fe9d3e090c390cf905e5b19d6d6bc",
+  "saved": 220,
+  "single_payload_changes": 2,
+  "stale_rejected": {
+    "schema": 10,
+    "undated": 30
+  },
+  "suite": "bound-observations-v2",
+  "unmatched": 0
+}

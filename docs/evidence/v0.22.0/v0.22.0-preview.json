@@ -1,0 +1,622 @@
+{
+  "schema_version": 2,
+  "tag": "v0.22.0",
+  "status": "preview",
+  "revision": "794eab9dea7a09a27ac100b33a6cc6650473c5b3",
+  "reviewed_at": "2026-12-29",
+  "generator": "quality11-v1",
+  "tools": {
+    "python": "3.14.6",
+    "rustc": "1.98.1",
+    "node": "24.21.0",
+    "npm": "11.19.0"
+  },
+  "sections": {
+    "registry": {
+      "tag": "v0.22.0",
+      "title": "Registry membership",
+      "denominator": 2575,
+      "unit": "input rows",
+      "sources": {
+        ".github/CODEOWNERS": "fddbb07db2ac9e861e31bb0533badcd3256467c5455fee06cf99ae89910fd294",
+        "adler-core/data/sites.json": "d6f1b7e14b01e7a8accf31ab33b829c3de299da2ca789fa121f78e63ae843a20",
+        "adler-core/data/sites.provenance.json": "e85e3d5c346fe50dbe6f2aa5eb6d2ad59888c835b7a899b31baef9a4b1f857c6",
+        "adler-core/data/sites_wmn.json": "cb3078263812bdb3b53aafe5f1fb800f5fdfc5e1ca7e416ba7a57268f4590131",
+        "adler-core/data/sites_wmn.provenance.json": "47ac056c64d8103f13a750f43532009551064ebeb038073f91f72930dc31d5e4",
+        "bench/registry-quality/input_review.json": "52b283771292953af910f1191f8522de0153aac0850911372110b3a7afc36965",
+        "bench/registry-quality/merge_review.json": "a0d3fe06195cc9c577ebf3a377725e8f79282ecae94aad45f23d76abaa8093dc",
+        "bench/registry-quality/policy22.json": "a14345c61ca8da6c166d4a45ac4c7a44c65c5456870460b374ec5da5c6e9bc2c",
+        "bench/registry-quality/provenance_review.json": "946915fbf07f2e394d58e06129743754128514721b6814e3f07ed91edffc92d0",
+        "bench/registry-quality/review21.json": "d5ce18c8fe8dc6247041a08f1640def127c2f700b2d510488daab03f43b92271",
+        "bench/registry-quality/review22.json": "8fba31a1a60edf5d6f5ccf1c1d4b546650c2b7fd1a99be2cfbc1921b04353672",
+        "docs/evidence/v0.21.0/alpha/registry.json": "0c1c6a9a1e62065a5d44692d687c8f02800784a84643d828596e6484569cc797",
+        "docs/evidence/v0.22.0/stage06/batches.json": "3c71d1a85a5dfe99bc35d29b76d6d2968798b28da651cebc28eba837e3a1aa7a"
+      },
+      "metrics": {
+        "overlaps": {
+          "label": "Overlapping input rows",
+          "value": 264,
+          "unit": "rows"
+        },
+        "disabled": {
+          "label": "Disabled after merging",
+          "value": 65,
+          "unit": "entries"
+        },
+        "enabled": {
+          "label": "Enabled including restricted",
+          "value": 2246,
+          "unit": "entries"
+        },
+        "restricted": {
+          "label": "Restricted",
+          "value": 41,
+          "unit": "entries"
+        },
+        "default": {
+          "label": "Default list",
+          "value": 2205,
+          "unit": "entries"
+        },
+        "missing_attribution": {
+          "label": "Inputs without upstream attribution",
+          "value": 360,
+          "unit": "rows"
+        },
+        "missing_tags": {
+          "label": "Inputs without any tags",
+          "value": 246,
+          "unit": "rows"
+        },
+        "default_missing_attribution": {
+          "label": "Default without upstream attribution",
+          "value": 304,
+          "unit": "entries"
+        },
+        "default_missing_tags": {
+          "label": "Default without any tags",
+          "value": 211,
+          "unit": "entries"
+        },
+        "plaintext": {
+          "label": "Default with plaintext templates",
+          "value": 638,
+          "unit": "entries"
+        },
+        "unsupported": {
+          "label": "Default with unsupported constraints",
+          "value": 8,
+          "unit": "entries"
+        },
+        "both": {
+          "label": "Default with both restrictions",
+          "value": 1,
+          "unit": "entry"
+        },
+        "blocked": {
+          "label": "Default blocked by either policy",
+          "value": 645,
+          "unit": "entries"
+        },
+        "eligible_ceiling": {
+          "label": "At most eligible before input checks",
+          "value": 1560,
+          "unit": "entries"
+        },
+        "canonical": {
+          "label": "Canonical links",
+          "value": 61,
+          "unit": "links"
+        }
+      },
+      "notes": [
+        "The default list excludes restricted entries. Availability on public sites is unknown.",
+        "Entries without any tags also lack attribution. The two gaps overlap."
+      ],
+      "suite": "registry-membership-v2",
+      "receipt": "b124d2563d53e34207cd5fcd79c182726a96a092e1f044bb28d530c747a908c9"
+    },
+    "validation": {
+      "tag": "v0.22.0",
+      "title": "Rule validation",
+      "denominator": 2575,
+      "unit": "input rows",
+      "sources": {
+        ".github/CODEOWNERS": "fddbb07db2ac9e861e31bb0533badcd3256467c5455fee06cf99ae89910fd294",
+        "adler-core/data/sites.json": "d6f1b7e14b01e7a8accf31ab33b829c3de299da2ca789fa121f78e63ae843a20",
+        "adler-core/data/sites.provenance.json": "e85e3d5c346fe50dbe6f2aa5eb6d2ad59888c835b7a899b31baef9a4b1f857c6",
+        "adler-core/data/sites_wmn.json": "cb3078263812bdb3b53aafe5f1fb800f5fdfc5e1ca7e416ba7a57268f4590131",
+        "adler-core/data/sites_wmn.provenance.json": "47ac056c64d8103f13a750f43532009551064ebeb038073f91f72930dc31d5e4",
+        "bench/registry-quality/input_review.json": "52b283771292953af910f1191f8522de0153aac0850911372110b3a7afc36965",
+        "bench/registry-quality/merge_review.json": "a0d3fe06195cc9c577ebf3a377725e8f79282ecae94aad45f23d76abaa8093dc",
+        "bench/registry-quality/policy22.json": "a14345c61ca8da6c166d4a45ac4c7a44c65c5456870460b374ec5da5c6e9bc2c",
+        "bench/registry-quality/provenance_review.json": "946915fbf07f2e394d58e06129743754128514721b6814e3f07ed91edffc92d0",
+        "bench/registry-quality/review21.json": "d5ce18c8fe8dc6247041a08f1640def127c2f700b2d510488daab03f43b92271",
+        "bench/registry-quality/review22.json": "8fba31a1a60edf5d6f5ccf1c1d4b546650c2b7fd1a99be2cfbc1921b04353672",
+        "docs/evidence/v0.21.0/alpha/registry.json": "0c1c6a9a1e62065a5d44692d687c8f02800784a84643d828596e6484569cc797",
+        "docs/evidence/v0.22.0/stage06/batches.json": "3c71d1a85a5dfe99bc35d29b76d6d2968798b28da651cebc28eba837e3a1aa7a"
+      },
+      "metrics": {
+        "distinct_revisions": {
+          "label": "Distinct rule revisions",
+          "value": 2574,
+          "unit": "revisions"
+        },
+        "reviewed_revisions": {
+          "label": "Distinct revisions with policy decisions",
+          "value": 652,
+          "unit": "revisions"
+        },
+        "validated_revisions": {
+          "label": "Distinct revisions with dated validation",
+          "value": 0,
+          "unit": "revisions"
+        },
+        "current": {
+          "label": "Current validation",
+          "value": 0,
+          "unit": "rows"
+        },
+        "expired": {
+          "label": "Expired validation",
+          "value": 0,
+          "unit": "rows"
+        },
+        "unknown": {
+          "label": "Unknown validation date",
+          "value": 2575,
+          "unit": "rows"
+        },
+        "default_unknown": {
+          "label": "Default with unknown validation date",
+          "value": 2205,
+          "unit": "entries"
+        },
+        "unknown_maintenance": {
+          "label": "Unknown maintenance date",
+          "value": 2575,
+          "unit": "rows"
+        },
+        "conflicts": {
+          "label": "Constraints rejecting all declared positive examples",
+          "value": 1,
+          "unit": "row"
+        }
+      },
+      "notes": [
+        "Evidence reviewed on 2026-12-29. Validation expires on its stated expiry date.",
+        "Unknown dates count separately. Policy decisions and maintenance dates do not validate a rule."
+      ],
+      "suite": "dated-rule-evidence-v2",
+      "receipt": "7b3c980e4e4d9b3adce816ee22551111c1e2fa766fdcce6745a1e39fb96d80da"
+    },
+    "backlog": {
+      "tag": "v0.22.0",
+      "suite": "metadata-review-v1",
+      "title": "Metadata review backlog",
+      "denominator": 670,
+      "unit": "distinct input rows",
+      "sources": {
+        ".github/CODEOWNERS": "fddbb07db2ac9e861e31bb0533badcd3256467c5455fee06cf99ae89910fd294",
+        "adler-core/data/sites.json": "d6f1b7e14b01e7a8accf31ab33b829c3de299da2ca789fa121f78e63ae843a20",
+        "adler-core/data/sites.provenance.json": "e85e3d5c346fe50dbe6f2aa5eb6d2ad59888c835b7a899b31baef9a4b1f857c6",
+        "adler-core/data/sites_wmn.json": "cb3078263812bdb3b53aafe5f1fb800f5fdfc5e1ca7e416ba7a57268f4590131",
+        "adler-core/data/sites_wmn.provenance.json": "47ac056c64d8103f13a750f43532009551064ebeb038073f91f72930dc31d5e4",
+        "bench/registry-quality/input_review.json": "52b283771292953af910f1191f8522de0153aac0850911372110b3a7afc36965",
+        "bench/registry-quality/merge_review.json": "a0d3fe06195cc9c577ebf3a377725e8f79282ecae94aad45f23d76abaa8093dc",
+        "bench/registry-quality/policy22.json": "a14345c61ca8da6c166d4a45ac4c7a44c65c5456870460b374ec5da5c6e9bc2c",
+        "bench/registry-quality/provenance_review.json": "946915fbf07f2e394d58e06129743754128514721b6814e3f07ed91edffc92d0",
+        "bench/registry-quality/review21.json": "d5ce18c8fe8dc6247041a08f1640def127c2f700b2d510488daab03f43b92271",
+        "bench/registry-quality/review22.json": "8fba31a1a60edf5d6f5ccf1c1d4b546650c2b7fd1a99be2cfbc1921b04353672",
+        "docs/evidence/v0.21.0/alpha/registry.json": "0c1c6a9a1e62065a5d44692d687c8f02800784a84643d828596e6484569cc797",
+        "docs/evidence/v0.22.0/stage06/batches.json": "3c71d1a85a5dfe99bc35d29b76d6d2968798b28da651cebc28eba837e3a1aa7a"
+      },
+      "metrics": {
+        "missing_source": {
+          "label": "Missing source labels",
+          "value": 360,
+          "unit": "rows"
+        },
+        "missing_non_source_tag": {
+          "label": "No tag beyond attribution",
+          "value": 556,
+          "unit": "rows"
+        },
+        "both": {
+          "label": "In both review lists",
+          "value": 246,
+          "unit": "rows"
+        },
+        "confirmed_imports": {
+          "label": "Imports traced in local history",
+          "value": 13,
+          "unit": "rows"
+        },
+        "unresolved_source": {
+          "label": "Source still unresolved after review",
+          "value": 347,
+          "unit": "rows"
+        },
+        "unresolved_tags": {
+          "label": "Tag still unresolved after review",
+          "value": 556,
+          "unit": "rows"
+        },
+        "open": {
+          "label": "At least one unresolved question",
+          "value": 666,
+          "unit": "rows"
+        }
+      },
+      "notes": [
+        "The import review left the shipped labels unchanged. A traced import does not validate a rule.",
+        "Nine traced imports still lack a non-source tag. Count each open row once."
+      ],
+      "receipt": "1377bea5817ae31f0edab1c2b09c11cad1954f1b6285baf6f256a1bb5fa065fd"
+    },
+    "scope": {
+      "tag": "v0.22.0",
+      "suite": "catalog-scope-v1",
+      "title": "Default selection by client",
+      "denominator": 2205,
+      "unit": "combined entries",
+      "metrics": {
+        "default_listed": {
+          "label": "Combined · listed",
+          "value": 2205,
+          "unit": "entries"
+        },
+        "default_plaintext": {
+          "label": "Combined · plaintext HTTP",
+          "value": 638,
+          "unit": "entries"
+        },
+        "default_unsupported": {
+          "label": "Combined · unsupported constraints",
+          "value": 8,
+          "unit": "entries"
+        },
+        "default_both": {
+          "label": "Combined · both blocks",
+          "value": 1,
+          "unit": "entry"
+        },
+        "default_blocked": {
+          "label": "Combined · distinct policy blocks",
+          "value": 645,
+          "unit": "entries"
+        },
+        "default_eligible": {
+          "label": "Combined · eligibility ceiling",
+          "value": 1560,
+          "unit": "entries"
+        },
+        "default_missing_source": {
+          "label": "Combined · unknown upstream",
+          "value": 304,
+          "unit": "entries"
+        },
+        "default_missing_tags": {
+          "label": "Combined · no tag beyond attribution",
+          "value": 520,
+          "unit": "entries"
+        },
+        "default_unknown": {
+          "label": "Combined · unknown validation date",
+          "value": 2205,
+          "unit": "entries"
+        },
+        "base_default_listed": {
+          "label": "Base · listed",
+          "value": 1821,
+          "unit": "entries"
+        },
+        "base_default_plaintext": {
+          "label": "Base · plaintext HTTP",
+          "value": 629,
+          "unit": "entries"
+        },
+        "base_default_unsupported": {
+          "label": "Base · unsupported constraints",
+          "value": 8,
+          "unit": "entries"
+        },
+        "base_default_both": {
+          "label": "Base · both blocks",
+          "value": 1,
+          "unit": "entry"
+        },
+        "base_default_blocked": {
+          "label": "Base · distinct policy blocks",
+          "value": 636,
+          "unit": "entries"
+        },
+        "base_default_eligible": {
+          "label": "Base · eligibility ceiling",
+          "value": 1185,
+          "unit": "entries"
+        },
+        "base_default_missing_source": {
+          "label": "Base · unknown upstream",
+          "value": 304,
+          "unit": "entries"
+        },
+        "base_default_missing_tags": {
+          "label": "Base · no tag beyond attribution",
+          "value": 520,
+          "unit": "entries"
+        },
+        "base_default_unknown": {
+          "label": "Base · unknown validation date",
+          "value": 1821,
+          "unit": "entries"
+        }
+      },
+      "sources": {
+        ".github/CODEOWNERS": "fddbb07db2ac9e861e31bb0533badcd3256467c5455fee06cf99ae89910fd294",
+        "adler-core/data/sites.json": "d6f1b7e14b01e7a8accf31ab33b829c3de299da2ca789fa121f78e63ae843a20",
+        "adler-core/data/sites.provenance.json": "e85e3d5c346fe50dbe6f2aa5eb6d2ad59888c835b7a899b31baef9a4b1f857c6",
+        "adler-core/data/sites_wmn.json": "cb3078263812bdb3b53aafe5f1fb800f5fdfc5e1ca7e416ba7a57268f4590131",
+        "adler-core/data/sites_wmn.provenance.json": "47ac056c64d8103f13a750f43532009551064ebeb038073f91f72930dc31d5e4",
+        "bench/registry-quality/input_review.json": "52b283771292953af910f1191f8522de0153aac0850911372110b3a7afc36965",
+        "bench/registry-quality/merge_review.json": "a0d3fe06195cc9c577ebf3a377725e8f79282ecae94aad45f23d76abaa8093dc",
+        "bench/registry-quality/policy22.json": "a14345c61ca8da6c166d4a45ac4c7a44c65c5456870460b374ec5da5c6e9bc2c",
+        "bench/registry-quality/provenance_review.json": "946915fbf07f2e394d58e06129743754128514721b6814e3f07ed91edffc92d0",
+        "bench/registry-quality/review21.json": "d5ce18c8fe8dc6247041a08f1640def127c2f700b2d510488daab03f43b92271",
+        "bench/registry-quality/review22.json": "8fba31a1a60edf5d6f5ccf1c1d4b546650c2b7fd1a99be2cfbc1921b04353672",
+        "docs/evidence/v0.21.0/alpha/registry.json": "0c1c6a9a1e62065a5d44692d687c8f02800784a84643d828596e6484569cc797",
+        "docs/evidence/v0.22.0/stage06/batches.json": "3c71d1a85a5dfe99bc35d29b76d6d2968798b28da651cebc28eba837e3a1aa7a",
+        "docs/evidence/v0.22.0/stage07/parity.json": "081194c8c91e7af9de3a7266f471f5f4e2659637dfb41782cfcc200fa423b964",
+        "scripts/audit_scope22.py": "a3167e589999b93fbba6a817934215aec3c651b2538a78e430a89eb50a0bfc7b"
+      },
+      "notes": [
+        "CLI and Web default to the combined catalog. MCP uses the base catalog.",
+        "One entry has both blocks. Subtract it once. Input checks can reduce the ceiling further.",
+        "Incomplete example with 100 selected sites and one completed result. The other 99 have no returned verdict."
+      ],
+      "receipt": "c2a26ccde6de97cc013cbeb9cfbf6b5a84a7c6ae4c6e09990a7e13429174bdba"
+    },
+    "regressions": {
+      "tag": "v0.22.0",
+      "suite": "stage10-historical-v1",
+      "title": "Historical regression checks",
+      "denominator": 18,
+      "unit": "distinct invariant scenarios",
+      "sources": {
+        "adler-core/src/synthetic_quality.rs": "cb807783d038f44cb6a7dce3798fd590f7a98de5ea59144eac40eff877a1fe84",
+        "bench/registry-quality/cohort06.json": "29057bbbb7492181a4d0332a28c4048f4d2791d7711f5af29fd3928aa52b03e2",
+        "bench/registry-quality/history/v0.20.0.json": "f908b4da3ec30513cecf9a4ab1c58252a0e8a771ec4fc437a20ec841d9da1af8",
+        "bench/registry-quality/invariants-v1.json": "f31859e6806c53211a0968d6acaa438f4a9ff54945d5d5946e464f54b40fd572",
+        "bench/registry-quality/invariants-v2.json": "31d7b52016357ce6b7ba69d5065ee9c466844edb16c899a9b425808e7fc101ef",
+        "docs/evidence/v0.22.0/stage01/baseline.json": "721761f839cb6bbd1031748bbf1ac4fe1fc82bc2d17fa3b5b522b5af9db4aa44",
+        "docs/evidence/v0.22.0/stage09/disagreements.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "docs/evidence/v0.22.0/stage09/first-use.json": "f62c3027800b0cf1d2ec543d24ce18ceb7490f10ff3b5e5e24f1283f05d2fff3",
+        "docs/evidence/v0.22.0/stage09/freeze.json": "f1390b4bbab8fd84056a9ab3ed18f9d7d3524dfb64b2f796adc42598e878a3e9",
+        "docs/evidence/v0.22.0/stage09/review.json": "df90ab73d1f32edb9dd7e54eeda0a9f050baeccac3dd2d44184303a31cfadef0",
+        "docs/evidence/v0.22.0/stage10/pairs.json": "fd1c16ec90aff8c98cba6b91519a518f438529cfa3cb62bb3d27dc3c8816f547",
+        "docs/evidence/v0.22.0/stage10/tables.json": "324a7a935060479b5943c837f29608349b9c47090cc07fb28d34218da1449f3b",
+        "scripts/audit_saved_reports.py": "31305cb799bb6f04fced0607fccb2da685ea9d95fe38b8cca0fb78cb705543b5"
+      },
+      "metrics": {
+        "passed": {
+          "label": "Invariants passed on both builds",
+          "value": 18,
+          "unit": "scenarios"
+        },
+        "votes": {
+          "label": "Labelled historical votes",
+          "value": 12,
+          "unit": "votes"
+        },
+        "vote_inputs": {
+          "label": "Distinct vote inputs",
+          "value": 10,
+          "unit": "arrays"
+        },
+        "vote_fp": {
+          "label": "Historical false positives",
+          "value": 1,
+          "unit": "votes"
+        },
+        "vote_fn": {
+          "label": "Historical false negatives",
+          "value": 1,
+          "unit": "votes"
+        },
+        "vote_abstentions": {
+          "label": "Intentional abstentions",
+          "value": 4,
+          "unit": "votes"
+        },
+        "decoded": {
+          "label": "Decoded controls",
+          "value": 30,
+          "unit": "cases"
+        },
+        "saved": {
+          "label": "Saved projections including variants",
+          "value": 220,
+          "unit": "cases"
+        },
+        "mixed": {
+          "label": "Mixed saved verdicts",
+          "value": 0,
+          "unit": "cases"
+        },
+        "sealed": {
+          "label": "Sealed saved subset without variants",
+          "value": 90,
+          "unit": "cases"
+        },
+        "sealed_correct": {
+          "label": "Correct required decisions in the subset",
+          "value": 20,
+          "unit": "cases"
+        },
+        "sealed_abstentions": {
+          "label": "Correct abstentions in the subset",
+          "value": 70,
+          "unit": "cases"
+        }
+      },
+      "notes": [
+        "Both builds returned the same decisions. The baseline used v0.21.0 at 9c74fe829fe28e458b1ece1ad9bcd42f5d514952 and the candidate used 78f84ff6534fe9e1ae55324e41d1aa7874b0d3f7.",
+        "Counts apply separately to each build. Invariants check behavior without assigning a verdict. The vote labels share inputs. Decoded controls and saved projections share fictional directories."
+      ],
+      "receipt": "ce67288ed100bc8d397663da398ddc36fe0d6492cb05c8a01d6863d2cc45b202"
+    },
+    "outcomes": {
+      "tag": "v0.22.0",
+      "suite": "stage10-synthetic-v1",
+      "title": "Paired synthetic decisions",
+      "denominator": 120,
+      "unit": "synthetic primary observations",
+      "fixture_sha256": "f1390b4bbab8fd84056a9ab3ed18f9d7d3524dfb64b2f796adc42598e878a3e9",
+      "sources": {
+        "bench/registry-quality/cohort06.json": "29057bbbb7492181a4d0332a28c4048f4d2791d7711f5af29fd3928aa52b03e2",
+        "bench/registry-quality/cohort06.py": "a41a8b42c41893f82995599f0d3f9ae4ba4c4daa93ef910507df05c51e936201",
+        "bench/registry-quality/freeze22.py": "b802e53247c2bec9892deb4b05febf76c15f742f7986a56a21e68b6be08354ad",
+        "bench/registry-quality/parents22.json": "28be20172367a8ae7bc32369d2c592f4fd5d189ca882fc0004256623d57c31e2",
+        "bench/registry-quality/parents22.py": "2a67a7fdf560cb22df0288cce99c2c641b70e663509f56d52a23226aba58f681",
+        "bench/registry-quality/reviewer22.py": "83a902b96a48551bf0536d2d284306d149dae85cb40e39f8b96d38ac56e948ca",
+        "bench/registry-quality/variants22.py": "9e9f764b44a5300633ad58703d08e06142e2fc7179a528f22d30a0e89da68a88",
+        "docs/evidence/v0.22.0/stage01/baseline.json": "721761f839cb6bbd1031748bbf1ac4fe1fc82bc2d17fa3b5b522b5af9db4aa44",
+        "docs/evidence/v0.22.0/stage09/disagreements.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "docs/evidence/v0.22.0/stage09/first-use.json": "f62c3027800b0cf1d2ec543d24ce18ceb7490f10ff3b5e5e24f1283f05d2fff3",
+        "docs/evidence/v0.22.0/stage09/freeze.json": "f1390b4bbab8fd84056a9ab3ed18f9d7d3524dfb64b2f796adc42598e878a3e9",
+        "docs/evidence/v0.22.0/stage09/review.json": "df90ab73d1f32edb9dd7e54eeda0a9f050baeccac3dd2d44184303a31cfadef0",
+        "docs/evidence/v0.22.0/stage10/pairs.json": "fd1c16ec90aff8c98cba6b91519a518f438529cfa3cb62bb3d27dc3c8816f547",
+        "docs/evidence/v0.22.0/stage10/tables.json": "324a7a935060479b5943c837f29608349b9c47090cc07fb28d34218da1449f3b"
+      },
+      "metrics": {
+        "parents": {
+          "label": "Independent source groups",
+          "value": 40,
+          "unit": "fictional directories"
+        },
+        "present": {
+          "label": "Known positives",
+          "value": 40,
+          "unit": "cases"
+        },
+        "absent": {
+          "label": "Known negatives",
+          "value": 40,
+          "unit": "cases"
+        },
+        "indeterminate": {
+          "label": "Indeterminate labels",
+          "value": 40,
+          "unit": "cases"
+        },
+        "tp": {
+          "label": "True positives",
+          "value": 30,
+          "unit": "cases"
+        },
+        "tn": {
+          "label": "True negatives",
+          "value": 30,
+          "unit": "cases"
+        },
+        "fp": {
+          "label": "False positives",
+          "value": 0,
+          "unit": "cases"
+        },
+        "fn": {
+          "label": "False negatives",
+          "value": 0,
+          "unit": "cases"
+        },
+        "required": {
+          "label": "Required definite answers",
+          "value": 60,
+          "unit": "cases"
+        },
+        "correct": {
+          "label": "Correct required answers",
+          "value": 60,
+          "unit": "cases"
+        },
+        "abstentions": {
+          "label": "Required abstentions",
+          "value": 60,
+          "unit": "cases"
+        },
+        "violations": {
+          "label": "Abstention violations",
+          "value": 0,
+          "unit": "cases"
+        },
+        "precision": {
+          "label": "Precision",
+          "value": 100,
+          "unit": "percent"
+        },
+        "recall": {
+          "label": "Recall across all known positives",
+          "value": 75,
+          "unit": "percent"
+        },
+        "false_positive_rate": {
+          "label": "False positive rate",
+          "value": 0,
+          "unit": "percent"
+        },
+        "coverage": {
+          "label": "Decision coverage across binary labels",
+          "value": 75,
+          "unit": "percent"
+        },
+        "decided_accuracy": {
+          "label": "Accuracy among definite answers",
+          "value": 100,
+          "unit": "percent"
+        },
+        "gains": {
+          "label": "Correct required decisions gained",
+          "value": 0,
+          "unit": "cases"
+        },
+        "losses": {
+          "label": "Correct required decisions lost",
+          "value": 0,
+          "unit": "cases"
+        },
+        "saved": {
+          "label": "Saved compatibility checks",
+          "value": 1080,
+          "unit": "variants"
+        },
+        "empty": {
+          "label": "Empty projections returned",
+          "value": 120,
+          "unit": "variants"
+        },
+        "missing": {
+          "label": "Injected missing replies detected",
+          "value": 120,
+          "unit": "replies"
+        },
+        "live_accuracy": {
+          "label": "Accuracy on public sites",
+          "value": null,
+          "unit": "percent"
+        },
+        "accuracy_gain": {
+          "label": "Accuracy gain on public sites",
+          "value": null,
+          "unit": "percentage points"
+        }
+      },
+      "notes": [
+        "Both builds had the same results. Coverage includes all 80 binary labels, including 20 with withheld evidence. Ten of the 40 known positives required abstention.",
+        "All pending replies used HTTP 202. The splits share seven rule shapes. Automated review and prior inspection limit this set to regression testing.",
+        "Saved variants and dropped replies reuse primary inputs. Keep these counts separate. Accuracy on public sites was never measured. An accuracy gain remains unproven."
+      ],
+      "receipt": "60fe946be83376351dee91796d71fd52f4f08900e47482817a288dd3b08f98ba"
+    }
+  },
+  "receipt": "903d01d5cdc40546e3acaa9a49e40b4b6df6df70bfb00ec7f4679cfb606e4090"
+}

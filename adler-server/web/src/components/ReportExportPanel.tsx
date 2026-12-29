@@ -1,8 +1,9 @@
-import { t } from "../lib/i18n";
+import { count, t } from "../lib/i18n";
 import { For, Show, createMemo, createSignal, type Component } from "solid-js";
 
 import { api, type ReportFormat } from "../api";
 import { store } from "../store";
+import { partialExecution } from "../types";
 import { Icon } from "../ui";
 
 const FORMATS: Array<{
@@ -40,7 +41,24 @@ export const ReportExportPanel: Component = () => {
                     data-testid="report-export-panel"
                     aria-label={t("reports")}
                 >
-                    <span class="report-export-title">{t("case")}</span>
+                    <div class="report-export-info">
+                        <span class="report-export-title">{t("case")}</span>
+                        <Show when={current().execution}>
+                            {(execution) => (
+                                <>
+                                    <div>{t("sourceRows")} {count(current().outcomes.length)} · {t("selectedChecks")} {count(execution().selected)}</div>
+                                    <Show when={partialExecution(execution())}>
+                                        <div class="report-scope-warning">
+                                            {execution().status === "interrupted" ? t("interruptedReport") : t("scopeMismatch")}
+                                        </div>
+                                    </Show>
+                                </>
+                            )}
+                        </Show>
+                        <Show when={redacted()}>
+                            <div>{t("redactedRows")}</div>
+                        </Show>
+                    </div>
                     <label class="redact-report">
                         <input type="checkbox" checked={redacted()} onChange={(e) => setRedacted(e.currentTarget.checked)} />
                         {t("redacted")}

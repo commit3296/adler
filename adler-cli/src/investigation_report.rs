@@ -6,7 +6,7 @@ use std::path::Path;
 use adler_core::{
     InvestigationReport, render_investigation_report_html, render_investigation_report_markdown,
 };
-use adler_server::history_store;
+use adler_server::{ExecutionStatus, history_store};
 use anyhow::{Context as _, Result};
 use clap::ValueEnum;
 
@@ -98,6 +98,45 @@ pub(crate) fn reason_label(
     }
 }
 
+fn execution_overview(
+    scope: adler_server::ExecutionCounts,
+    language: Language,
+    out: &mut impl Write,
+) -> Result<()> {
+    let tr = |en, ru| match language {
+        Language::En => en,
+        Language::Ru => ru,
+    };
+    for (label, count) in [
+        (tr("Selected sites", "Выбрано сайтов"), scope.selected),
+        (tr("Conclusive", "Однозначный результат"), scope.completed),
+        (
+            tr("Unresolved", "Без однозначного результата"),
+            scope.unresolved,
+        ),
+        (tr("Cancelled", "Отменено"), scope.cancelled),
+        (tr("Unreturned", "Ответ не получен"), scope.unreturned),
+    ] {
+        writeln!(out, "{label} {count}")?;
+    }
+    writeln!(
+        out,
+        "{} {}",
+        tr("Excluded", "Исключено"),
+        scope
+            .excluded
+            .map_or_else(|| tr("unknown", "неизвестно").to_owned(), |n| n.to_string())
+    )?;
+    let status = match scope.status {
+        ExecutionStatus::Incomplete => tr("Incomplete scope", "Неполные данные"),
+        ExecutionStatus::Interrupted => tr("Interrupted scan", "Проверка прервана"),
+        ExecutionStatus::Running => tr("Running", "Выполняется"),
+        ExecutionStatus::Finished => tr("Finished", "Завершено"),
+    };
+    writeln!(out, "{status}")?;
+    Ok(())
+}
+
 fn overview(report: &InvestigationReport, language: Language, out: &mut impl Write) -> Result<()> {
     let tr = |en, ru| match language {
         Language::En => en,
@@ -120,6 +159,15 @@ fn overview(report: &InvestigationReport, language: Language, out: &mut impl Wri
         tr("Uncertain", "Не определено"),
         summary.uncertain
     )?;
+    writeln!(
+        out,
+        "{} {}",
+        tr("Outcome rows", "Строк результатов"),
+        summary.total
+    )?;
+    if let Some(scope) = report.execution {
+        execution_overview(scope, language, out)?;
+    }
     if report.undated {
         writeln!(
             out,
@@ -289,6 +337,7 @@ mod tests {
             username: username.to_owned(),
             request_context: None,
             undated: false,
+            interrupted: false,
             summary_mismatch: false,
             integrity: None,
             site_count: outcomes.len(),
@@ -387,9 +436,10 @@ mod tests {
 
 ## Summary
 
-- Schema version: 5
-- Report model: 5
-- Outcomes: 2 total, 2 found, 0 not found, 0 uncertain
+- Schema version: 6
+- Report model: 6
+- Distinct sites (finished) — 2 selected, 2 completed, 0 unresolved, 0 cancelled, 0 unreturned. Excluded outside selection: unknown.
+- Outcome rows: 2 total, 2 found, 0 not found, 0 uncertain
 - Evidence: 2 found with profile evidence, 2 evidence items
 - Identity clusters: 1 total, 0 uncertain, 2 clustered profiles
 - Timeline events: 2
@@ -556,7 +606,7 @@ No limitations recorded.
         write_report(&report, ReportFormat::Json, &mut out).unwrap();
         let json: serde_json::Value = serde_json::from_slice(&out).unwrap();
 
-        assert_eq!(json["schema_version"], 5);
+        assert_eq!(json["schema_version"], 6);
         assert_eq!(json["username"], "alice");
         assert_eq!(json["summary"]["found"], 2);
         assert_eq!(json["found_accounts"].as_array().unwrap().len(), 2);

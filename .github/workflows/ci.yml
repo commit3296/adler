@@ -130,7 +130,9 @@ jobs:
           target/debug/adler --list-sites --nsfw > "$RUNNER_TEMP/enabled.txt"
           target/debug/adler --list-sites --no-wmn > "$RUNNER_TEMP/base.txt"
           python3 bench/registry-quality/provenance.py
-          python3 bench/registry-quality/review21.py --as-of 2026-12-28
+          python3 bench/registry-quality/review22.py --as-of 2026-12-28 --check
+          python3 bench/registry-quality/review22.py --as-of "$(date -u +%F)"
+          python3 bench/registry-quality/batches22.py target/debug/adler --check
           python3 bench/registry-quality/merge_audit.py --check \
             --listing "$RUNNER_TEMP/default.txt" --enabled-listing "$RUNNER_TEMP/enabled.txt" \
             --base-listing "$RUNNER_TEMP/base.txt"
@@ -171,15 +173,51 @@ jobs:
           cmp docs/evidence/v0.21.0/stage07/candidate.json "$RUNNER_TEMP/stage07.json"
           python3 scripts/audit_ephemeral.py target/debug/adler
 
+      - name: Check v0.22 integrity with loopback only
+        shell: bash
+        run: |
+          echo '721761f839cb6bbd1031748bbf1ac4fe1fc82bc2d17fa3b5b522b5af9db4aa44  docs/evidence/v0.22.0/stage01/baseline.json' | sha256sum --check -
+          for suite in audit22 audit_scope22; do
+            sudo unshare --net -- bash -ec '
+              ip link set lo up
+              exec setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups \
+                /usr/bin/python3 -B "$1" target/debug/adler
+            ' bash "scripts/$suite.py" | tee "$RUNNER_TEMP/$suite.json"
+          done
+          cmp docs/evidence/v0.22.0/stage04/candidate.json "$RUNNER_TEMP/audit22.json"
+          cmp docs/evidence/v0.22.0/stage07/parity.json "$RUNNER_TEMP/audit_scope22.json"
+
       - name: Compare frozen response controls and saved projections
         run: |
           python3 bench/registry-quality/lab06.py > "$RUNNER_TEMP/stage06.json"
           cmp docs/evidence/v0.21.0/stage06.json "$RUNNER_TEMP/stage06.json"
 
+      - name: Check input binding and reject stale observations
+        run: python3 bench/registry-quality/lab08.py --check
+
+      - name: Verify stage 09 synthetic inputs and independent approval without scoring
+        run: python3 bench/registry-quality/holdout22.py --check
+
+      - name: Verify paired tables and replay synthetic candidate regressions
+        run: python3 bench/registry-quality/stage10.py --check --live
+
       - name: Reproduce aggregate quality preview
         run: |
           python3 bench/registry-quality/quality09.py --check --invariants "$RUNNER_TEMP/invariants.json"
           PYTHONHASHSEED=123 python3 bench/registry-quality/quality09.py --check
+
+      - name: Compare two clean v0.22 quality previews
+        shell: bash
+        run: |
+          set -euo pipefail
+          for seed in 11 2200; do
+            source_dir="$RUNNER_TEMP/quality-$seed"
+            mkdir "$source_dir"
+            git archive HEAD | tar -x -C "$source_dir"
+            PYTHONHASHSEED="$seed" python3 "$source_dir/bench/registry-quality/quality11.py" --preview > "$source_dir.json"
+          done
+          cmp "$RUNNER_TEMP/quality-11.json" "$RUNNER_TEMP/quality-2200.json"
+          cmp docs/evidence/v0.22.0/v0.22.0-preview.json "$RUNNER_TEMP/quality-11.json"
 
       - name: MCP stdio and HTTP probes
         env:

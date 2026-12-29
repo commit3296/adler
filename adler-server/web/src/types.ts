@@ -283,6 +283,8 @@ export interface SavedIntegrity {
 }
 
 export interface InvestigationReport {
+    /** Schema 6 saved reports count distinct sites here. summary.total counts rows. */
+    execution?: Execution;
     integrity?: SavedIntegrity;
     schema_version: number;
     username: string;
@@ -306,6 +308,10 @@ export interface Execution {
     cancelled: number;
     unreturned: number;
     status: "running" | "finished" | "interrupted" | "incomplete";
+}
+
+export function partialExecution(execution?: Execution): boolean {
+    return execution?.status === "incomplete" || execution?.status === "interrupted";
 }
 
 // Older streams may send only {} on cancellation.
@@ -421,6 +427,21 @@ export interface RefilterBody {
     concurrency?: number;
     deadline_secs?: number;
     egress_names?: string[];
+}
+
+export interface CatalogCoverage {
+    schema_version: 1;
+    catalog: "base" | "combined" | "custom";
+    lineage: "bundled" | "unknown";
+    listed: number;
+    plaintext_blocked: number;
+    unsupported_constraints: number;
+    overlap: number;
+    policy_blocked: number;
+    eligible_ceiling: number;
+    unknown_upstream: number;
+    without_non_source_tag: number;
+    unknown_validation: number;
 }
 
 export interface RefilterResponse {

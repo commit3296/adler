@@ -79,6 +79,7 @@ use rmcp::tool_router;
 #[derive(Clone)]
 pub struct AdlerMcp {
     registry: Arc<Registry>,
+    coverage_catalog: adler_core::CoverageCatalog,
     client: Arc<Client>,
     scans_dir: Arc<std::path::PathBuf>,
     watchlist_path: Option<Arc<std::path::PathBuf>>,
@@ -103,7 +104,9 @@ impl AdlerMcp {
     pub fn new() -> crate::Result<Self> {
         let registry = Arc::new(Registry::default_embedded()?);
         let client = Arc::new(default_client()?);
-        Ok(Self::with_components(registry, client, default_scans_dir()))
+        let mut server = Self::with_components(registry, client, default_scans_dir());
+        server.coverage_catalog = adler_core::CoverageCatalog::Base;
+        Ok(server)
     }
 
     /// Build a server with explicit components. Useful for tests and
@@ -117,6 +120,7 @@ impl AdlerMcp {
     ) -> Self {
         Self {
             registry,
+            coverage_catalog: adler_core::CoverageCatalog::Custom,
             client,
             scans_dir: Arc::new(scans_dir),
             watchlist_path: None,
@@ -231,6 +235,33 @@ fn default_scans_dir() -> std::path::PathBuf {
 
 #[tool_router]
 impl AdlerMcp {
+    /// Aggregate current catalog eligibility without requesting any profiles.
+    ///
+    /// # Errors
+    /// Returns a protocol error if embedded metadata cannot be read.
+    #[tool(
+        name = "catalog_coverage",
+        description = "Return aggregate catalog counts for scan filters, including policy blocks, \
+                       overlap, unknown metadata and an eligibility ceiling. No username or network required."
+    )]
+    pub async fn catalog_coverage(
+        &self,
+        Parameters(filter): Parameters<ScanFilter>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let registry = Arc::clone(&self.registry);
+        let catalog = self.coverage_catalog;
+        let unavailable = || rmcp::ErrorData::internal_error("catalog metadata unavailable", None);
+        let value = tokio::task::spawn_blocking(move || {
+            let sites = registry.filter_with(&site_filter_from_scan(&filter));
+            adler_core::Coverage::for_selection(&sites, catalog)
+        })
+        .await
+        .map_err(|_| unavailable())?
+        .and_then(serde_json::to_value)
+        .map_err(|_| unavailable())?;
+        Ok(CallToolResult::structured(value))
+    }
+
     /// List sites in the embedded registry, optionally filtered.
     ///
     /// Mirrors the CLI's `--list-sites` flag: respects `tag` /
@@ -409,7 +440,7 @@ impl AdlerMcp {
                        probes the site's known_present user (must resolve to Found) and a \
                        random nonsense user (must NOT resolve to Found). Returns the verdict \
                        plus any issue strings. Returns invalid_params if the site name isn't \
-                       in the registry or is disabled."
+                       in the default visible set."
     )]
     pub async fn doctor_check(
         &self,
@@ -420,13 +451,13 @@ impl AdlerMcp {
             .sites()
             .iter()
             .find(|s| !s.disabled && s.name.eq_ignore_ascii_case(&args.site))
+            .and_then(|s| SiteFilter::default().apply(std::slice::from_ref(s)).pop())
             .ok_or_else(|| {
                 rmcp::ErrorData::invalid_params(
-                    format!("site {:?} not found in registry or is disabled", args.site),
+                    format!("site {:?} not found in the default visible set", args.site),
                     None,
                 )
-            })?
-            .clone();
+            })?;
         let report = doctor::check_site(self.client.as_ref(), &site).await;
         let (verdict, issues) = match report {
             DoctorReport::Healthy { .. } => ("healthy", Vec::new()),
@@ -488,7 +519,8 @@ impl AdlerMcp {
         description = "Read one persisted scan by id and derive a case-level \
                        InvestigationReport. Defaults to structured JSON; \
                        format=\"markdown\" returns rendered Markdown text. \
-                       Reports include evidence, confidence, identity clusters, \
+                       Check execution.status and execution.selected for scope. \
+                       summary.total counts returned rows. Reports include evidence, confidence, identity clusters, \
                        and persisted-scan timeline context when available."
     )]
     pub async fn get_investigation_report(
@@ -796,7 +828,7 @@ impl ServerHandler for AdlerMcp {
             ResourceTemplate::new("adler://reports/{id}", "investigation_report")
                 .with_description(
                     "Read one persisted scan by id and return the derived JSON \
-                 InvestigationReport with evidence, confidence, identity clusters, \
+                 InvestigationReport with distinct-site execution counts, row totals, evidence, confidence, identity clusters, \
                  and timeline context."
                         .to_owned(),
                 )
@@ -835,7 +867,9 @@ impl ServerHandler for AdlerMcp {
 const ADLER_MCP_INSTRUCTIONS: &str = concat!(
     "Adler is an OSINT username-search tool — given a username, it probes a curated ",
     "registry of sites for the presence of a matching account.\n\n",
-    "Tools: `list_sites` (browse the registry by tag), `scan_username` (single-",
+    "The CLI MCP server uses the embedded base catalog only. Registry resources use ",
+    "default visibility. Tool filters apply within the configured registry.\n\n",
+    "Tools: `catalog_coverage` (aggregate counts before a scan), `list_sites` (browse the registry by tag), `scan_username` (single-",
     "username scan with streaming progress notifications), `scan_batch` (sequential ",
     "multi-username scan), `doctor_check` (health probe for one named site), ",
     "`get_scan_history` (recent persisted scans from the web server's history dir), ",
@@ -848,7 +882,8 @@ const ADLER_MCP_INSTRUCTIONS: &str = concat!(
     "identity clusters, and persisted timeline context. ",
     "Treat uncertain, excluded, cancelled and unreturned as distinct from a negative verdict. ",
     "Read execution for scope, reason_code and reason_category for uncertainty, ",
-    "and summary for returned row counts.\n\n",
+    "and summary for returned row counts. In private reports, flag incomplete or ",
+    "interrupted execution even when all returned rows are conclusive.\n\n",
     "Resources: `adler://registry/sites` (full enabled registry), ",
     "`adler://registry/tags` (tags with site counts), `adler://registry/disabled` ",
     "(disabled entries + reasons — audit surface), `adler://scans/recent` (recent ",
@@ -934,6 +969,73 @@ mod tests {
         let info = server.get_info();
         assert!(info.capabilities.tools.is_some());
         assert_eq!(info.server_info.name, "adler-mcp");
+    }
+
+    #[test]
+    fn default_selection_preserves_base_ids_and_rule_revisions() {
+        let base = Registry::default_embedded().unwrap();
+        let server = AdlerMcp::new().unwrap();
+        let identities = |sites: Vec<adler_core::Site>| {
+            sites
+                .iter()
+                .map(|site| (site.name.clone(), site.rule_provenance().unwrap().clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            identities(server.filtered_sites(&ScanFilter::default())),
+            identities(base.filter_with(&SiteFilter::default()))
+        );
+    }
+
+    #[tokio::test]
+    async fn resources_and_selection_stay_within_the_supplied_catalog() {
+        let rows = ["Allowed", "Hidden", "Parked", "HiddenParked"].map(|name| {
+            let mut row = serde_json::json!({
+                "name": name, "url": format!("http://127.0.0.1:1/{name}/{{username}}"),
+                "signals": [{"kind":"status_found","codes":[200]}]
+            });
+            if name.starts_with("Hidden") {
+                row["tags"] = serde_json::json!(["nsfw", "private"]);
+            }
+            if name.ends_with("Parked") {
+                row["disabled"] = true.into();
+                row["disabled_reason"] = "test".into();
+            }
+            row
+        });
+        let registry =
+            Registry::from_json_str(&serde_json::json!({"sites":rows}).to_string()).unwrap();
+        let server = AdlerMcp::with_registry(Arc::new(registry)).unwrap();
+        let Json(list) = server.list_sites(Parameters(ListSitesArgs::default()));
+        assert_eq!(list.total, 1);
+        assert_eq!(list.sites[0].name, "Allowed");
+        let selected = server.filtered_sites(&ScanFilter::default());
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].name, list.sites[0].name);
+        for resource in ["sites", "tags", "disabled"] {
+            let payload = server
+                .render_resource(&format!("adler://registry/{resource}"))
+                .unwrap();
+            assert!(!payload.contains("Hidden") && !payload.contains("private"));
+        }
+        for name in ["Hidden", "Parked", "Outside"] {
+            let filter = ScanFilter {
+                only: Some(vec![name.into()]),
+                ..Default::default()
+            };
+            assert!(server.filtered_sites(&filter).is_empty());
+            assert!(
+                server
+                    .doctor_check(Parameters(DoctorCheckArgs { site: name.into() }))
+                    .await
+                    .is_err()
+            );
+        }
+        let opt_in = ScanFilter {
+            include_nsfw: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(server.filtered_sites(&opt_in).len(), 2);
     }
 
     #[test]
@@ -1327,6 +1429,57 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn private_reports_keep_selection_separate_from_returned_rows() {
+        let tmp = tempfile::tempdir().unwrap();
+        let server = AdlerMcp::with_components(
+            Arc::new(Registry::default_embedded().unwrap()),
+            Arc::new(default_client().unwrap()),
+            tmp.path().to_owned(),
+        );
+        let path = tmp.path().join("scope.json");
+        write_report_scan(
+            tmp.path(),
+            "scope",
+            "fixture",
+            1000,
+            &[mock_outcome("Local", MatchKind::Found)],
+        );
+        let mut source: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        for (selected, interrupted, status, cancelled, unreturned) in [
+            (1, false, "finished", 0, 0),
+            (100, false, "incomplete", 0, 99),
+            (100, true, "interrupted", 99, 0),
+        ] {
+            source["site_count"] = selected.into();
+            source["interrupted"] = interrupted.into();
+            std::fs::write(&path, source.to_string()).unwrap();
+            let result = server
+                .get_investigation_report(Parameters(InvestigationReportArgs {
+                    scan_id: "scope".into(),
+                    format: InvestigationReportFormat::Json,
+                }))
+                .await
+                .unwrap()
+                .structured_content
+                .unwrap();
+            let resource: serde_json::Value =
+                serde_json::from_str(&server.render_resource("adler://reports/scope").unwrap())
+                    .unwrap();
+            assert_eq!(resource, result);
+            assert_eq!(result["schema_version"], 6);
+            assert_eq!(result["summary"]["total"], 1);
+            assert_eq!(
+                result["execution"],
+                serde_json::json!({
+                    "selected": selected, "completed": 1, "unresolved": 0,
+                    "excluded": null, "status": status, "cancelled": cancelled, "unreturned": unreturned
+                })
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn get_investigation_report_tool_markdown_contract() {
         let tmp = tempfile::tempdir().unwrap();
         write_report_scan(
@@ -1589,13 +1742,8 @@ mod tests {
         let payload = server.render_resource("adler://registry/sites").unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&payload).unwrap();
         let total = parsed["total"].as_u64().unwrap();
-        let registry_enabled = server
-            .registry()
-            .sites()
-            .iter()
-            .filter(|s| !s.disabled)
-            .count() as u64;
-        assert_eq!(total, registry_enabled);
+        let visible = server.registry().filter_with(&SiteFilter::default());
+        assert_eq!(total, visible.len() as u64);
         // Disabled sites must not appear by name in the payload.
         let payload_lower = payload.to_lowercase();
         assert!(

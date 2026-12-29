@@ -30,6 +30,12 @@ name: release-plz
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full main SHA reviewed after native builds and performance checks
+        type: string
+        required: true
 
 # Least-privilege at workflow level — jobs grant themselves more
 # specific scopes (contents: write + pull-requests: write for the PR
@@ -41,6 +47,9 @@ permissions:
 jobs:
   release-plz-pr:
     name: Release PR
+    if: github.event_name == 'push' || (github.ref == 'refs/heads/main' && inputs.expected_sha == github.sha)
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -79,7 +88,24 @@ jobs:
         run: |
           npm ci
           npm run build
+      # v0.22.0 needs a performance decision on the actual merge commit.
+      # Keep the normal push trigger for subsequent releases.
+      - name: Check publication trigger
+        id: gate
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$version" == 0.22.0 && "$EXPECTED_SHA" == "$(git rev-parse HEAD)" ]]
+            [[ "$EXPECTED_SHA" == "$(git ls-remote origin refs/heads/main | cut -f1)" ]]
+          elif [[ "$version" == 0.22.0 ]]; then
+            echo "Waiting for manual approval on $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
       - name: Run release-plz
+        if: github.event_name == 'push'
         uses: release-plz/action@657f8e1af14ddd2a742c9aa156dcf4074329f273 # v0.5.150
         with:
           command: release-pr
@@ -91,6 +117,7 @@ jobs:
     name: Release
     runs-on: ubuntu-latest
     needs: release-plz-pr
+    if: needs.release-plz-pr.outputs.publish == 'true'
     permissions:
       contents: write
       pull-requests: read
@@ -135,6 +162,11 @@ jobs:
         run: |
           cargo package --workspace --locked --allow-dirty --no-verify
           python3 scripts/verify_crate_archives.py target/package
+      - name: Confirm main has not moved
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$GITHUB_SHA" ]]
       - name: Run release-plz
         uses: release-plz/action@657f8e1af14ddd2a742c9aa156dcf4074329f273 # v0.5.150
         with:

@@ -7,8 +7,8 @@ external requests and cannot estimate live accuracy.
 
 ## Reproduce CI locally
 
-Use Python 3.11 or later, Git with the release tags and objects for
-v0.16.0 through v0.20.0, and the repository Rust toolchain with cached
+Use Python 3.11 or later, a full Git checkout with history and release tags
+through v0.21.0, and the repository Rust toolchain with cached
 locked dependencies. Run from the repository root after building the Web UI.
 
 ```sh
@@ -22,7 +22,9 @@ target/debug/adler --list-sites > "$work/default"
 target/debug/adler --list-sites --nsfw > "$work/enabled"
 target/debug/adler --list-sites --no-wmn > "$work/base"
 python3 bench/registry-quality/provenance.py
-python3 bench/registry-quality/review21.py --as-of 2026-12-28
+python3 bench/registry-quality/review22.py --as-of 2026-12-28 --check
+python3 bench/registry-quality/review22.py --as-of "$(date -u +%F)"
+python3 bench/registry-quality/batches22.py target/debug/adler --check
 python3 bench/registry-quality/merge_audit.py --check \
   --listing "$work/default" --enabled-listing "$work/enabled" --base-listing "$work/base"
 q=bench/registry-quality
@@ -37,7 +39,16 @@ python3 scripts/audit_report_order.py target/debug/adler --check
 python3 scripts/audit_result_integrity.py target/debug/adler --check
 ```
 
-### Reproduce the stage 06 comparison
+### Reproduce the v0.22.0 registry review
+
+[Stage 06](../../docs/v0.22.0-stage06.md) covers local evidence, categories,
+policy exceptions and 289 CLI listings. The combined command above checks
+the current executable against the reviewed result. Add
+`--baseline-binary "$ADLER_021"` to repeat the historical listings with
+the pinned macOS arm64 release. Keep new catalog edits in a separate
+review with explicit ID, revision, policy and membership deltas.
+
+### Reproduce the v0.21.0 stage 06 comparison
 
 Use a default host build with the Web assets already built. The commands
 require the local v0.20.0 tag and cached Cargo dependencies. Run the
@@ -56,10 +67,22 @@ and compares the full JSON including every paired transition.
 )
 ```
 
+Current reports pass through [the schema 6 compatibility projection](projection07.py)
+before comparison with frozen schema 5 decisions. Historical replay uses
+the original observer. See [execution parity](../../docs/v0.22.0-stage07.md).
+
 The [stage 06 report](../../docs/v0.21.0-stage06.md) separates 30 decoded
 response controls from 180 saved cases and 40 related variants. Review
 source lineage, eligibility, denominators and every changed reason before
 updating a pinned result. A missing observation or failed run blocks CI.
+
+### Check v0.22.0 observation binding
+
+Run `python3 bench/registry-quality/lab08.py --check` from the repository
+root. This runs the two test-only Rust adapters, including permutations,
+missing and stale observations and independent schema and time checks.
+See [stage 08](../../docs/v0.22.0-stage08.md) for the frozen source
+revision index and the separate legacy comparison.
 
 ### Check uncertainty across clients
 
@@ -165,18 +188,70 @@ no implicit association with any bundled ID.
   supply attribution. A null upstream is unknown. A mirror appears as
   `mirror_of`. An overlap has one or more winner IDs, while an annotated
   duplicate retains its own ID and a canonical target.
-- `maintenance` and `validation` are separate maps keyed by ID. Values use
-  `date` in YYYY-MM-DD and `evidence_sha256` for a nonempty, reviewed
-  `bench/registry-quality/evidence/<sha256>.md` note. Validation also
-  requires a matching `rule_revision` and exclusive `expires` date. Move
-  superseded claims into review history before changing the rule.
-  Omitted claims mean unknown. Record only non-sensitive evidence suitable
-  for a public repository. A digest checks file integrity. Human reviewers
-  must assess its content and relevance.
-- Use `--as-of YYYY-MM-DD` for reproducible age counts. Default is today
-  in UTC. Expired evidence stays visible in the ledger and is counted
-  separately from current and unknown evidence. Package date never supplies
-  validation. The historical metadata suite still measures raw source files.
+- `maintenance` and `validation` are separate maps keyed by ID. A claim
+  stores the observation `date` in YYYY-MM-DD and the lower-case
+  `evidence_sha256` of the exact UTF-8 JSON bytes under
+  `bench/registry-quality/evidence/<sha256>.json`. Validation also
+  requires a matching `rule_revision` and exclusive `expires` date.
+  Both maps are empty at the v0.21.0 baseline. The ledger wire format
+  is unchanged. A free-form Markdown note cannot supply a new claim.
+
+### Review a claim
+
+The evidence schema below illustrates the field layout using a fictional
+ID. It is not a claim about a bundled rule.
+
+```json
+{
+  "schema_version": 1,
+  "kind": "validation",
+  "method": "independent_review",
+  "outcome": "validated",
+  "date": "2026-12-01",
+  "expires": "2026-12-31",
+  "reviewer": "example-reviewer",
+  "summary": "Fictional schema example only",
+  "subjects": {
+    "base-000000000000000000000000": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}
+```
+
+For maintenance use `maintenance`, `metadata_review` and `reviewed`
+respectively and omit `expires`. The subjects map must cover exactly the
+IDs citing this receipt, each at its actual revision. Even maintenance
+evidence cannot silently follow a rule change. For a shared receipt the
+kind, dates, method, reviewer, outcome and summary apply to every named
+subject. Move superseded evidence to review history before changing
+the rule. Future observations, invalid intervals and duplicate keys fail.
+
+Keep evidence non-sensitive. Human reviewers must assess the recorded
+method, independence and relevance of each finding. A digest establishes
+byte identity only. Never use attribution, policy decisions, synthetic
+checks, package dates or maintenance as a validation. Leave unsupported
+claims absent and report their status as unknown.
+
+### Reconcile dated reports
+
+[review22.py](review22.py) requires an explicit UTC calendar date.
+The operational command above emits a new aggregate census with a
+separate receipt. All four cohorts reconcile current, expired and unknown
+validations and track maintenance independently. On the expiry date a
+validation is already expired. The raw-file-only `metadata.py` and
+`merge_audit.py` retain their historical unknown counts. Use the joined
+census for claim-aware freshness.
+
+With `--check` the date must match the [frozen census](../../docs/evidence/v0.21.0/alpha/registry.json).
+CI compares every field with the native run and verifies
+[the reviewed receipt](review22.json). Each cohort hash covers sorted
+tuples of ID, canonical ledger-entry digest, plaintext flag and native
+constraint state. A state swap between IDs changes the receipt even
+when aggregate counts agree. No per-entry records leave the checker.
+
+For an intentional registry change, generate a candidate report outside
+the checkout, independently review the census and membership changes
+and version the new census and receipt together. Keep earlier release
+files intact. Do not overwrite the archived v0.21.0 evidence.
 
 At the initial migration 2,575 input rows yield 2,311 retained rows,
 2,246 enabled and 2,205 visible by default. Base-only visibility is 1,821.
@@ -304,3 +379,26 @@ compact UTF-8 JSON in insertion order. The download includes hashes of
 the source files. The receipt binds the titles, notes, metrics and source
 digests. It changes when wording changes. Fixture equality is a separate
 requirement for comparing like populations. Do not combine cohort sizes.
+
+## Reviewed synthetic comparison for v0.22.0
+
+Run `python3 bench/registry-quality/holdout22.py --check` from the repository
+root to verify the [stage 09 freeze](../../docs/v0.22.0-stage09.md) and
+review receipts. This command regenerates the batches in memory without
+scoring or recording first use. Keep stage 06 as regression coverage.
+Do not tune thresholds on the frozen comparison.
+
+## Stage 10 paired decisions
+
+Run `python3 bench/registry-quality/stage10.py --check --live` to verify
+the stored pairs, recompute the per-suite tables and replay the candidate
+on the stage 09 fixtures offline. Omit `--live` for a Python-only check.
+The first-use receipt is committed. Use the [full replay instructions](../../docs/v0.22.0-stage10.md)
+to regenerate the pairs from the tagged sources and pinned release binary.
+
+## v0.22.0 aggregate preview
+
+Run `python3 bench/registry-quality/quality11.py --check` to regenerate and
+compare all six sections against the pinned archive. See [stage 11](../../docs/v0.22.0-stage11.md)
+for the two clean builds, reference tool versions, schema migration and rollback.
+The independent v0.21.0 generator continues to verify its own archive.

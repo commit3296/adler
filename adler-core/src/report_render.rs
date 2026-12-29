@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 use crate::check::UncertainReason;
 use crate::confidence::{ConfidenceReason, ConfidenceScore};
 use crate::escalation::TransportTier;
+use crate::execution::{ExecutionCounts, ExecutionStatus};
 use crate::identity::{ClusterReason, IdentityCluster};
 use crate::profile::ProfileEvidenceKind;
 use crate::report::{
@@ -81,6 +82,12 @@ pub fn render_investigation_report_html(report: &InvestigationReport) -> String 
 
 fn projection_warnings(report: &InvestigationReport) -> impl Iterator<Item = &'static str> {
     [
+        match report.execution.map(|counts| counts.status) {
+            Some(ExecutionStatus::Incomplete) => Some("Incomplete scope. The saved site counts do not reconcile."),
+            Some(ExecutionStatus::Interrupted) => Some("Interrupted scan. Cancelled sites have no result."),
+            Some(ExecutionStatus::Running) => Some("Scan in progress. More results may arrive."),
+            Some(ExecutionStatus::Finished) | None => None,
+        },
         report.integrity.as_ref().map(|_| "Review saved outcomes. Duplicate rows, invalid evidence or incompatible rules affect comparability."),
         report
             .undated
@@ -238,15 +245,34 @@ td code, .mono {
 }
 "#;
 
+fn execution_text(counts: ExecutionCounts) -> String {
+    let phase = match counts.status {
+        ExecutionStatus::Running => "running",
+        ExecutionStatus::Finished => "finished",
+        ExecutionStatus::Interrupted => "interrupted",
+        ExecutionStatus::Incomplete => "incomplete",
+    };
+    let excluded = counts
+        .excluded
+        .map_or_else(|| "unknown".to_owned(), |n| n.to_string());
+    format!(
+        "Distinct sites ({phase}) — {} selected, {} completed, {} unresolved, {} cancelled, {} unreturned. Excluded outside selection: {excluded}.",
+        counts.selected, counts.completed, counts.unresolved, counts.cancelled, counts.unreturned
+    )
+}
+
 fn push_markdown_summary(out: &mut String, report: &InvestigationReport) {
     let summary = &report.summary;
     let _ = writeln!(out, "## Summary");
     let _ = writeln!(out);
     let _ = writeln!(out, "- Schema version: {}", report.schema_version);
     let _ = writeln!(out, "- Report model: {INVESTIGATION_REPORT_SCHEMA_VERSION}");
+    if let Some(counts) = report.execution {
+        let _ = writeln!(out, "- {}", execution_text(counts));
+    }
     let _ = writeln!(
         out,
-        "- Outcomes: {} total, {} found, {} not found, {} uncertain",
+        "- Outcome rows: {} total, {} found, {} not found, {} uncertain",
         summary.total, summary.found, summary.not_found, summary.uncertain
     );
     let _ = writeln!(
@@ -467,7 +493,7 @@ fn push_html_summary(out: &mut String, report: &InvestigationReport) {
         "Report model",
         &INVESTIGATION_REPORT_SCHEMA_VERSION.to_string(),
     );
-    push_html_metric(out, "Total outcomes", &summary.total.to_string());
+    push_html_metric(out, "Total outcome rows", &summary.total.to_string());
     push_html_metric(out, "Found", &summary.found.to_string());
     push_html_metric(out, "Not found", &summary.not_found.to_string());
     push_html_metric(out, "Uncertain", &summary.uncertain.to_string());
@@ -505,7 +531,11 @@ fn push_html_summary(out: &mut String, report: &InvestigationReport) {
             &generated_at_ms.to_string(),
         );
     }
-    let _ = writeln!(out, "</div></section>");
+    let _ = writeln!(out, "</div>");
+    if let Some(counts) = report.execution {
+        let _ = writeln!(out, "<p>{}</p>", execution_text(counts));
+    }
+    let _ = writeln!(out, "</section>");
 }
 
 fn push_html_metric(out: &mut String, label: &str, value: &str) {
@@ -1004,6 +1034,49 @@ mod tests {
                 text.contains("verification unknown, reused observation, legacy score 99 points")
             );
         }
+    }
+
+    #[test]
+    fn private_renderers_distinguish_missing_rows_and_cancellation() {
+        let rows = [found("Example", "https://fixture.invalid")];
+        for (phase, warning, gap) in [
+            (
+                ExecutionStatus::Finished,
+                "Incomplete scope",
+                "0 cancelled, 99 unreturned",
+            ),
+            (
+                ExecutionStatus::Interrupted,
+                "Interrupted scan",
+                "99 cancelled, 0 unreturned",
+            ),
+        ] {
+            let report = InvestigationReport::builder("fixture", &rows)
+                .execution_scope(100, Some(105), phase)
+                .build();
+            for text in [
+                render_investigation_report_markdown(&report),
+                render_investigation_report_html(&report),
+            ] {
+                assert!(text.contains(warning));
+                assert!(text.contains("100 selected, 1 completed, 0 unresolved"));
+                assert!(text.contains(gap));
+                assert!(text.contains("Excluded outside selection: 5"));
+                assert!(text.to_lowercase().contains("outcome rows"));
+            }
+        }
+    }
+
+    #[test]
+    fn schema_five_reports_do_not_invent_selection_from_summary_rows() {
+        let mut source = serde_json::to_value(report()).unwrap();
+        source["schema_version"] = serde_json::json!(5);
+        assert!(source.get("execution").is_none());
+        let old: InvestigationReport = serde_json::from_value(source.clone()).unwrap();
+        assert!(old.execution.is_none());
+        assert_eq!(serde_json::to_value(&old).unwrap(), source);
+        assert!(!render_investigation_report_markdown(&old).contains("Distinct sites"));
+        assert!(!render_investigation_report_html(&old).contains("Incomplete scope"));
     }
 
     #[test]

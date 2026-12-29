@@ -1,0 +1,42 @@
+{
+  "versions": [
+    "adler 0.21.0",
+    "adler 0.22.0-rc.1"
+  ],
+  "original_sha256": {
+    "example0.json": "73d1619802d26979c0d8860319e23719a2e4a38bc3c6955f0e2a22ae909fe6f2",
+    "example1.json": "31d967450fa67bfafa5f3927f6317444c37d65f83f52c6c669863e089376ab78",
+    "example2.json": "7aab0af82b01453e76af8df1bd6eb39c6f89e745a757cb1a2546daec6cb9c3d0",
+    "example3.json": "d4b2cdd4401982f6f39c87a7a52d9f30a957e64d7770d483a048f2bc61dccc17",
+    "example4.json": "04ba46264b389aca0defd1a9fcbb106de4c92f3433d6696e9ef353b8d6f98225",
+    "example5.json": "80e826e18fe90e2b7d3f542b5dfe9a5cb961dfbb71dd8d98341983126e0d8be4"
+  },
+  "unchanged": true,
+  "new_schema": 5,
+  "new_record_reopened": true,
+  "replay": {
+    "manifest_sha256": {
+      "report5-model3.json": "b9307c587258540a107c22bcd72574aa234cca46cb7b9a78d8650ca2406616eb",
+      "report6-model3.json": "88e2600fd6370e45283ce601aba6fbe7ec6e3f3c1bf697cfaa78105e150ed36b"
+    },
+    "eligible_inputs": 5,
+    "undated_excluded": 1,
+    "exact_replays": 2,
+    "incompatible_rejected": 2,
+    "changed_rejected": 2,
+    "missing_rejected": 2
+  },
+  "native_writes_preserved": 2,
+  "typed_reason_round_trip": true,
+  "models": [
+    3,
+    3
+  ],
+  "report_schemas": [
+    5,
+    6
+  ],
+  "undated_preserved": true,
+  "cache_control_rounds": 3,
+  "ephemeral_rounds": 3
+}

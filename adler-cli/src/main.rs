@@ -1,5 +1,6 @@
 //! Adler CLI entry point.
 
+mod coverage;
 mod doctor;
 mod investigation_report;
 mod output;
@@ -36,6 +37,7 @@ const AFTER_HELP: &str = concat!(
     "    adler --only github,gitlab alice           # restrict to matching names\n",
     "    adler --tag dev,social alice                # filter by tags\n",
     "    adler --top 50 alice                        # popular sites only\n",
+    "    adler --coverage ru --tag dev               # offline selection counts\n",
     "\n",
     "  Output for tools and pipelines:\n",
     "    adler --format ndjson alice | jq -r 'select(.kind==\"found\") | .url'\n",
@@ -99,9 +101,22 @@ const LONG_VERSION: &str = include_str!(concat!(env!("OUT_DIR"), "/long_version.
 pub(crate) struct Cli {
     /// Username to search for. With `--add-site`, this is an account that
     /// EXISTS on the site (used to derive the signature). Not required with
-    /// `--doctor`, `--cache-clear`, `--list-sites`, or `--completions`.
-    #[arg(required_unless_present_any = ["doctor", "cache_clear", "list_sites", "list_tags", "completions", "man_page", "add_site", "input", "web", "mcp", "mcp_http", "report_scan","replay_manifest","inventory","cleanup_preview"])]
+    /// `--doctor`, `--cache-clear`, `--list-sites`, `--coverage`, or `--completions`.
+    #[arg(required_unless_present_any = ["coverage", "doctor", "cache_clear", "list_sites", "list_tags", "completions", "man_page", "add_site", "input", "web", "mcp", "mcp_http", "report_scan","replay_manifest","inventory","cleanup_preview"])]
     pub(crate) username: Option<String>,
+
+    /// Show aggregate coverage for the filtered selection without contacting sites.
+    /// Defaults to English. Use `--coverage ru` for Russian or `--format json` for counts.
+    #[arg(
+        long, value_enum, value_name = "LANG", num_args = 0..=1, default_missing_value = "en",
+        conflicts_with_all = [
+            "username", "local_action", "cache_clear", "web", "mcp", "mcp_http",
+            "doctor", "apply", "add_site", "input", "watch", "list_sites", "list_tags",
+            "completions", "man_page",
+        ],
+        help_heading = "Filtering"
+    )]
+    coverage: Option<investigation_report::Language>,
 
     /// List registry site names (honoring `--only`/`--exclude`/`--tag`) and
     /// exit. Handy for discovering filter terms among the bundled sites.
@@ -546,22 +561,23 @@ pub(crate) struct Cli {
     ], help_heading = "Web UI")]
     web: bool,
 
-    /// Address the web server listens on (`host:port`). Implies
-    /// `--web`. Default `127.0.0.1:8765`. Binding a non-loopback
+    /// Address the web server listens on (`host:port`). Requires `--web`.
+    /// Default `127.0.0.1:8765`. Binding a non-loopback
     /// address exposes the API without authentication — only set
     /// this on a trusted network.
     #[arg(long, value_name = "ADDR", requires = "web", help_heading = "Web UI")]
     web_bind: Option<SocketAddr>,
 
     /// Start a Model Context Protocol (MCP) server over stdio
-    /// instead of running a scan. Intended for AI assistants like
+    /// using the base registry only. Startup catalog overrides and
+    /// filters are rejected. Intended for AI assistants like
     /// Claude Desktop / Cursor / any agent that speaks MCP. The
-    /// server exposes six tools (`list_sites`, `scan_username`
+    /// server exposes eight tools (`catalog_coverage`, `list_sites`, `scan_username`
     /// with streaming progress, `scan_batch`, `doctor_check`,
-    /// `get_scan_history`, `diff_scans`), eight resources/templates
+    /// `get_scan_history`, `diff_scans`, `get_investigation_report`), nine resources/templates
     /// (`adler://registry/{sites,tags,disabled}`,
     /// `adler://scans/recent`, `adler://watchlists/default`,
-    /// `adler://scans/{id}`,
+    /// `adler://scans/{id}`, `adler://reports/{id}`,
     /// `adler://scans/{from}/diff/{to}`,
     /// `adler://timelines/{username}`), and
     /// three prompts (`investigate_username`,
@@ -571,6 +587,7 @@ pub(crate) struct Cli {
     #[arg(long, conflicts_with_all = [
         "watch", "input", "doctor", "list_sites", "list_tags",
         "completions", "add_site", "cache_clear", "correlate", "web",
+        "sites", "only", "exclude", "tag", "exclude_tag", "top", "nsfw",
     ], help_heading = "MCP")]
     mcp: bool,
 
@@ -581,13 +598,15 @@ pub(crate) struct Cli {
     /// `http://<addr>/mcp`. Default loopback-only hostname filter
     /// guards against DNS-rebind attacks; binding a non-loopback
     /// address exposes the API without authentication — only do it
-    /// on a trusted network.
+    /// on a trusted network. Uses the base registry only and rejects
+    /// startup catalog overrides and filters.
     #[arg(
         long,
         value_name = "ADDR",
         conflicts_with_all = [
             "watch", "input", "doctor", "list_sites", "list_tags",
             "completions", "add_site", "cache_clear", "correlate", "web",
+            "sites", "only", "exclude", "tag", "exclude_tag", "top", "nsfw",
         ],
         help_heading = "MCP",
     )]
@@ -817,7 +836,13 @@ async fn run_with_client_or_registry(cli: Cli) -> Result<ExitCode> {
         return run_add_site(&cli, &client, &url).await;
     }
 
+    if cli.mcp || cli.mcp_http.is_some() {
+        return run_mcp(cli.mcp_http, history_dir(&cli)).await;
+    }
+
     let registry = match (&cli.sites, cli.no_wmn) {
+        (Some(path), _) if cli.coverage.is_some() => Registry::load_from_path(path)
+            .map_err(|_| anyhow::anyhow!("could not load custom coverage catalog"))?,
         (Some(path), _) => Registry::load_from_path(path)
             .with_context(|| format!("loading sites from {}", path.display()))?,
         (None, false) => Registry::default_embedded_with_wmn()
@@ -842,8 +867,12 @@ async fn run_with_client_or_registry(cli: Cli) -> Result<ExitCode> {
         include_nsfw: cli.nsfw,
         top: cli.top,
     };
-    let catalog = registry.matches_with(&filter);
     let sites = registry.filter_with(&filter);
+    if let Some(language) = cli.coverage {
+        coverage::write(&cli, &sites, language, &mut io::stdout().lock())?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    let catalog = registry.matches_with(&filter);
     if sites.is_empty() {
         let disabled = registry.disabled_matches_with(&filter);
         if !cli.web {
@@ -865,10 +894,6 @@ async fn run_with_client_or_registry(cli: Cli) -> Result<ExitCode> {
 
     if cli.web {
         return run_web(&cli, sites, catalog, client).await;
-    }
-
-    if cli.mcp || cli.mcp_http.is_some() {
-        return run_mcp(cli.mcp_http, history_dir(&cli)).await;
     }
 
     if cli.doctor {
@@ -902,9 +927,8 @@ fn history_dir(cli: &Cli) -> PathBuf {
 /// `Some`, listens for HTTP+SSE on that address (mounted at `/mcp`);
 /// otherwise drives the stdio transport.
 ///
-/// The server uses the default embedded registry; the CLI's
-/// `--sites` / `--only` / etc. don't propagate yet because tools
-/// declare their own filter parameters via MCP arguments. Stdout is
+/// Both transports use the base registry. Clap rejects startup
+/// catalog overrides and filters before either transport opens. Stdout is
 /// reserved for the JSON-RPC stream in stdio mode — boot banners,
 /// tracing, and errors all go to stderr so the protocol stays clean.
 async fn run_mcp(http_bind: Option<SocketAddr>, scans_dir: PathBuf) -> Result<ExitCode> {
@@ -913,7 +937,7 @@ async fn run_mcp(http_bind: Option<SocketAddr>, scans_dir: PathBuf) -> Result<Ex
         .with_scans_dir(scans_dir);
     if let Some(addr) = http_bind {
         eprintln!(
-            "adler-mcp v{} — http+sse transport, endpoint http://{addr}{}, registry: {} sites",
+            "adler-mcp v{} — http+sse transport, endpoint http://{addr}{}, base registry: {} entries",
             env!("CARGO_PKG_VERSION"),
             adler_mcp::HTTP_ENDPOINT,
             server.registry().len(),
@@ -923,7 +947,7 @@ async fn run_mcp(http_bind: Option<SocketAddr>, scans_dir: PathBuf) -> Result<Ex
             .context("running mcp http server")?;
     } else {
         eprintln!(
-            "adler-mcp v{} — stdio transport, registry: {} sites",
+            "adler-mcp v{} — stdio transport, base registry: {} entries",
             env!("CARGO_PKG_VERSION"),
             server.registry().len(),
         );
@@ -955,7 +979,7 @@ async fn run_web(
         scans_dir: (!cli.ephemeral).then(|| scans_dir.clone()),
     };
     print_web_banner(bind, sites.len(), config.scans_dir.as_deref());
-    adler_server::serve(sites, catalog, client, config)
+    adler_server::serve_with_origin(sites, catalog, client, config, cli.coverage_catalog())
         .await
         .context("running web server")?;
     Ok(ExitCode::SUCCESS)

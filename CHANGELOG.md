@@ -9,6 +9,60 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+## [0.22.0](https://github.com/commit3296/adler/compare/v0.21.0...v0.22.0) - 2026-12-29
+
+### Upgrade notes
+
+- Read the [upgrade and rollback guide](https://adler-docs.pages.dev/upgrade-022/)
+  before updating saved history, private report readers or MCP clients.
+
+### Added
+
+- [Quality report](docs/v0.22.0-stage11.md) with review backlog,
+  evidence expiry, selection counts and paired offline results.
+
+- [Paired offline evaluation](docs/v0.22.0-stage10.md) reports decision
+  coverage, abstentions and errors by family, reference class and split.
+
+- [Reviewed synthetic comparison](docs/v0.22.0-stage09.md) with 120 primary
+  observations and separate checks for saved results and missing replies.
+
+- [Input-bound offline evaluation](docs/v0.22.0-stage08.md) checks
+  payload digests and saved report revisions across four input orders.
+  The historical comparison remains reproducible separately.
+
+- [Offline coverage previews](docs/v0.22.0-stage07.md) in CLI, Web and MCP.
+  Use `--coverage ru` for Russian or `--coverage --format json` for counts.
+
+- [Registry review](docs/v0.22.0-stage06.md) covering 670 distinct IDs,
+  documented origin for 13 local imports and checks for 289 CLI listings.
+  Bundled rules, tags and policy decisions are unchanged.
+
+### Changed
+
+- Private report schema 6 distinguishes selected sites from outcome rows.
+  New manifests require the schema 6 interpretation. Use the original
+  reader for older manifests. History schema 5 and the six redacted
+  JSON fields remain compatible. Rust struct literals may need the new
+  optional execution context or the interruption flag.
+
+- MCP uses the base catalog. Both CLI transports now reject custom
+  catalogs and startup filters before opening. Use tool filters within
+  that registry. Registry resources and health checks respect default
+  visibility. Web retries reject changed destinations and bundled rule
+  identities. Start a new scan if a saved row lacks the required identity.
+- Duplicate JSON members invalidate saved inputs and watch baselines.
+  Repeated fresh cache keys produce a miss. Conflicting prior revisions
+  produce the same `ambiguous_prior` warning in either order.
+- History readers and retention checks share up to three helper threads.
+  Deletion still requires a fresh check of the file and its contents.
+- Automatic retention protects undated and incomplete records and
+  inconsistent summaries. Protected records can grow beyond 200 files.
+  See [storage and recovery](docs/privacy-retention.md).
+- Registry review now checks structured evidence, explicit subject
+  rosters and dated cohort fingerprints. See the
+  [offline comparison](docs/v0.22.0-integrity.md).
+
 ## [0.21.0](https://github.com/commit3296/adler/compare/v0.20.0...v0.21.0) - 2026-12-28
 
 ### Upgrade notes
@@ -609,6 +663,6 @@ Pass `&BTreeMap::new()` from callers that don't need custom headers.
 
 Initial public release.
 
-[Unreleased]: https://github.com/commit3296/adler/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/commit3296/adler/compare/v0.22.0...HEAD
 [0.2.0]: https://github.com/commit3296/adler/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/commit3296/adler/releases/tag/v0.1.0

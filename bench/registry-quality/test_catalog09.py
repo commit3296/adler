@@ -54,6 +54,15 @@ class CatalogReport(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unreviewed"):
             self.changed(catalog09.DIGESTS, lambda d: d.clear())
 
+    def test_same_total_constraint_transfer_is_rejected(self):
+        def transfer(census):
+            counts = census["cohorts"]["default"]["constraints"]
+            counts["none"] += 1
+            counts["compiled"] -= 1
+
+        with self.assertRaisesRegex(ValueError, "review disagrees"):
+            self.changed(catalog09.CENSUS, transfer)
+
     def test_aggregate_publication_is_insensitive_to_private_extensions(self):
         result = self.changed(catalog09.CENSUS, lambda d: d.update(example="PrivateMarker"))
         self.assertEqual(self.sections, result)
