@@ -20,6 +20,19 @@ def sample(n):
 
 
 class HistoryTests(unittest.TestCase):
+    def test_listener_skips_only_busy_ports_before_spawn(self):
+        with patch.object(h.socket, "socket") as socket:
+            sock = socket.return_value.__enter__.return_value
+            sock.bind.side_effect = [OSError(h.errno.EADDRINUSE, "busy"), None, PermissionError()]
+            sock.getsockname.return_value = ("127.0.0.1", 10001)
+            pool = iter(range(10000, 10004))
+            self.assertEqual(h.listener_port(pool), 10001)
+            with self.assertRaises(PermissionError):
+                h.listener_port(pool)
+            self.assertEqual(next(pool), 10003)
+            with self.assertRaises(OSError):
+                h.listener_port(pool)
+
     def test_compatibility(self):
         h.check_builds(builds())
         for name in h.VARIANTS:

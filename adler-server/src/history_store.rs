@@ -91,12 +91,46 @@ fn read_value(path: &Path) -> io::Result<Value> {
 pub(crate) fn decode(value: Value, id: &str) -> io::Result<Record> {
     phase!("validation");
     let has_summary = value.get("summary").is_some();
-    let mut record = validate(value, id)?;
+    Ok(refresh(validate(value, id)?, has_summary))
+}
+
+fn refresh(mut record: Record, has_summary: bool) -> Record {
     let original = record.scan.summary;
     record.scan.refresh_derived_fields();
-    let actual = record.scan.summary;
-    record.scan.summary_mismatch = has_summary && original != actual;
-    Ok(record)
+    record.scan.summary_mismatch = has_summary && original != record.scan.summary;
+    record
+}
+
+/// Only exact bytes from our typed writer can skip the intermediate JSON
+/// tree. Recheck the filename and all scalar invariants even on a match.
+fn known_native(bytes: &[u8], id: &str) -> Option<Record> {
+    if !bytes.starts_with(b"{\n  \"schema_version\": ") || !crate::commit::native_write(bytes) {
+        return None;
+    }
+    let scan: PersistedScan = serde_json::from_slice(bytes).ok()?;
+    if scan.schema_version != PERSISTED_SCAN_SCHEMA_VERSION
+        || scan.scan_id.as_str() != id
+        || scan.username.trim().is_empty()
+        || scan.undated
+        || scan.interrupted
+    {
+        return None;
+    }
+    let timestamp = Timestamp::from_millisecond(i64::try_from(scan.created_at_ms).ok()?).ok()?;
+    Some(Record {
+        schema_version: Some(scan.schema_version),
+        started_at: Some(timestamp.to_string()),
+        scan,
+    })
+}
+
+fn read_record(path: &Path, id: &str) -> io::Result<Record> {
+    let bytes = fs::read(path)?;
+    phase!("json_decode");
+    if let Some(record) = known_native(&bytes, id) {
+        return Ok(refresh(record, true));
+    }
+    decode(parse_document(&bytes)?, id)
 }
 
 /// Return (recognized, native retention candidate) without opening or mutating files.
@@ -119,6 +153,11 @@ fn inspect_snapshot(id: &str, bytes: &[u8]) -> Option<(PersistedScan, bool)> {
     if !valid_id(id) {
         return None;
     }
+    if let Some(record) = known_native(bytes, id) {
+        let mut scan = record.scan;
+        let eligible = complete_snapshot(&mut scan);
+        return Some((scan, eligible));
+    }
     let value = parse_document(bytes).ok()?;
     // Native snapshots are written after completion. Execution metadata belongs
     // to other projections, which may describe interrupted work.
@@ -129,10 +168,14 @@ fn inspect_snapshot(id: &str, bytes: &[u8]) -> Option<(PersistedScan, bool)> {
     let eligible = !projected
         && !scan.undated
         && serde_json::from_slice::<PersistedScan>(bytes).is_ok()
-        && adler_core::integrity::normalize(&mut scan.outcomes, false).is_none()
-        && scan.summary == crate::Summary::from_outcomes(&scan.outcomes)
-        && scan.validated_execution().status == crate::ExecutionStatus::Finished;
+        && complete_snapshot(&mut scan);
     Some((scan, eligible))
+}
+
+fn complete_snapshot(scan: &mut PersistedScan) -> bool {
+    adler_core::integrity::normalize(&mut scan.outcomes, false).is_none()
+        && scan.summary == crate::Summary::from_outcomes(&scan.outcomes)
+        && scan.validated_execution().status == crate::ExecutionStatus::Finished
 }
 
 /// Older readers understand `other` but reject new reason variants. Only
@@ -202,9 +245,12 @@ fn imported_interruption(value: &Value) -> io::Result<bool> {
             )?;
         }
     }
-    for phase in [value.get("status"), value.pointer("/execution/status")]
-        .into_iter()
-        .flatten()
+    for phase in [
+        value.get("status"),
+        value.get("execution").and_then(|e| e.get("status")),
+    ]
+    .into_iter()
+    .flatten()
     {
         match phase.as_str() {
             Some("interrupted" | "cancelled") => record(true)?,
@@ -304,7 +350,7 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
 /// # Errors
 /// Returns an I/O or validation error for missing, unreadable or invalid scans.
 pub fn read_scan(dir: &Path, id: &str) -> io::Result<PersistedScan> {
-    decode(read_value(&checked_path(dir, id)?.0)?, id).map(|record| record.scan)
+    read_record(&checked_path(dir, id)?.0, id).map(|record| record.scan)
 }
 
 /// Shared eligibility policy for report timelines and private replay.
@@ -460,7 +506,7 @@ fn project_batch<T: Send>(
                 } else {
                     None
                 };
-                decode(read_value(&path)?, id).map(project)
+                read_record(&path, id).map(project)
             });
             match result {
                 Ok(Some(row)) => rows.push(row),
@@ -593,6 +639,46 @@ mod tests {
             assert_eq!(row.revision, single.revision());
             assert_eq!(row.execution, single.execution());
         }
+    }
+
+    #[test]
+    fn native_projection_rechecks_identity_contents_and_eligibility() {
+        let dir = tempfile::tempdir().unwrap();
+        let scan: PersistedScan = serde_json::from_value(json!({
+            "schema_version":PERSISTED_SCAN_SCHEMA_VERSION, "scan_id":"local",
+            "username":"fixture", "site_count":1, "created_at_ms":1,
+            "summary":{"found":1,"not_found":0,"uncertain":0},
+            "outcomes":[{"site":"Sample","url":"https://example.invalid",
+                "kind":"found","elapsed_ms":1}], "elapsed_ms":1,
+        }))
+        .unwrap();
+        crate::commit::publish_native(dir.path(), &scan, true).unwrap();
+        let path = dir.path().join("local.json");
+        let bytes = fs::read(&path).unwrap();
+        let direct = read_record(&path, "local").unwrap();
+        let checked = decode(parse_document(&bytes).unwrap(), "local").unwrap();
+        assert_eq!(direct.started_at, checked.started_at);
+        assert_eq!(direct.scan.revision(), checked.scan.revision());
+        assert_eq!(classify_snapshot("local", &bytes), (true, true));
+        assert!(read_record(&path, "other").is_err());
+        assert_eq!(classify_snapshot("other", &bytes), (false, false));
+
+        let original = String::from_utf8(bytes).unwrap();
+        let partial = original.replace(r#""site_count": 1"#, r#""site_count": 2"#);
+        fs::write(&path, &partial).unwrap();
+        assert_eq!(read_record(&path, "local").unwrap().scan.site_count, 2);
+        assert_eq!(
+            classify_snapshot("local", partial.as_bytes()),
+            (true, false)
+        );
+
+        let duplicate = original.replacen(r#""site":"#, r#""x":1,"\u0078":2,"site":"#, 1);
+        fs::write(&path, &duplicate).unwrap();
+        assert!(read_record(&path, "local").is_err());
+        assert_eq!(
+            classify_snapshot("local", duplicate.as_bytes()),
+            (false, false)
+        );
     }
 
     #[test]

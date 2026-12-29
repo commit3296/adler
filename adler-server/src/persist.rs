@@ -935,7 +935,7 @@ async fn write_scan(dir: &Path, mut scan: PersistedScan, create: bool) -> Result
             }
             crate::commit::publish(&dir, &scan.scan_id, &document, create)
         } else {
-            crate::commit::publish(&dir, &scan.scan_id, &scan, create)
+            crate::commit::publish_native(&dir, &scan, create)
         }
     })
     .await
@@ -986,7 +986,11 @@ pub(crate) async fn load_all(dir: &Path) -> Vec<PersistedScan> {
 
 /// Keep the same deterministic order for listings and retention, including ties.
 pub(crate) fn history_key(created_at_ms: u64, id: &ScanId) -> (std::cmp::Reverse<u64>, &str) {
-    (std::cmp::Reverse(created_at_ms), id.as_str())
+    history_order(created_at_ms, id.as_str())
+}
+
+fn history_order(created_at_ms: u64, id: &str) -> (std::cmp::Reverse<u64>, &str) {
+    (std::cmp::Reverse(created_at_ms), id)
 }
 
 type Fingerprint = [u8; 32];
@@ -1070,38 +1074,52 @@ impl Candidate {
 /// still avoid reading file bodies altogether. Never retain payload bytes
 /// across iterations or derive a deletion path from a record.
 fn expired_paths(dir: &Path, keep_newest: usize) -> std::io::Result<Vec<Candidate>> {
-    let mut paths = Vec::new();
+    // A normal save reaches the limit or exceeds it by one. At the limit
+    // there is no need to allocate a full path for each directory entry.
+    let mut names = Vec::with_capacity(keep_newest.min(MAX_PERSISTED_SCANS) + 1);
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
-        let path = entry.path();
-        if path.extension().is_some_and(|ext| ext == "json") && entry.file_type()?.is_file() {
-            paths.push(path);
+        let name = PathBuf::from(entry.file_name());
+        if name.extension().is_some_and(|ext| ext == "json") && entry.file_type()?.is_file() {
+            names.push(name);
         }
     }
-    if paths.len() <= keep_newest {
+    if names.len() <= keep_newest {
         return Ok(Vec::new());
     }
-    let mut scans = Vec::new();
-    for path in paths {
-        let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
+    let mut scans = Vec::with_capacity(names.len().min(MAX_PERSISTED_SCANS + 1));
+    let mut path = dir.to_owned();
+    for name in &names {
+        let Some(id) = name.file_stem().and_then(|s| s.to_str()) else {
             continue;
         };
-        if !std::fs::symlink_metadata(&path)?.is_file() {
-            continue;
+        path.push(name);
+        if std::fs::symlink_metadata(&path)?.is_file() {
+            let bytes = std::fs::read(&path)?;
+            let digest = fingerprint(id, &bytes);
+            if let Some(time) = validated_timestamp(id, &bytes, digest) {
+                scans.push((history_order(time, id), name, digest));
+            }
         }
-        let bytes = std::fs::read(&path)?;
-        let digest = fingerprint(id, &bytes);
-        if let Some(time) = validated_timestamp(id, &bytes, digest) {
-            scans.push(Candidate {
-                id: ScanId::from(id.to_owned()),
-                time,
-                path,
-                digest,
-            });
-        }
+        path.pop();
     }
-    scans.sort_unstable_by(|a, b| history_key(a.time, &a.id).cmp(&history_key(b.time, &b.id)));
-    Ok(scans.into_iter().skip(keep_newest).collect())
+    if scans.len() <= keep_newest {
+        return Ok(Vec::new());
+    }
+    // Keepers need no relative ordering. Preserve deterministic deletion
+    // order for the expired suffix, even if an individual removal fails.
+    scans.select_nth_unstable_by_key(keep_newest, |scan| scan.0);
+    scans[keep_newest..].sort_unstable_by_key(|scan| scan.0);
+    Ok(scans
+        .into_iter()
+        .skip(keep_newest)
+        .map(|((std::cmp::Reverse(time), id), name, digest)| Candidate {
+            id: ScanId::from(id.to_owned()),
+            time,
+            path: dir.join(name),
+            digest,
+        })
+        .collect())
 }
 
 /// Distinguish maintenance failure from a successful save that evicted
@@ -2419,6 +2437,26 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[tokio::test]
+    async fn retention_matches_history_order_across_the_capacity_boundary() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        for (id, time) in [("z", 1), ("a-1", 2), ("a", 2), ("latest", 3), ("a.b", 2)] {
+            save(dir, &sample(id, time)).await.unwrap();
+        }
+        fs::write(dir.join("invalid.json"), b"{").await.unwrap();
+        let order = ["latest", "a", "a-1", "a.b", "z"];
+        for keep in 0..=order.len() {
+            let expired = expired_paths(dir, keep).unwrap();
+            assert_eq!(expired.len(), order.len() - keep);
+            for (candidate, id) in expired.iter().zip(&order[keep..]) {
+                assert_eq!(candidate.id.as_str(), *id);
+                assert_eq!(candidate.path, dir.join(format!("{id}.json")));
+            }
+        }
+        assert!(expired_paths(dir, usize::MAX).unwrap().is_empty());
     }
 
     #[tokio::test]
