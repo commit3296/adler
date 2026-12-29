@@ -17,21 +17,20 @@ modern terminal UX, AI-agent-ready surface.
 
 ## Now
 
-The [v0.21.0 release](https://github.com/commit3296/adler/releases/tag/v0.21.0)
-adds uncertainty reasons, execution counts, stricter history interpretation
-and a [reproducible quality report](https://adler-docs.pages.dev/quality/).
-See the [upgrade guide](https://adler-docs.pages.dev/upgrade-021/) and
-[release notes](CHANGELOG.md).
+The [v0.22.0 release](https://github.com/commit3296/adler/releases/tag/v0.22.0)
+adds coverage previews, safeguards for saved records and private report
+schema 6. See the [upgrade guide](https://adler-docs.pages.dev/upgrade-022/)
+and [release notes](CHANGELOG.md).
 
-The v0.21.0 workspace contains four crates.
+The v0.22.0 workspace contains four crates.
 
 - **`adler-core`** owns the registry, scan engine, evidence, confidence
   scoring, identity clusters and investigation reports. The base registry
   has 1,837 enabled and 63 disabled entries. The WhatsMyName supplement
   has 673 enabled and 2 disabled entries. These are pre-merge counts.
   Removing 264 overlaps leaves 2,246 enabled entries. Default filters list
-  2,213 in v0.18.0 and 2,205 from v0.19.0 through v0.21.0.
-  In v0.21.0, policy blocks 645 default entries before input-specific
+  2,213 in v0.18.0 and 2,205 from v0.19.0 through v0.22.0.
+  In v0.22.0, policy blocks 645 default entries before input-specific
   checks, leaving at most 1,560 eligible. MCP defaults to the base list.
   See [registry health baselines](docs/registry-health-baselines.md)
   for dated measurements and their limitations.
@@ -54,7 +53,7 @@ Version 0.17 moves both persisted scans and investigation reports from
 schema 3 to 5. Keep legacy data readable and document new enum variants
 in the [changelog](CHANGELOG.md) before publishing.
 
-## Next
+## Release checks
 
 The [v0.22.0 roadmap](docs/v0.22.0-roadmap.md) prioritizes reliable
 catalog boundaries, saved decisions and measurable registry quality.
@@ -66,7 +65,8 @@ observation to its input. [Stage 09](docs/v0.22.0-stage09.md) freezes 120 synthe
 observations from 40 fictional directories. [Stage 10](docs/v0.22.0-stage10.md)
 found no decision regressions or evidence of higher accuracy.
 [Stage 11](docs/v0.22.0-stage11.md) prepares a versioned quality preview.
-[Stage 12](docs/v0.22.0-rc.1.md) is in rehearsal. Publication remains on hold.
+[Stage 12](docs/v0.22.0-rc.1.md) requires native builds and a new
+history benchmark on the stable commit. See the [release decision](https://github.com/commit3296/adler/pull/236).
 
 - [Core and retention audit](docs/v0.22.0-core-audit.md)
 - [Catalog scope across clients](docs/v0.22.0-scope-audit.md)

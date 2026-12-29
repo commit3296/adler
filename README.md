@@ -24,7 +24,7 @@ public profiles in the CLI or web UI, inspect evidence behind uncertain
 results and export reports. Integrations include a Rust library, an HTTP
 API and a Model Context Protocol (MCP) server.
 
-Adler v0.21.0 lists 2,205 [registry entries](#site-registry) by default.
+Adler v0.22.0 lists 2,205 [registry entries](#site-registry) by default.
 Policy checks block 645 of these entries before dispatch. Availability varies by site. A matching username alone
 cannot establish who owns a profile.
 
@@ -45,7 +45,7 @@ and [Maigret and visual reports](https://adler-docs.pages.dev/alternatives/maigr
 
 ## Check coverage without a scan
 
-In the v0.22.0 development build, run `adler --coverage` for English,
+Run `adler --coverage` for English,
 `adler --coverage ru` for Russian or `adler --coverage --format json`
 for aggregate counts. Web offers **Preview coverage** in advanced
 filters. MCP exposes `catalog_coverage`. No username is needed.
@@ -150,7 +150,7 @@ transparency log). The signature (`.sig`) and certificate (`.pem`) are
 uploaded alongside each archive on the release page.
 
 ```bash
-TAG=v0.21.0                                  # or whichever release
+TAG=v0.22.0                                  # or whichever release
 ARCHIVE=adler-x86_64-unknown-linux-gnu.tar.gz
 
 # Pull the archive + its signature + certificate from the release.

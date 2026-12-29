@@ -9,9 +9,16 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+## [0.22.0](https://github.com/commit3296/adler/compare/v0.21.0...v0.22.0) - 2026-12-29
+
+### Upgrade notes
+
+- Read the [upgrade and rollback guide](https://adler-docs.pages.dev/upgrade-022/)
+  before updating saved history, private report readers or MCP clients.
+
 ### Added
 
-- [Quality preview](docs/v0.22.0-stage11.md) with review backlog,
+- [Quality report](docs/v0.22.0-stage11.md) with review backlog,
   evidence expiry, selection counts and paired offline results.
 
 - [Paired offline evaluation](docs/v0.22.0-stage10.md) reports decision
@@ -47,6 +54,8 @@ pre-1.0 bump rules.
 - Duplicate JSON members invalidate saved inputs and watch baselines.
   Repeated fresh cache keys produce a miss. Conflicting prior revisions
   produce the same `ambiguous_prior` warning in either order.
+- History readers and retention checks share up to three helper threads.
+  Deletion still requires a fresh check of the file and its contents.
 - Automatic retention protects undated and incomplete records and
   inconsistent summaries. Protected records can grow beyond 200 files.
   See [storage and recovery](docs/privacy-retention.md).
@@ -654,6 +663,6 @@ Pass `&BTreeMap::new()` from callers that don't need custom headers.
 
 Initial public release.
 
-[Unreleased]: https://github.com/commit3296/adler/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/commit3296/adler/compare/v0.22.0...HEAD
 [0.2.0]: https://github.com/commit3296/adler/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/commit3296/adler/releases/tag/v0.1.0
