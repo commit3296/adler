@@ -1,0 +1,130 @@
+{
+  "as_of": "2026-12-29",
+  "binary_sha256": "647488794dc26fcca27f5675d67d8a7fe32a754e538236ab17cc6c0d6bac9cf9",
+  "cache": {
+    "identical": {
+      "kind": "found",
+      "origin": "reused",
+      "requests": 0
+    },
+    "negative_first": {
+      "kind": "found",
+      "origin": "reused",
+      "requests": 0
+    },
+    "no_cache": {
+      "kind": "not_found",
+      "origin": "fresh",
+      "requests": 1
+    },
+    "positive_first": {
+      "kind": "not_found",
+      "origin": "reused",
+      "requests": 0
+    },
+    "seed_200": {
+      "kind": "found",
+      "origin": "fresh",
+      "requests": 1
+    },
+    "seed_404": {
+      "kind": "not_found",
+      "origin": "fresh",
+      "requests": 1
+    },
+    "third_repeat": {
+      "kind": "found",
+      "origin": "reused",
+      "requests": 0
+    },
+    "warm": {
+      "kind": "found",
+      "origin": "reused",
+      "requests": 0
+    }
+  },
+  "history": {
+    "complete": 1,
+    "epoch": 1,
+    "found": "found",
+    "found_then_not_found": "not_found",
+    "not_found_then_found": "found",
+    "partial": 1,
+    "prior_a": [],
+    "prior_ab": [],
+    "prior_b": [
+      "rule_changed"
+    ],
+    "prior_ba": [
+      "rule_changed"
+    ],
+    "undated": 1,
+    "wrong_summary": 1,
+    "zero": 1
+  },
+  "inputs": {
+    "bench/registry-quality/cohort06.json": "29057bbbb7492181a4d0332a28c4048f4d2791d7711f5af29fd3928aa52b03e2",
+    "docs/evidence/v0.21.0/stage06.json": "3130c008c08bf7a95531635b2da48299b689310c031e78b6552e72ca4c9e2b53",
+    "docs/evidence/v0.21.0/stage07/candidate.json": "06485764e6f73b1bab0a60badb2a61cfc910dd652bd9f61422fd2a3600fb0256",
+    "docs/evidence/v0.22.0/catalog_scope.py": "0d4b3a607cbb3616c9a1f91313d22e6e81142a6a91478c73ae41ec52d26567be",
+    "docs/evidence/v0.22.0/scope-v0.21.0.json": "b27007ca7c28d2d058012b08df1a4a83622f19fcbeb0205eb0d44df152c5cd37",
+    "scripts/audit22.py": "516fd8e60235a34759ad1ce72934013f1346ef04d347efab60dd95c87407e18a",
+    "scripts/audit22_cache.py": "b48550b3ea96fd2c3ec678f979928872877f91511bcdd83c22970c38fbaa4fd0",
+    "scripts/audit22_legacy.py": "4c4cb8d76061ddc53c6cf6baaacaa3478d125180a19f8f4d88c9b8955912d1d8",
+    "scripts/audit_saved_reports.py": "31305cb799bb6f04fced0607fccb2da685ea9d95fe38b8cca0fb78cb705543b5"
+  },
+  "legacy": {
+    "evidence": {
+      "blank": "current",
+      "valid": "current"
+    },
+    "projections": {
+      "distinct_revisions": 40,
+      "real_accepted": 40,
+      "schema": 10,
+      "stale_accepted": 40,
+      "undated": 30
+    }
+  },
+  "rustc": "1.101.0 (4fe83d837 2026-12-22)",
+  "scope": {
+    "cases": {
+      "base_only": {
+        "cli": 1821,
+        "cli_missing_in_mcp": 0,
+        "mcp": 1821,
+        "mcp_matches_cli": true,
+        "mcp_outside_cli": 0,
+        "web": 1821,
+        "web_matches_cli": true
+      },
+      "default": {
+        "cli": 2205,
+        "cli_missing_in_mcp": 384,
+        "mcp": 1821,
+        "mcp_matches_cli": false,
+        "mcp_outside_cli": 0,
+        "web": 2205,
+        "web_matches_cli": true
+      },
+      "private_fixture": {
+        "cli": 1,
+        "cli_missing_in_mcp": 1,
+        "mcp": 1821,
+        "mcp_matches_cli": false,
+        "mcp_outside_cli": 1821,
+        "web": 1,
+        "web_matches_cli": true
+      }
+    },
+    "version": "adler 0.21.0"
+  },
+  "source": "9c74fe829fe28e458b1ece1ad9bcd42f5d514952",
+  "suite": "integrity-v0.22.0-stage01",
+  "version": [
+    "adler 0.21.0",
+    "commit:   9c74fe829fe2",
+    "target:   aarch64-apple-darwin",
+    "features: impersonate"
+  ]
+}
