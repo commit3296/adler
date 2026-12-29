@@ -100,9 +100,17 @@ preserved. Expiry limits reuse. For immediate deletion use
 
 ## Retention
 
-The web persistence layer keeps a bounded local history and prunes older
-scan JSON files on save. Treat the scan directory as operator-owned
-local data: move or delete it when a case ends, and use a temporary
+On save, Web keeps the newest 200 eligible scans. Automatic pruning and
+cleanup previews exclude undated records, incomplete or interrupted scopes,
+mismatched summaries, conflicting rows and unreadable or unsupported files.
+A known Unix epoch is a valid date. An explicit `undated: true` with a zero
+placeholder stays outside chronology and pruning.
+
+Protected files do not count toward the limit, so disk usage can grow.
+After stopping writers, back up the directory and move preserved imports
+to a separate private archive. To recover an import, restore a verified
+original into a fresh `--scans-dir` and inspect it there. Keep unknown
+dates and missing results intact. Use a temporary
 `XDG_CACHE_HOME` for short-lived investigations. Markdown, JSON and HTML
 reports are not pruned by Adler because they are ordinary files wherever
 the operator redirects stdout.

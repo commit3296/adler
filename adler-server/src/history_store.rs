@@ -78,10 +78,14 @@ fn checked_path(dir: &Path, id: &str) -> io::Result<(PathBuf, u64)> {
     Ok((path, metadata.len()))
 }
 
+pub(crate) fn parse_document(bytes: &[u8]) -> io::Result<Value> {
+    adler_core::integrity::parse_document(bytes).map_err(|_| invalid("invalid saved scan JSON"))
+}
+
 fn read_value(path: &Path) -> io::Result<Value> {
     let bytes = fs::read(path)?;
     phase!("json_decode");
-    serde_json::from_slice(&bytes).map_err(|e| invalid(format!("invalid saved scan JSON: {e}")))
+    parse_document(&bytes)
 }
 
 pub(crate) fn decode(value: Value, id: &str) -> io::Result<Record> {
@@ -91,36 +95,44 @@ pub(crate) fn decode(value: Value, id: &str) -> io::Result<Record> {
     let original = record.scan.summary;
     record.scan.refresh_derived_fields();
     let actual = record.scan.summary;
-    record.scan.summary_mismatch = has_summary
-        && (original.found, original.not_found, original.uncertain)
-            != (actual.found, actual.not_found, actual.uncertain);
+    record.scan.summary_mismatch = has_summary && original != actual;
     Ok(record)
 }
 
 /// Return (recognized, native retention candidate) without opening or mutating files.
 #[must_use]
 pub fn classify_snapshot(id: &str, bytes: &[u8]) -> (bool, bool) {
-    if retention_key_bytes(id, bytes).is_some() {
-        return (true, true);
+    match inspect_snapshot(id, bytes) {
+        Some((_, eligible)) => (true, eligible),
+        None => (false, false),
     }
-    let recognized = valid_id(id)
-        && serde_json::from_slice(bytes).is_ok_and(|value| validate(value, id).is_ok());
-    (recognized, false)
 }
 
-/// Retention requires the original complete native shape as well as the
-/// current read contract. Never select a legacy import by normalizing it.
 pub(crate) fn retention_key_bytes(id: &str, bytes: &[u8]) -> Option<(u64, crate::ScanId)> {
+    let (scan, eligible) = inspect_snapshot(id, bytes)?;
+    eligible.then_some((scan.created_at_ms, scan.scan_id))
+}
+
+/// Never promote an import into the retention pool by filling legacy defaults.
+/// Recompute only the fields used for eligibility, without building clusters.
+fn inspect_snapshot(id: &str, bytes: &[u8]) -> Option<(PersistedScan, bool)> {
     if !valid_id(id) {
         return None;
     }
-    // Strict native deserialization also rejects duplicate fields.
-    serde_json::from_slice::<PersistedScan>(bytes).ok()?;
-    let mut scan = validate(serde_json::from_slice(bytes).ok()?, id).ok()?.scan;
-    if adler_core::integrity::normalize(&mut scan.outcomes, false).is_some() {
-        return None;
-    }
-    Some((scan.created_at_ms, scan.scan_id))
+    let value = parse_document(bytes).ok()?;
+    // Native snapshots are written after completion. Execution metadata belongs
+    // to other projections, which may describe interrupted work.
+    let projected = ["execution", "status", "interrupted", "cancelled"]
+        .iter()
+        .any(|field| value.get(field).is_some());
+    let mut scan = validate(value, id).ok()?.scan;
+    let eligible = !projected
+        && !scan.undated
+        && serde_json::from_slice::<PersistedScan>(bytes).is_ok()
+        && adler_core::integrity::normalize(&mut scan.outcomes, false).is_none()
+        && scan.summary == crate::Summary::from_outcomes(&scan.outcomes)
+        && scan.validated_execution().status == crate::ExecutionStatus::Finished;
+    Some((scan, eligible))
 }
 
 /// Older readers understand `other` but reject new reason variants. Only
@@ -194,7 +206,8 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
 
     // Early MCP exports used id / started_at and omitted derived totals.
     let legacy = schema_version.unwrap_or(1) <= 2;
-    let started_at = if let Some(ms) = value.get("created_at_ms") {
+    let has_started_at = value.get("started_at").is_some();
+    let mut started_at = if let Some(ms) = value.get("created_at_ms") {
         let timestamp = ms
             .as_i64()
             .and_then(|v| Timestamp::from_millisecond(v).ok())
@@ -236,6 +249,12 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
     let mut scan: PersistedScan =
         serde_json::from_value(value).map_err(|e| invalid(format!("invalid saved scan: {e}")))?;
     phase!("validation");
+    if scan.undated {
+        if scan.created_at_ms != 0 || has_started_at {
+            return Err(invalid("undated scan has an observation time"));
+        }
+        started_at = None;
+    }
     scan.undated = started_at.is_none();
     if scan.username.trim().is_empty() {
         return Err(invalid("empty scan username"));

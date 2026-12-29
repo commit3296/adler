@@ -65,7 +65,7 @@ fn read(dir: &Path, id: &str) -> io::Result<(Input, PersistedScan)> {
         return Err(invalid("expected regular history input"));
     }
     let bytes = fs::read(path)?;
-    let scan = history_store::decode(serde_json::from_slice(&bytes)?, id)?.scan;
+    let scan = history_store::decode(history_store::parse_document(&bytes)?, id)?.scan;
     let input = Input {
         id: id.to_owned(),
         revision: scan.revision(),
@@ -172,5 +172,82 @@ impl Manifest {
             return Err(invalid("incomplete replay: report digest mismatch"));
         }
         Ok(report)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ORIGINAL: &str = r#"{"scan_id":"case","username":"fixture","created_at_ms":123,"extra":{"kept":true},"outcomes":[{"site":"Example","url":"https://example.invalid/fixture","kind":"found","elapsed_ms":1}]}"#;
+
+    #[test]
+    fn ambiguous_documents_cannot_supply_targets_neighbors_or_exact_replays() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let path = root.join("case.json");
+        fs::write(&path, ORIGINAL).unwrap();
+        fs::write(
+            root.join("next.json"),
+            ORIGINAL.replace("case", "next").replace("123", "456"),
+        )
+        .unwrap();
+        let (_, manifest) = capture(root, "case").unwrap();
+        manifest.replay(root).unwrap();
+        let (_, later) = capture(root, "next").unwrap();
+        assert_eq!(later.prior.len(), 1);
+        let (_, original) = history_store::read_document(root, "case").unwrap();
+        assert_eq!(original["extra"]["kept"], true);
+
+        for fields in [
+            r#""kind":"not_found","kind":"found""#,
+            r#""kind":"found","kind":"not_found""#,
+            r#""kind":"found","provenance":null,"provenance":null"#,
+            r#""kind":"uncertain","reason":{"other":"a","other":"b"}"#,
+            r#""kind":"found","extension":{"sensitive":0,"sensitive":1}"#,
+        ] {
+            let text = ORIGINAL.replace(r#""kind":"found""#, fields);
+            fs::write(&path, &text).unwrap();
+            let err = history_store::read_document(root, "case").unwrap_err();
+            assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+            assert!(!err.to_string().contains("sensitive"));
+            assert!(history_store::read_scan(root, "case").is_err());
+            assert_eq!(
+                history_store::classify_snapshot("case", text.as_bytes()),
+                (false, false)
+            );
+            assert!(capture(root, "case").is_err());
+            assert!(manifest.replay(root).is_err());
+            assert!(later.replay(root).is_err());
+            let (_, clean) = capture(root, "next").unwrap();
+            assert_eq!(clean.skipped(), 1);
+            assert_eq!(clean.prior, Vec::<Input>::new());
+            assert_eq!(history_store::read_history(root).unwrap().skipped, 1);
+            assert_eq!(fs::read_to_string(&path).unwrap(), text);
+        }
+    }
+
+    #[test]
+    fn repeated_scan_ids_and_manifest_fields_are_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("case.json");
+        fs::write(&path, ORIGINAL).unwrap();
+        let (_, manifest) = capture(dir.path(), "case").unwrap();
+        let manifest = serde_json::to_string(&manifest).unwrap();
+        for duplicate in [
+            r#""id":"other","id":"case""#,
+            r#""id":"case","\u0069d":"other""#,
+        ] {
+            let text = manifest.replace(r#""id":"case""#, duplicate);
+            assert!(serde_json::from_str::<Manifest>(&text).is_err());
+        }
+        for duplicate in [
+            r#""scan_id":"other","scan_id":"case""#,
+            r#""scan_id":"case","scan_\u0069d":"other""#,
+        ] {
+            let text = ORIGINAL.replace(r#""scan_id":"case""#, duplicate);
+            fs::write(&path, text).unwrap();
+            assert!(history_store::read_scan(dir.path(), "case").is_err());
+        }
     }
 }

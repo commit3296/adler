@@ -217,14 +217,19 @@ fn load_watch_snapshot(path: &std::path::Path) -> Result<Option<Vec<CheckOutcome
         Err(e) => return Err(e.into()),
         Ok(meta) => anyhow::ensure!(meta.is_file(), "expected a regular watch snapshot"),
     }
-    let mut rows: Vec<CheckOutcome> = serde_json::from_slice(&std::fs::read(path)?)
+    parse_watch_snapshot(&std::fs::read(path)?).map(Some)
+}
+
+pub(crate) fn parse_watch_snapshot(bytes: &[u8]) -> Result<Vec<CheckOutcome>> {
+    let mut rows: Vec<CheckOutcome> = adler_core::integrity::parse_document(bytes)
+        .and_then(serde_json::from_value)
         .context("invalid watch baseline, repair or move it before retrying")?;
     anyhow::ensure!(
         adler_core::integrity::normalize(&mut rows, true).is_none()
             && rows.iter().all(|row| row.kind.is_found()),
         "invalid watch baseline verdict"
     );
-    Ok(Some(rows))
+    Ok(rows)
 }
 
 /// Keep the sidecar across replacements so concurrent writers lock the same file.
@@ -895,6 +900,20 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         std::fs::create_dir(&path).unwrap();
         assert!(update_watch(&path, &[]).is_err());
+    }
+
+    #[test]
+    fn duplicate_extension_in_watch_baseline_never_changes_the_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("watch.json");
+        let row = outcome("Example", MatchKind::Found);
+        let baseline = serde_json::to_string(&[row]).unwrap();
+        let extension = baseline.replacen('{', r#"{"extra":{"private":1},"#, 1);
+        assert!(parse_watch_snapshot(extension.as_bytes()).is_ok());
+        let ambiguous = extension.replace(r#""private":1"#, r#""private":1,"private":2"#);
+        std::fs::write(&path, &ambiguous).unwrap();
+        assert!(update_watch(&path, &[]).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), ambiguous);
     }
 
     #[test]

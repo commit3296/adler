@@ -1,4 +1,8 @@
 //! Read-time interpretation of saved verdicts. Offsets are zero-based.
+mod document;
+pub(crate) use document::CheckedValue;
+pub use document::parse_document;
+
 use crate::{CheckOutcome, MatchKind, UncertainReason};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -37,6 +41,8 @@ pub enum IssueKind {
     InvalidReason,
     /// A previous rule cannot corroborate this one.
     RuleChanged,
+    /// The most recent prior scan supplied conflicting rule revisions.
+    AmbiguousPrior,
 }
 
 fn site_key(row: &CheckOutcome) -> (&'static str, &str) {

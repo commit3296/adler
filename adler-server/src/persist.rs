@@ -23,9 +23,8 @@ use tokio::fs;
 use crate::error::{Error, Result};
 use crate::scan::{FinishedScan, ScanId, Summary};
 
-/// Hard cap on how many scans we keep on disk. Beyond this, oldest
-/// (by `created_at_ms`) get [`prune`]d on the next save. Picked to be
-/// large enough for any plausible human-driven OSINT session.
+/// Keep the newest eligible scans on save. Protected imports do not count
+/// toward this limit and require manual review.
 pub(crate) const MAX_PERSISTED_SCANS: usize = 200;
 /// Current on-disk schema version for [`PersistedScan`].
 pub(crate) const PERSISTED_SCAN_SCHEMA_VERSION: u16 = 5;
@@ -184,11 +183,14 @@ pub fn build_investigation_report(
     {
         for row in &prior.outcomes {
             if let Some(p) = &row.provenance {
-                let entry = previous
-                    .entry(&p.site_id)
-                    .or_insert_with(|| (timeline_key(prior), &p.rule_revision));
-                if entry.0 < timeline_key(prior) {
-                    *entry = (timeline_key(prior), &p.rule_revision);
+                let key = timeline_key(prior);
+                let revision = Some(&p.rule_revision);
+                let entry = previous.entry(&p.site_id).or_insert((key, revision));
+                if entry.0 < key {
+                    *entry = (key, revision);
+                } else if entry.0 == key && entry.1 != revision {
+                    // A conflict stays ambiguous until a newer observation.
+                    entry.1 = None;
                 }
             }
         }
@@ -203,27 +205,31 @@ pub fn build_investigation_report(
     report.summary_mismatch = scan.summary_mismatch;
     report.integrity = scan.integrity;
     for (index, row) in scan.outcomes.iter().enumerate() {
-        if row.provenance.as_ref().is_some_and(|p| {
-            previous
-                .get(&p.site_id)
-                .is_some_and(|(_, rev)| **rev != p.rule_revision)
-        }) {
-            report
-                .integrity
-                .get_or_insert_with(|| adler_core::integrity::Integrity {
-                    source_rows: scan.outcomes.len(),
-                    definite_sites: outcomes_by_site(&scan.outcomes)
-                        .values()
-                        .filter(|o| o.kind != MatchKind::Uncertain)
-                        .count(),
-                    issues: Vec::new(),
-                })
-                .issues
-                .push(adler_core::integrity::Issue {
-                    kind: adler_core::integrity::IssueKind::RuleChanged,
-                    offsets: vec![index],
-                });
-        }
+        use adler_core::integrity::IssueKind;
+        let Some(p) = &row.provenance else { continue };
+        let Some((_, prior)) = previous.get(&p.site_id) else {
+            continue;
+        };
+        let kind = match prior {
+            None => IssueKind::AmbiguousPrior,
+            Some(rev) if **rev != p.rule_revision => IssueKind::RuleChanged,
+            Some(_) => continue,
+        };
+        report
+            .integrity
+            .get_or_insert_with(|| adler_core::integrity::Integrity {
+                source_rows: scan.outcomes.len(),
+                definite_sites: outcomes_by_site(&scan.outcomes)
+                    .values()
+                    .filter(|o| o.kind != MatchKind::Uncertain)
+                    .count(),
+                issues: Vec::new(),
+            })
+            .issues
+            .push(adler_core::integrity::Issue {
+                kind,
+                offsets: vec![index],
+            });
     }
     report
 }
@@ -1827,6 +1833,117 @@ mod tests {
         assert_eq!(timeline.events[1].kind, TimelineEventKind::Disappeared);
     }
 
+    #[tokio::test]
+    async fn undated_projection_stays_outside_history_after_save_and_reimport() {
+        use crate::history_store::{decode, earlier, read_document, read_summaries};
+        use serde_json::json;
+
+        let tmp = TempDir::new().unwrap();
+        let mut legacy = json!(sample("legacy", 0));
+        legacy["schema_version"] = json!(2);
+        legacy.as_object_mut().unwrap().remove("created_at_ms");
+        let imported = decode(legacy, "legacy").unwrap().scan;
+        assert!(imported.undated);
+        create(tmp.path(), imported).await.unwrap();
+        let (record, mut projection) = read_document(tmp.path(), "legacy").unwrap();
+        assert_eq!(record.started_at, None);
+        assert_eq!(projection["undated"], true);
+        assert_eq!(projection["created_at_ms"], 0);
+        let (list, skipped) = read_summaries(tmp.path(), None).unwrap();
+        assert_eq!(skipped, 0);
+        assert_eq!(list[0].created_at_ms, None);
+        assert_eq!(list[0].started_at, None);
+
+        projection["schema_version"] = json!(5);
+        let undated = decode(projection.clone(), "legacy").unwrap().scan;
+        let dated = sample("dated", 1);
+        assert!(!earlier(&undated, &dated));
+        assert_eq!(
+            build_investigation_report(undated.clone(), std::slice::from_ref(&dated))
+                .timeline
+                .len(),
+            0
+        );
+        assert_eq!(
+            build_investigation_report(dated.clone(), &[undated]),
+            build_investigation_report(dated.clone(), &[])
+        );
+        create(tmp.path(), dated.clone()).await.unwrap();
+        for id in ["dated", "legacy"] {
+            let (_, manifest) = crate::replay::capture(tmp.path(), id).unwrap();
+            assert_eq!(json!(manifest)["prior"], json!([]));
+            assert_eq!(json!(manifest)["excluded"]["undated"], 1);
+        }
+        projection["created_at_ms"] = json!(1);
+        assert!(decode(projection.clone(), "legacy").is_err());
+        projection["created_at_ms"] = json!(0);
+        projection["started_at"] = json!("1970-01-01T00:00:00Z");
+        assert!(decode(projection, "legacy").is_err());
+        let epoch = decode(json!(sample("epoch", 0)), "epoch").unwrap();
+        assert!(epoch.started_at.is_some());
+        assert!(earlier(&epoch.scan, &dated));
+    }
+
+    #[test]
+    fn latest_prior_revision_conflict_is_order_independent_and_stops_support() {
+        use adler_core::integrity::IssueKind;
+        let row = |revision: &str| {
+            let mut row = found_with_website("Example", "https://fixture.invalid");
+            row.provenance = Some(adler_core::provenance::RuleProvenance {
+                site_id: "stable".into(),
+                rule_revision: revision.into(),
+            });
+            row
+        };
+        let old = scan_with_outcomes("first", "alice", 1, vec![row("A")]);
+        let next = scan_with_outcomes("second", "alice", 2, vec![row("A")]);
+        let current = scan_with_outcomes("current", "alice", 4, vec![row("A")]);
+        let prior = |revisions: &[&str]| {
+            scan_with_outcomes(
+                "prior",
+                "alice",
+                3,
+                revisions.iter().map(|revision| row(revision)).collect(),
+            )
+        };
+        assert_eq!(
+            historical_consistency_counts(&current, &[old.clone(), next.clone()])["Example"],
+            2
+        );
+        let mut expected = None;
+        for revisions in [["A", "B"], ["B", "A"]] {
+            let conflict = prior(&revisions);
+            for scans in [
+                [old.clone(), next.clone(), conflict.clone()],
+                [old.clone(), conflict.clone(), next.clone()],
+                [next.clone(), old.clone(), conflict.clone()],
+                [next.clone(), conflict.clone(), old.clone()],
+                [conflict.clone(), old.clone(), next.clone()],
+                [conflict, next.clone(), old.clone()],
+            ] {
+                assert!(historical_consistency_counts(&current, &scans).is_empty());
+                let report = build_investigation_report(current.clone(), &scans);
+                let issues = &report.integrity.as_ref().unwrap().issues;
+                assert_eq!(issues.len(), 1);
+                assert_eq!(issues[0].kind, IssueKind::AmbiguousPrior);
+                assert_eq!(issues[0].offsets, [0]);
+                assert_eq!(expected.get_or_insert_with(|| report.clone()), &report);
+            }
+        }
+        for rows in [&["A"][..], &["A", "A"]] {
+            assert!(
+                build_investigation_report(current.clone(), &[prior(rows)])
+                    .integrity
+                    .is_none()
+            );
+        }
+        let changed = build_investigation_report(current, &[prior(&["B"])]);
+        assert_eq!(
+            changed.integrity.unwrap().issues[0].kind,
+            IssueKind::RuleChanged
+        );
+    }
+
     #[test]
     fn saved_identity_and_rule_comparability() {
         let mut row = outcome("Before", MatchKind::Found);
@@ -2213,15 +2330,80 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn prune_evicts_one_oldest_scan_at_capacity_plus_one() {
+    async fn prune_counts_only_complete_native_snapshots_and_preserves_survivor_digests() {
+        use crate::history_store::classify_snapshot;
+        use serde_json::json;
+        use std::fs;
+
         let tmp = TempDir::new().unwrap();
-        for id in 0..=MAX_PERSISTED_SCANS {
-            let scan = scan_with_outcomes(&id.to_string(), "fixture", id as u64, vec![]);
-            save(tmp.path(), &scan).await.unwrap();
+        let path = |id: &str| tmp.path().join(format!("{id}.json"));
+        let one = |id: &str, time| {
+            scan_with_outcomes(
+                id,
+                "fixture",
+                time,
+                vec![outcome("Example", MatchKind::Found)],
+            )
+        };
+        let mut survivors = BTreeMap::new();
+        for (id, field, value, recognized) in [
+            ("under", "site_count", json!(0), true),
+            ("over", "site_count", json!(100), true),
+            (
+                "broken",
+                "summary",
+                json!({"found":0,"not_found":1,"uncertain":0}),
+                true,
+            ),
+            ("future", "schema_version", json!(999), false),
+            ("unknown", "undated", json!(true), true),
+            (
+                "interrupted",
+                "execution",
+                json!({"status":"interrupted"}),
+                true,
+            ),
+            ("duplicate", "site_count", json!(1), false),
+            ("malformed", "site_count", json!(1), false),
+        ] {
+            let mut document = json!(one(id, 0));
+            document[field] = value;
+            let mut bytes = serde_json::to_vec(&document).unwrap();
+            if id == "duplicate" {
+                bytes.splice(1..1, br#""site_count":1,"#.iter().copied());
+            }
+            if id == "malformed" {
+                bytes.pop();
+            }
+            assert_eq!(classify_snapshot(id, &bytes), (recognized, false), "{id}");
+            fs::write(path(id), &bytes).unwrap();
+            survivors.insert(id.to_owned(), fingerprint(id, &bytes));
         }
-        assert_eq!(prune(tmp.path(), MAX_PERSISTED_SCANS).await, 1);
-        assert!(!tmp.path().join("0.json").exists());
-        assert_eq!(load_all(tmp.path()).await.len(), MAX_PERSISTED_SCANS);
+        for count in 1..=MAX_PERSISTED_SCANS + 1 {
+            let id = count.to_string();
+            create(tmp.path(), one(&id, count as u64)).await.unwrap();
+            let bytes = fs::read(path(&id)).unwrap();
+            assert_eq!(classify_snapshot(&id, &bytes), (true, true));
+            survivors.insert(id.clone(), fingerprint(&id, &bytes));
+            if count >= MAX_PERSISTED_SCANS - 1 {
+                let over = count > MAX_PERSISTED_SCANS;
+                assert_eq!(
+                    prune(tmp.path(), MAX_PERSISTED_SCANS).await,
+                    usize::from(over)
+                );
+                if over {
+                    assert!(!path("1").exists());
+                    survivors.remove("1");
+                }
+                for (id, digest) in &survivors {
+                    assert_eq!(
+                        fingerprint(id, &fs::read(path(id)).unwrap()),
+                        *digest,
+                        "{id}"
+                    );
+                }
+            }
+        }
     }
 
     #[tokio::test]

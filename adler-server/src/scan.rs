@@ -116,7 +116,7 @@ impl FinishedScan {
 }
 
 /// Verdict counts for a finished scan.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Summary {
     /// Sites where the account exists.
     pub found: usize,
