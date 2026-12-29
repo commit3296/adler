@@ -379,3 +379,11 @@ compact UTF-8 JSON in insertion order. The download includes hashes of
 the source files. The receipt binds the titles, notes, metrics and source
 digests. It changes when wording changes. Fixture equality is a separate
 requirement for comparing like populations. Do not combine cohort sizes.
+
+## Reviewed synthetic comparison for v0.22.0
+
+Run `python3 bench/registry-quality/holdout22.py --check` from the repository
+root to verify the [stage 09 freeze](../../docs/v0.22.0-stage09.md) and
+review receipts. This command regenerates the batches in memory without
+scoring or recording first use. Keep stage 06 as regression coverage.
+Do not tune thresholds on the frozen comparison.

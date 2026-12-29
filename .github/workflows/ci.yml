@@ -195,6 +195,9 @@ jobs:
       - name: Check input binding and reject stale observations
         run: python3 bench/registry-quality/lab08.py --check
 
+      - name: Verify stage 09 synthetic inputs and independent approval without scoring
+        run: python3 bench/registry-quality/holdout22.py --check
+
       - name: Reproduce aggregate quality preview
         run: |
           python3 bench/registry-quality/quality09.py --check --invariants "$RUNNER_TEMP/invariants.json"

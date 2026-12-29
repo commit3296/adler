@@ -1,0 +1,227 @@
+{
+  "batches": {
+    "accounting": {
+      "rows": 120,
+      "sha256": "48339584c8b8cbbe17bb28c125352965ddba680bf7161a6fe3159cb7c00c9872"
+    },
+    "primary": {
+      "rows": 120,
+      "sha256": "095c2b42e71fcf34f4dbb49404f788889572afff2851fcff0e32371029bd01d3"
+    },
+    "saved": {
+      "rows": 1080,
+      "sha256": "83a8c5717c5e5012836362bec2dce629ab958904e7914bd5a73af133ab400306"
+    }
+  },
+  "grouping": {
+    "shared": {
+      "parents": 0,
+      "payloads": 0,
+      "shapes": 7,
+      "signals": 0,
+      "templates": 0,
+      "usernames": 0
+    },
+    "shared_with_stage06": {
+      "parents": 0,
+      "payloads": 0,
+      "shapes": 7,
+      "signals": 0,
+      "templates": 0,
+      "usernames": 0
+    },
+    "splits": {
+      "development": {
+        "compatibility": {
+          "accounting": 60,
+          "saved": 540
+        },
+        "families": {
+          "both_body_kinds": {
+            "parents": 4,
+            "primary": 12,
+            "references": {
+              "absent": 4,
+              "indeterminate": 4,
+              "present": 4
+            },
+            "required": {
+              "found": 3,
+              "not_found": 3,
+              "uncertain": 6
+            }
+          },
+          "one_body_kind": {
+            "parents": 4,
+            "primary": 12,
+            "references": {
+              "absent": 4,
+              "indeterminate": 4,
+              "present": 4
+            },
+            "required": {
+              "found": 3,
+              "not_found": 3,
+              "uncertain": 6
+            }
+          },
+          "redirect": {
+            "parents": 4,
+            "primary": 12,
+            "references": {
+              "absent": 4,
+              "indeterminate": 4,
+              "present": 4
+            },
+            "required": {
+              "found": 3,
+              "not_found": 3,
+              "uncertain": 6
+            }
+          },
+          "status_only": {
+            "parents": 4,
+            "primary": 12,
+            "references": {
+              "absent": 4,
+              "indeterminate": 4,
+              "present": 4
+            },
+            "required": {
+              "found": 3,
+              "not_found": 3,
+              "uncertain": 6
+            }
+          },
+          "username": {
+            "parents": 4,
+            "primary": 12,
+            "references": {
+              "absent": 4,
+              "indeterminate": 4,
+              "present": 4
+            },
+            "required": {
+              "found": 3,
+              "not_found": 3,
+              "uncertain": 6
+            }
+          }
+        },
+        "unique": {
+          "parents": 20,
+          "payloads": 60,
+          "shapes": 7,
+          "signals": 20,
+          "templates": 20,
+          "usernames": 60
+        }
+      },
+      "sealed": {
+        "compatibility": {
+          "accounting": 60,
+          "saved": 540
+        },
+        "families": {
+          "both_body_kinds": {
+            "parents": 4,
+            "primary": 12,
+            "references": {
+              "absent": 4,
+              "indeterminate": 4,
+              "present": 4
+            },
+            "required": {
+              "found": 3,
+              "not_found": 3,
+              "uncertain": 6
+            }
+          },
+          "one_body_kind": {
+            "parents": 4,
+            "primary": 12,
+            "references": {
+              "absent": 4,
+              "indeterminate": 4,
+              "present": 4
+            },
+            "required": {
+              "found": 3,
+              "not_found": 3,
+              "uncertain": 6
+            }
+          },
+          "redirect": {
+            "parents": 4,
+            "primary": 12,
+            "references": {
+              "absent": 4,
+              "indeterminate": 4,
+              "present": 4
+            },
+            "required": {
+              "found": 3,
+              "not_found": 3,
+              "uncertain": 6
+            }
+          },
+          "status_only": {
+            "parents": 4,
+            "primary": 12,
+            "references": {
+              "absent": 4,
+              "indeterminate": 4,
+              "present": 4
+            },
+            "required": {
+              "found": 3,
+              "not_found": 3,
+              "uncertain": 6
+            }
+          },
+          "username": {
+            "parents": 4,
+            "primary": 12,
+            "references": {
+              "absent": 4,
+              "indeterminate": 4,
+              "present": 4
+            },
+            "required": {
+              "found": 3,
+              "not_found": 3,
+              "uncertain": 6
+            }
+          }
+        },
+        "unique": {
+          "parents": 20,
+          "payloads": 60,
+          "shapes": 7,
+          "signals": 20,
+          "templates": 20,
+          "usernames": 60
+        }
+      }
+    }
+  },
+  "independent_checks": {
+    "accounting": 120,
+    "parents": 40,
+    "primary": 120,
+    "saved": 1080,
+    "shared_shapes": 7
+  },
+  "inputs": {
+    "cohort06.json": "29057bbbb7492181a4d0332a28c4048f4d2791d7711f5af29fd3928aa52b03e2",
+    "cohort06.py": "a41a8b42c41893f82995599f0d3f9ae4ba4c4daa93ef910507df05c51e936201",
+    "freeze22.py": "b802e53247c2bec9892deb4b05febf76c15f742f7986a56a21e68b6be08354ad",
+    "parents22.json": "28be20172367a8ae7bc32369d2c592f4fd5d189ca882fc0004256623d57c31e2",
+    "parents22.py": "2a67a7fdf560cb22df0288cce99c2c641b70e663509f56d52a23226aba58f681",
+    "reviewer22.py": "83a902b96a48551bf0536d2d284306d149dae85cb40e39f8b96d38ac56e948ca",
+    "variants22.py": "9e9f764b44a5300633ad58703d08e06142e2fc7179a528f22d30a0e89da68a88"
+  },
+  "prepared_by": "Codex root",
+  "schema_version": 1,
+  "suite": "fictional-directories-v1"
+}

@@ -11,6 +11,9 @@ pre-1.0 bump rules.
 
 ### Added
 
+- [Reviewed synthetic comparison](docs/v0.22.0-stage09.md) with 120 primary
+  observations and separate checks for saved results and missing replies.
+
 - [Input-bound offline evaluation](docs/v0.22.0-stage08.md) checks
   payload digests and saved report revisions across four input orders.
   The historical comparison remains reproducible separately.
