@@ -1088,20 +1088,44 @@ fn expired_paths(dir: &Path, keep_newest: usize) -> std::io::Result<Vec<Candidat
         return Ok(Vec::new());
     }
     let mut scans = Vec::with_capacity(names.len().min(MAX_PERSISTED_SCANS + 1));
-    let mut path = dir.to_owned();
-    for name in &names {
-        let Some(id) = name.file_stem().and_then(|s| s.to_str()) else {
-            continue;
-        };
-        path.push(name);
-        if std::fs::symlink_metadata(&path)?.is_file() {
-            let bytes = std::fs::read(&path)?;
-            let digest = fingerprint(id, &bytes);
-            if let Some(time) = validated_timestamp(id, &bytes, digest) {
-                scans.push((history_order(time, id), name, digest));
+    // Only validation runs concurrently. Keep large payloads serialized,
+    // and finish every check before selecting or deleting any candidate.
+    let large = std::sync::Mutex::new(());
+    let parts = crate::history_store::map_file_chunks(&names, |group| {
+        let mut path = dir.to_owned();
+        let mut valid = Vec::with_capacity(group.len());
+        for name in group {
+            let Some(id) = name.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            path.push(name);
+            let metadata = std::fs::symlink_metadata(&path)?;
+            if metadata.is_file() {
+                let _guard = if metadata.len() > 128 * 1024 {
+                    let guard = large
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    if !std::fs::symlink_metadata(&path)?.is_file() {
+                        return Err(std::io::Error::other(
+                            "retention source changed during validation",
+                        ));
+                    }
+                    Some(guard)
+                } else {
+                    None
+                };
+                let bytes = std::fs::read(&path)?;
+                let digest = fingerprint(id, &bytes);
+                if let Some(time) = validated_timestamp(id, &bytes, digest) {
+                    valid.push((history_order(time, id), name, digest));
+                }
             }
+            path.pop();
         }
-        path.pop();
+        Ok(valid)
+    });
+    for part in parts {
+        scans.extend(part?);
     }
     if scans.len() <= keep_newest {
         return Ok(Vec::new());
@@ -2457,6 +2481,32 @@ mod tests {
             }
         }
         assert!(expired_paths(dir, usize::MAX).unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn parallel_retention_orders_ties_and_preserves_large_imports() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        for index in (0..41).rev() {
+            let id = format!("scan{index:02}");
+            let mut bytes = serde_json::to_vec(&sample(&id, 42)).unwrap();
+            if index % 5 == 0 {
+                bytes.resize(140 * 1024, b' ');
+            }
+            fs::write(dir.join(format!("{id}.json")), bytes)
+                .await
+                .unwrap();
+        }
+        let invalid = vec![b'{'; 140 * 1024];
+        fs::write(dir.join("import.json"), &invalid).await.unwrap();
+        assert_eq!(try_prune(dir, 19).await.unwrap(), 22);
+        for index in 0..41 {
+            assert_eq!(
+                dir.join(format!("scan{index:02}.json")).exists(),
+                index < 19
+            );
+        }
+        assert_eq!(fs::read(dir.join("import.json")).await.unwrap(), invalid);
     }
 
     #[tokio::test]

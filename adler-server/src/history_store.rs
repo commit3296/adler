@@ -517,40 +517,70 @@ fn project_batch<T: Send>(
         }
         (rows, skipped)
     };
-    let width = workers(ids.len());
-    if width == 1 {
-        return process(ids);
+    let mut rows = Vec::with_capacity(ids.len());
+    let mut skipped = 0;
+    for (part, rejected) in map_file_chunks(ids, process) {
+        rows.extend(part);
+        skipped += rejected;
     }
+    (rows, skipped)
+}
+
+/// Share the same bounded pool of helper permits for projection and retention.
+/// Claim small groups on demand so a delayed worker does not own a quarter
+/// of the directory. Return results in input order, including I/O errors.
+pub(crate) fn map_file_chunks<'a, I: Sync, T: Send>(
+    files: &'a [I],
+    process: impl Fn(&'a [I]) -> T + Sync,
+) -> Vec<T> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    // Bound the number of result buffers even for large retention imports.
+    let group = files.len().div_ceil(32).max(8);
+    let width = workers(files.len());
+    if width == 1 {
+        return vec![process(files)];
+    }
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut parts = Vec::new();
+        loop {
+            let start = next.fetch_add(group, Ordering::Relaxed);
+            if start >= files.len() {
+                break;
+            }
+            parts.push((
+                start,
+                process(&files[start..(start + group).min(files.len())]),
+            ));
+        }
+        parts
+    };
     thread::scope(|scope| {
         let mut handles = Vec::new();
-        let chunk = ids.len().div_ceil(width);
-        let mut rest = ids;
-        while rest.len() > chunk {
+        for _ in 1..width {
             let Ok(permit) = HELPERS.try_acquire() else {
                 break;
             };
-            let (group, tail) = rest.split_at(chunk);
+            let work = &work;
             let Ok(handle) = thread::Builder::new().spawn_scoped(scope, move || {
                 let _permit = permit;
-                process(group)
+                work()
             }) else {
                 break;
             };
             handles.push(handle);
-            rest = tail;
         }
-        // Preserve directory order even if a later group finishes first.
-        let (last, mut skipped) = process(rest);
-        let mut rows = Vec::new();
+        let mut parts = work();
         for handle in handles {
-            let (part, rejected) = handle
-                .join()
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-            rows.extend(part);
-            skipped += rejected;
+            parts.extend(
+                handle
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+            );
         }
-        rows.extend(last);
-        (rows, skipped)
+        parts.sort_unstable_by_key(|(start, _)| *start);
+        parts.into_iter().map(|(_, part)| part).collect()
     })
 }
 
@@ -568,7 +598,7 @@ fn project_records<T: Send>(
     let mut rows = Vec::new();
     let mut skipped = 0;
     for entry in entries {
-        let path = entry?.path();
+        let path = PathBuf::from(entry?.file_name());
         if path.extension().is_none_or(|ext| ext != "json") {
             continue;
         }
@@ -592,6 +622,18 @@ fn project_records<T: Send>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chunked_work_returns_each_input_once_in_order() {
+        for len in [0, 1, 31, 32, 33, 200, 201, 513] {
+            let files: Vec<_> = (0..len).collect();
+            let parts = map_file_chunks(&files, |group| {
+                thread::yield_now();
+                group.to_vec()
+            });
+            assert_eq!(parts.concat(), files);
+        }
+    }
 
     #[test]
     fn batch_preserves_order_and_counts_rejected_sources_before_filtering() {
