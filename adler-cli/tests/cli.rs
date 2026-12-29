@@ -2200,3 +2200,45 @@ fn mcp_stdio_handles_adversarial_inputs() {
         "expected zero sites for nonsense tag, got {total}"
     );
 }
+
+#[test]
+fn mcp_rejects_unsupported_catalog_options_before_startup() {
+    let fixture = dead_local_sites();
+    for transport in [vec!["--mcp"], vec!["--mcp-http", "127.0.0.1:0"]] {
+        for args in [
+            vec!["--sites", fixture.path().to_str().unwrap()],
+            vec!["--sites", "absent-file.json"],
+            vec!["--only", "Local"],
+            vec!["--exclude", "Local"],
+            vec!["--tag", "dev"],
+            vec!["--exclude-tag", "dev"],
+            vec!["--top", "1"],
+            vec!["--nsfw"],
+        ] {
+            adler()
+                .args(&transport)
+                .args(&args)
+                .timeout(std::time::Duration::from_secs(5))
+                .assert()
+                .code(2)
+                .stdout("")
+                .stderr(str::contains(args[0]))
+                .stderr(str::contains(transport[0]));
+        }
+    }
+}
+
+#[test]
+fn web_bind_requires_explicit_server_mode() {
+    adler()
+        .args(["--web-bind", "127.0.0.1:0"])
+        .timeout(std::time::Duration::from_secs(5))
+        .assert()
+        .code(2)
+        .stderr(str::contains("--web"));
+    adler()
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(str::contains("Requires `--web`"));
+}

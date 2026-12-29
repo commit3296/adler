@@ -546,22 +546,23 @@ pub(crate) struct Cli {
     ], help_heading = "Web UI")]
     web: bool,
 
-    /// Address the web server listens on (`host:port`). Implies
-    /// `--web`. Default `127.0.0.1:8765`. Binding a non-loopback
+    /// Address the web server listens on (`host:port`). Requires `--web`.
+    /// Default `127.0.0.1:8765`. Binding a non-loopback
     /// address exposes the API without authentication — only set
     /// this on a trusted network.
     #[arg(long, value_name = "ADDR", requires = "web", help_heading = "Web UI")]
     web_bind: Option<SocketAddr>,
 
     /// Start a Model Context Protocol (MCP) server over stdio
-    /// instead of running a scan. Intended for AI assistants like
+    /// using the base registry only. Startup catalog overrides and
+    /// filters are rejected. Intended for AI assistants like
     /// Claude Desktop / Cursor / any agent that speaks MCP. The
-    /// server exposes six tools (`list_sites`, `scan_username`
+    /// server exposes seven tools (`list_sites`, `scan_username`
     /// with streaming progress, `scan_batch`, `doctor_check`,
-    /// `get_scan_history`, `diff_scans`), eight resources/templates
+    /// `get_scan_history`, `diff_scans`, `get_investigation_report`), nine resources/templates
     /// (`adler://registry/{sites,tags,disabled}`,
     /// `adler://scans/recent`, `adler://watchlists/default`,
-    /// `adler://scans/{id}`,
+    /// `adler://scans/{id}`, `adler://reports/{id}`,
     /// `adler://scans/{from}/diff/{to}`,
     /// `adler://timelines/{username}`), and
     /// three prompts (`investigate_username`,
@@ -571,6 +572,7 @@ pub(crate) struct Cli {
     #[arg(long, conflicts_with_all = [
         "watch", "input", "doctor", "list_sites", "list_tags",
         "completions", "add_site", "cache_clear", "correlate", "web",
+        "sites", "only", "exclude", "tag", "exclude_tag", "top", "nsfw",
     ], help_heading = "MCP")]
     mcp: bool,
 
@@ -581,13 +583,15 @@ pub(crate) struct Cli {
     /// `http://<addr>/mcp`. Default loopback-only hostname filter
     /// guards against DNS-rebind attacks; binding a non-loopback
     /// address exposes the API without authentication — only do it
-    /// on a trusted network.
+    /// on a trusted network. Uses the base registry only and rejects
+    /// startup catalog overrides and filters.
     #[arg(
         long,
         value_name = "ADDR",
         conflicts_with_all = [
             "watch", "input", "doctor", "list_sites", "list_tags",
             "completions", "add_site", "cache_clear", "correlate", "web",
+            "sites", "only", "exclude", "tag", "exclude_tag", "top", "nsfw",
         ],
         help_heading = "MCP",
     )]
@@ -817,6 +821,10 @@ async fn run_with_client_or_registry(cli: Cli) -> Result<ExitCode> {
         return run_add_site(&cli, &client, &url).await;
     }
 
+    if cli.mcp || cli.mcp_http.is_some() {
+        return run_mcp(cli.mcp_http, history_dir(&cli)).await;
+    }
+
     let registry = match (&cli.sites, cli.no_wmn) {
         (Some(path), _) => Registry::load_from_path(path)
             .with_context(|| format!("loading sites from {}", path.display()))?,
@@ -867,10 +875,6 @@ async fn run_with_client_or_registry(cli: Cli) -> Result<ExitCode> {
         return run_web(&cli, sites, catalog, client).await;
     }
 
-    if cli.mcp || cli.mcp_http.is_some() {
-        return run_mcp(cli.mcp_http, history_dir(&cli)).await;
-    }
-
     if cli.doctor {
         let color = cli.color.resolve(io::stdout().is_terminal());
         let opts = DoctorOpts {
@@ -902,9 +906,8 @@ fn history_dir(cli: &Cli) -> PathBuf {
 /// `Some`, listens for HTTP+SSE on that address (mounted at `/mcp`);
 /// otherwise drives the stdio transport.
 ///
-/// The server uses the default embedded registry; the CLI's
-/// `--sites` / `--only` / etc. don't propagate yet because tools
-/// declare their own filter parameters via MCP arguments. Stdout is
+/// Both transports use the base registry. Clap rejects startup
+/// catalog overrides and filters before either transport opens. Stdout is
 /// reserved for the JSON-RPC stream in stdio mode — boot banners,
 /// tracing, and errors all go to stderr so the protocol stays clean.
 async fn run_mcp(http_bind: Option<SocketAddr>, scans_dir: PathBuf) -> Result<ExitCode> {
@@ -913,7 +916,7 @@ async fn run_mcp(http_bind: Option<SocketAddr>, scans_dir: PathBuf) -> Result<Ex
         .with_scans_dir(scans_dir);
     if let Some(addr) = http_bind {
         eprintln!(
-            "adler-mcp v{} — http+sse transport, endpoint http://{addr}{}, registry: {} sites",
+            "adler-mcp v{} — http+sse transport, endpoint http://{addr}{}, base registry: {} entries",
             env!("CARGO_PKG_VERSION"),
             adler_mcp::HTTP_ENDPOINT,
             server.registry().len(),
@@ -923,7 +926,7 @@ async fn run_mcp(http_bind: Option<SocketAddr>, scans_dir: PathBuf) -> Result<Ex
             .context("running mcp http server")?;
     } else {
         eprintln!(
-            "adler-mcp v{} — stdio transport, registry: {} sites",
+            "adler-mcp v{} — stdio transport, base registry: {} entries",
             env!("CARGO_PKG_VERSION"),
             server.registry().len(),
         );

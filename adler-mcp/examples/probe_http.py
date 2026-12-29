@@ -237,6 +237,15 @@ def main() -> int:
         ])
         ok("tools/list returns all 7", names == expected, f"got {names}")
 
+        resp = call("tools/call", {"name": "list_sites", "arguments": {}})
+        body = parse_sse_response(resp, want_id=resp.req_id)  # type: ignore[attr-defined]
+        result = expect_result(body, resp.req_id, "tools/call list_sites")  # type: ignore[attr-defined]
+        sc = result.get("structuredContent", {})
+        base = subprocess.check_output([BIN, "--list-sites", "--no-wmn"],
+                                       text=True, timeout=30).splitlines()
+        ok("MCP default catalog matches CLI base",
+           sorted(s["name"] for s in sc["sites"]) == sorted(base) and sc["total"] == len(base))
+
         resp = call("tools/call", {"name": "list_sites", "arguments": {"tag": ["coding"]}})
         body = parse_sse_response(resp, want_id=resp.req_id)  # type: ignore[attr-defined]
         result = expect_result(body, resp.req_id, "tools/call list_sites")  # type: ignore[attr-defined]

@@ -288,6 +288,13 @@ adler --mcp                              # stdio: Claude Desktop / Cursor / loca
 adler --mcp-http 127.0.0.1:8766          # HTTP+SSE: remote agents, mounted at /mcp
 ```
 
+Both CLI-launched MCP transports use the embedded base registry without
+the WhatsMyName supplement. Startup overrides (`--sites`, `--only`,
+`--exclude`, `--tag`, `--exclude-tag`, `--nsfw`, `--top`) are rejected
+before startup. `--no-wmn` explicitly selects the existing default.
+Registry resources and single-site health checks follow default visibility.
+Tool-level filters operate within the server registry.
+
 The HTTP transport inherits `rmcp`'s loopback `allowed_hosts`
 DNS-rebind guard out of the box; non-loopback binds expose the API
 without authentication, so only do it on a trusted network. The

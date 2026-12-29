@@ -409,7 +409,7 @@ impl AdlerMcp {
                        probes the site's known_present user (must resolve to Found) and a \
                        random nonsense user (must NOT resolve to Found). Returns the verdict \
                        plus any issue strings. Returns invalid_params if the site name isn't \
-                       in the registry or is disabled."
+                       in the default visible set."
     )]
     pub async fn doctor_check(
         &self,
@@ -420,13 +420,13 @@ impl AdlerMcp {
             .sites()
             .iter()
             .find(|s| !s.disabled && s.name.eq_ignore_ascii_case(&args.site))
+            .and_then(|s| SiteFilter::default().apply(std::slice::from_ref(s)).pop())
             .ok_or_else(|| {
                 rmcp::ErrorData::invalid_params(
-                    format!("site {:?} not found in registry or is disabled", args.site),
+                    format!("site {:?} not found in the default visible set", args.site),
                     None,
                 )
-            })?
-            .clone();
+            })?;
         let report = doctor::check_site(self.client.as_ref(), &site).await;
         let (verdict, issues) = match report {
             DoctorReport::Healthy { .. } => ("healthy", Vec::new()),
@@ -835,6 +835,8 @@ impl ServerHandler for AdlerMcp {
 const ADLER_MCP_INSTRUCTIONS: &str = concat!(
     "Adler is an OSINT username-search tool — given a username, it probes a curated ",
     "registry of sites for the presence of a matching account.\n\n",
+    "The CLI MCP server uses the embedded base catalog only. Registry resources use ",
+    "default visibility. Tool filters apply within the configured registry.\n\n",
     "Tools: `list_sites` (browse the registry by tag), `scan_username` (single-",
     "username scan with streaming progress notifications), `scan_batch` (sequential ",
     "multi-username scan), `doctor_check` (health probe for one named site), ",
@@ -934,6 +936,73 @@ mod tests {
         let info = server.get_info();
         assert!(info.capabilities.tools.is_some());
         assert_eq!(info.server_info.name, "adler-mcp");
+    }
+
+    #[test]
+    fn default_selection_preserves_base_ids_and_rule_revisions() {
+        let base = Registry::default_embedded().unwrap();
+        let server = AdlerMcp::new().unwrap();
+        let identities = |sites: Vec<adler_core::Site>| {
+            sites
+                .iter()
+                .map(|site| (site.name.clone(), site.rule_provenance().unwrap().clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            identities(server.filtered_sites(&ScanFilter::default())),
+            identities(base.filter_with(&SiteFilter::default()))
+        );
+    }
+
+    #[tokio::test]
+    async fn resources_and_selection_stay_within_the_supplied_catalog() {
+        let rows = ["Allowed", "Hidden", "Parked", "HiddenParked"].map(|name| {
+            let mut row = serde_json::json!({
+                "name": name, "url": format!("http://127.0.0.1:1/{name}/{{username}}"),
+                "signals": [{"kind":"status_found","codes":[200]}]
+            });
+            if name.starts_with("Hidden") {
+                row["tags"] = serde_json::json!(["nsfw", "private"]);
+            }
+            if name.ends_with("Parked") {
+                row["disabled"] = true.into();
+                row["disabled_reason"] = "test".into();
+            }
+            row
+        });
+        let registry =
+            Registry::from_json_str(&serde_json::json!({"sites":rows}).to_string()).unwrap();
+        let server = AdlerMcp::with_registry(Arc::new(registry)).unwrap();
+        let Json(list) = server.list_sites(Parameters(ListSitesArgs::default()));
+        assert_eq!(list.total, 1);
+        assert_eq!(list.sites[0].name, "Allowed");
+        let selected = server.filtered_sites(&ScanFilter::default());
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].name, list.sites[0].name);
+        for resource in ["sites", "tags", "disabled"] {
+            let payload = server
+                .render_resource(&format!("adler://registry/{resource}"))
+                .unwrap();
+            assert!(!payload.contains("Hidden") && !payload.contains("private"));
+        }
+        for name in ["Hidden", "Parked", "Outside"] {
+            let filter = ScanFilter {
+                only: Some(vec![name.into()]),
+                ..Default::default()
+            };
+            assert!(server.filtered_sites(&filter).is_empty());
+            assert!(
+                server
+                    .doctor_check(Parameters(DoctorCheckArgs { site: name.into() }))
+                    .await
+                    .is_err()
+            );
+        }
+        let opt_in = ScanFilter {
+            include_nsfw: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(server.filtered_sites(&opt_in).len(), 2);
     }
 
     #[test]
@@ -1589,13 +1658,8 @@ mod tests {
         let payload = server.render_resource("adler://registry/sites").unwrap();
         let parsed: serde_json::Value = serde_json::from_str(&payload).unwrap();
         let total = parsed["total"].as_u64().unwrap();
-        let registry_enabled = server
-            .registry()
-            .sites()
-            .iter()
-            .filter(|s| !s.disabled)
-            .count() as u64;
-        assert_eq!(total, registry_enabled);
+        let visible = server.registry().filter_with(&SiteFilter::default());
+        assert_eq!(total, visible.len() as u64);
         // Disabled sites must not appear by name in the payload.
         let payload_lower = payload.to_lowercase();
         assert!(

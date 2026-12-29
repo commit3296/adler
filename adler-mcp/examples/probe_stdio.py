@@ -149,6 +149,13 @@ def main() -> int:
         ])
         ok("tools/list returns all 7", tool_names == expected, f"got {tool_names}")
 
+        resp = call("tools/call", {"name": "list_sites", "arguments": {}})
+        sc = resp["result"]["structuredContent"]
+        base = subprocess.check_output([BIN, "--list-sites", "--no-wmn"],
+                                       text=True, timeout=30).splitlines()
+        ok("MCP default catalog matches CLI base",
+           sorted(s["name"] for s in sc["sites"]) == sorted(base) and sc["total"] == len(base))
+
         resp = call("tools/call", {"name": "list_sites", "arguments": {"tag": ["coding"]}})
         sc = resp["result"]["structuredContent"]
         ok(

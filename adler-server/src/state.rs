@@ -55,9 +55,8 @@ pub struct AppState {
 impl AppState {
     /// Build initial state from a registry + a pre-built HTTP client.
     ///
-    /// The full registry is filtered with the supplied predicate; the
-    /// result is materialised into an `Arc<[Site]>` once so handler
-    /// dispatch is a pointer copy. Persistence is off by default —
+    /// Disabled entries remain available for diagnostics only.
+    /// Persistence is off by default —
     /// chain [`Self::with_scans_dir`] to enable.
     #[must_use]
     pub fn new(sites: Vec<Site>, client: Client, scan_capacity: usize) -> Self {
@@ -65,15 +64,16 @@ impl AppState {
     }
 
     /// Build initial state with separate scan and catalogue views.
-    /// `sites` must contain enabled entries only; `catalog` may include
-    /// disabled entries for diagnostics.
+    /// Disabled entries are removed from `sites` even if the caller
+    /// supplied a mixed list. Only `catalog` provides diagnostics.
     #[must_use]
     pub fn with_catalog(
-        sites: Vec<Site>,
+        mut sites: Vec<Site>,
         catalog: Vec<Site>,
         client: Client,
         scan_capacity: usize,
     ) -> Self {
+        sites.retain(|site| !site.disabled);
         Self {
             sites: Arc::from(sites.into_boxed_slice()),
             catalog: Arc::from(catalog.into_boxed_slice()),

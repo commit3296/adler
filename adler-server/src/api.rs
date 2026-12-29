@@ -1021,6 +1021,151 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn web_filters_and_retries_stay_inside_startup_and_selected_sites() {
+        use serde_json::json;
+        let mock = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200))
+            .mount(&mock)
+            .await;
+        let mut parked = site("Local Parked", &mock.uri(), "parked");
+        parked.disabled = true;
+        let mut hidden = site("Outside Parked", &mock.uri(), "hidden");
+        hidden.disabled = true;
+        let registry = vec![
+            site("Local First", &mock.uri(), "first"),
+            site("Local Second", &mock.uri(), "second"),
+            site("Outside", &mock.uri(), "outside"),
+            parked,
+            hidden,
+        ];
+        let startup = adler_core::SiteFilter {
+            include: vec!["Local".into()],
+            ..Default::default()
+        };
+        let app = router(AppState::with_catalog(
+            startup.apply(&registry),
+            startup.apply_including_disabled(&registry),
+            Client::builder().build().unwrap(),
+            4,
+        ));
+        let listing = scan_json(&app, "/api/sites", None, StatusCode::OK).await;
+        assert_eq!(listing["sites"].as_array().unwrap().len(), 2);
+        assert_eq!(listing["disabled"].as_array().unwrap().len(), 1);
+        assert_eq!(listing["disabled"][0]["name"], "Local Parked");
+        assert!(!listing.to_string().contains("Outside"));
+        let disjoint = scan_json(
+            &app,
+            "/api/scan",
+            Some(json!({
+                "username":"fixture", "only":["Outside"], "nsfw":true
+            })),
+            StatusCode::BAD_REQUEST,
+        )
+        .await;
+        assert_eq!(disjoint["error"], "empty_site_filter");
+        assert!(!disjoint.to_string().contains("Outside"));
+        assert!(mock.received_requests().await.unwrap().is_empty());
+
+        let selected = scan_json(
+            &app,
+            "/api/scan",
+            Some(json!({
+                "username":"fixture", "only":["First", "Outside"]
+            })),
+            StatusCode::OK,
+        )
+        .await;
+        assert_eq!(selected["site_count"], 1);
+        let id = selected["scan_id"].as_str().unwrap();
+        wait_for_finished_scan(&app, id).await;
+        let uri = format!("/api/scan/{id}");
+        let before = scan_json(&app, &uri, None, StatusCode::OK).await;
+        assert_eq!(before["outcomes"][0]["site"], "Local First");
+        for (name, error) in [
+            ("Local Second", "invalid_retry_row"),
+            ("Outside", "site_not_in_catalog"),
+            ("Local Parked", "site_not_in_catalog"),
+        ] {
+            let rejected = scan_json(
+                &app,
+                &format!("{uri}/retry"),
+                Some(json!({"site":name})),
+                StatusCode::BAD_REQUEST,
+            )
+            .await;
+            assert_eq!(rejected["error"], error);
+        }
+        let after = scan_json(&app, &uri, None, StatusCode::OK).await;
+        assert_eq!(before["revision"], after["revision"]);
+        let requests = mock.received_requests().await.unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].url.path(), "/first/fixture");
+    }
+
+    #[tokio::test]
+    async fn web_disabled_only_catalog_cannot_retry_a_previously_enabled_site() {
+        use serde_json::json;
+        let tmp = tempfile::tempdir().unwrap();
+        let mock = MockServer::start().await;
+        let mut parked = site("Parked", &mock.uri(), "parked");
+        parked.disabled = true;
+        let previous = persisted_scan("previous", 1, vec![outcome("Parked", MatchKind::Found)]);
+        crate::persist::save(tmp.path(), &previous).await.unwrap();
+        let app = router(
+            AppState::new(vec![parked], Client::builder().build().unwrap(), 4)
+                .with_scans_dir(tmp.path().to_owned()),
+        );
+        let listing = scan_json(&app, "/api/sites", None, StatusCode::OK).await;
+        assert_eq!(listing["sites"], json!([]));
+        assert_eq!(listing["disabled"][0]["name"], "Parked");
+        let error = scan_json(
+            &app,
+            "/api/scan/previous/retry",
+            Some(json!({"site":"Parked"})),
+            StatusCode::BAD_REQUEST,
+        )
+        .await;
+        assert_eq!(error["error"], "site_not_in_catalog");
+        assert!(mock.received_requests().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn web_retry_rejects_a_reused_name_with_different_provenance_or_destination() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mock = MockServer::start().await;
+        let mut row = outcome("Shared", MatchKind::Found);
+        let custom = persisted_scan("custom", 1, vec![row.clone()]);
+        crate::persist::save(tmp.path(), &custom).await.unwrap();
+        row.url = format!("{}/custom/alice", mock.uri());
+        row.provenance = Some(adler_core::provenance::RuleProvenance {
+            site_id: "fixture".into(),
+            rule_revision: "old".into(),
+        });
+        let previous = persisted_scan("previous", 1, vec![row]);
+        crate::persist::save(tmp.path(), &previous).await.unwrap();
+        let app = router(
+            AppState::new(
+                vec![site("Shared", &mock.uri(), "custom")],
+                Client::builder().build().unwrap(),
+                4,
+            )
+            .with_scans_dir(tmp.path().to_owned()),
+        );
+        for id in ["custom", "previous"] {
+            let error = scan_json(
+                &app,
+                &format!("/api/scan/{id}/retry"),
+                Some(serde_json::json!({"site":"Shared"})),
+                StatusCode::BAD_REQUEST,
+            )
+            .await;
+            assert_eq!(error["error"], "retry_rule_mismatch");
+        }
+        assert!(mock.received_requests().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn retry_is_visible_in_replay_and_restart_and_rejects_stale_bases() {
         let tmp = tempfile::tempdir().unwrap();
         let mock = MockServer::start().await;
