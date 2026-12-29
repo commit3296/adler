@@ -12,7 +12,7 @@ on:
       expected_sha:
         description: "Full reviewed commit SHA. Reject a branch that moved before dispatch."
         type: string
-        required: false
+        required: true
 
 permissions:
   contents: read
@@ -45,7 +45,7 @@ jobs:
             os: macos-15-intel
             features: impersonate
           - target: aarch64-apple-darwin
-            os: macos-26
+            os: macos-15
             features: impersonate
           - target: x86_64-pc-windows-msvc
             os: windows-latest
@@ -73,8 +73,8 @@ jobs:
             echo "::error::The checkout must match the trigger commit."
             exit 1
           fi
-          if [[ -n "$EXPECTED_SHA" && "$checkout" != "$EXPECTED_SHA" ]]; then
-            echo "::error::The dispatched ref has moved since review."
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$checkout" != "$EXPECTED_SHA" ]]; then
+            echo "::error::Dispatch requires the full reviewed SHA of this checkout."
             exit 1
           fi
           host=$(rustc -vV | tr -d '\r' | sed -n 's/^host: //p')

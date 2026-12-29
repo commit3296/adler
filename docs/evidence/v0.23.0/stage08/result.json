@@ -1,0 +1,38 @@
+{
+  "by_split": {
+    "development": {
+      "found": 24,
+      "not_found": 24,
+      "uncertain": 24
+    },
+    "sealed": {
+      "found": 24,
+      "not_found": 24,
+      "uncertain": 24
+    }
+  },
+  "controls": {
+    "answers_sha256": "7655e8ee58c3defff56000bb8d113695b7a41a51fe5b0e29a11a60c54c3d1f64",
+    "matched": 144,
+    "outcomes": {
+      "found": 48,
+      "not_found": 48,
+      "uncertain": 48
+    }
+  },
+  "decision_source_sha256": "79963adcaf9a21491382eecc492795ccd66b1cdccd3a061db0c7e118f5f6a832",
+  "historical": {
+    "ambiguous": 2,
+    "changes": {},
+    "gains": 0,
+    "groups": 10,
+    "losses": 0,
+    "scored": 8,
+    "violations": []
+  },
+  "independent_support": 0,
+  "preflight_sha256": "731d44e40d64d1f5ba91ff1195bcc0542caf1c356d2cfbd4b37aa6dcc8596c9c",
+  "reviews_sha256": "b6309b7117d6e12b80240eabe25280bed9fba4570f45b370b89260f9e28a05a4",
+  "schema_version": 1,
+  "usage": "regression_only"
+}

@@ -1,5 +1,6 @@
 import { Show, createMemo, createSignal, type Component } from "solid-js";
 import { api } from "../api";
+import { coverageStatus, rankExplanation, validCoverage } from "../lib/coverage";
 import { count, t } from "../lib/i18n";
 import { filterSnapshot, refilterRequestBody } from "../lib/scanRequest";
 import { store, type ScanFilterSnapshot } from "../store";
@@ -19,14 +20,17 @@ export const CoveragePreview: Component = () => {
         const value = current();
         return typeof value === "object" ? value : undefined;
     };
+    const ranking = () => {
+        const value = report();
+        return value?.schema_version === 2 ? value : undefined;
+    };
 
     async function load() {
         const selected = filters();
         setPreview({ filters: selected, value: "pending" });
         try {
             const result = await api.coverage(refilterRequestBody(store.filter));
-            if (result.schema_version !== 1 || result.listed !== result.policy_blocked + result.eligible_ceiling ||
-                result.policy_blocked !== result.plaintext_blocked + result.unsupported_constraints - result.overlap) {
+            if (!validCoverage(result, selected.top)) {
                 throw new Error("Inconsistent coverage");
             }
             if (selected === filters()) setPreview({ filters: selected, value: result });
@@ -50,6 +54,23 @@ export const CoveragePreview: Component = () => {
                                     data().catalog === "base" ? t("baseCatalog") : t("combinedCatalog")}
                                 <Show when={data().lineage === "unknown"}> · {t("unknownLineage")}</Show>
                             </p>
+                            <p><strong>{coverageStatus(data())}</strong></p>
+                            <Show when={ranking()}>
+                                {(rank) => (
+                                    <>
+                                        <Show when={rank().top !== null}><p>{t("rankBefore")}</p></Show>
+                                        <dl>
+                                            <div><dt>{t("rankedMatches")}</dt><dd>{count(rank().ranked)}</dd></div>
+                                            <div><dt>{t("unrankedMatches")}</dt><dd>{count(rank().unranked)}</dd></div>
+                                            <Show when={rank().top !== null}>
+                                                <div><dt>{t("rankCutoff")}</dt><dd>{count(rank().top!)}</dd></div>
+                                                <div><dt>{t("aboveCutoff")}</dt><dd>{count(rank().above_top)}</dd></div>
+                                            </Show>
+                                        </dl>
+                                        <Show when={rankExplanation(rank())}>{hint => <p>{hint()}</p>}</Show>
+                                    </>
+                                )}
+                            </Show>
                             <dl>
                                 <div><dt>{t("listedSites")}</dt><dd>{count(data().listed)}</dd></div>
                                 <div><dt>{t("blockedSites")}</dt><dd>{count(data().policy_blocked)}</dd></div>
@@ -61,7 +82,7 @@ export const CoveragePreview: Component = () => {
                                 <div><dt>{t("missingTags")}</dt><dd>{count(data().without_non_source_tag)}</dd></div>
                                 <div><dt>{t("unknownValidation")}</dt><dd>{count(data().unknown_validation)}</dd></div>
                             </dl>
-                            <p>{t("coverageHint")}</p>
+                            <p>{t("coverageHint")} {t("previewOnly")}</p>
                         </>
                     )}
                 </Show>

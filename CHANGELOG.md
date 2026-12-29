@@ -9,6 +9,57 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+## [0.23.0](https://github.com/commit3296/adler/compare/v0.22.0...v0.23.0) - 2026-12-29
+
+### Changed
+
+- New native history files use compact JSON. Existing files retain their
+  original formatting. Snapshot views without profile evidence avoid
+  decoding unrelated records.
+- The [quality preview](docs/v0.23.0-stage11.md) now uses schema 3.
+  The Markdown tables share their data with the JSON download. The
+  previous stable report remains available in schema 2.
+- [Paired comparisons](docs/v0.23.0-stage10.md) now retain missing
+  outcomes, separate abstentions from errors and check confidence bounds
+  across the full panel and each registered stratum.
+- [Independent evaluation](docs/v0.23.0-stage09.md) now checks consent,
+  review disagreements, related observations and minimum sample sizes.
+  No independent observations are available yet.
+- [Offline regression checks](docs/v0.23.0-stage08.md) group identical
+  historical inputs, require review of changed decisions and test 144
+  fictional examples across disjoint directory families.
+- [Coverage previews](docs/v0.23.0-stage07.md) now emit schema 2 in
+  CLI JSON, Web and MCP. Strict readers must handle the new version and
+  five additional fields. Web also reads old schema 1 previews.
+  The Rust `Coverage::for_selection` method still emits schema 1.
+- CLI and Web distinguish missing results from uncertain observations.
+  MCP history propagates the optional `source_interrupted` field.
+  Rust callers constructing `ExecutionRow` should supply `false` for
+  ordinary completed runs.
+
+- Saved report manifests now use `saved_report_v6_points_v3_timeline_v3`.
+  Replay older manifests with their original binary. Native history remains
+  schema 5. Private JSON reports retain schema 6 and can include
+  `history_directory_skipped` and `execution.source_interrupted`.
+  Public redacted exports keep their six fields. Rust struct literals
+  need `PersistedScan.source_status`, `ExecutionCounts.source_interrupted`
+  and `InvestigationReport.history_directory_skipped`. For an ordinary
+  finished scan use `None`, `false` and `None` respectively.
+- [Registry review](docs/v0.23.0-stage05.md) distinguishes topic labels
+  from geography, attribution, content advisories and operational tags.
+  The [pilot](docs/v0.23.0-stage06.md) attributes 25 previously
+  unlabelled base revisions to Sherlock. Default unknown upstream
+  drops from 304 to 279. Rules, tags and rank cutoffs are unchanged.
+
+### Fixed
+
+- Incomplete imported scans preserve their phase. Conflicting status,
+  malformed execution counts, mismatched request subjects and impossible
+  disabled-site lists are rejected. History listings skip these files
+  without deleting them.
+- Padded IDs cannot count as separate valid decisions. Timeline changes
+  no longer infer a disappearance across an intervening rule revision.
+
 ## [0.22.0](https://github.com/commit3296/adler/compare/v0.21.0...v0.22.0) - 2026-12-29
 
 ### Upgrade notes
@@ -663,6 +714,6 @@ Pass `&BTreeMap::new()` from callers that don't need custom headers.
 
 Initial public release.
 
-[Unreleased]: https://github.com/commit3296/adler/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/commit3296/adler/compare/v0.23.0...HEAD
 [0.2.0]: https://github.com/commit3296/adler/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/commit3296/adler/releases/tag/v0.1.0

@@ -38,6 +38,10 @@ pub struct ExecutionCounts {
     pub unreturned: usize,
     /// Execution state, never a site verdict.
     pub status: ExecutionStatus,
+    /// Set only when an inconsistent scope overrides the interrupted phase.
+    /// Missing rows can be zero even when a source explicitly stopped.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub source_interrupted: bool,
 }
 
 impl ExecutionCounts {
@@ -74,6 +78,9 @@ impl ExecutionCounts {
         mut status: ExecutionStatus,
     ) -> Self {
         // Underdeclared legacy scopes must not truncate distinct results.
+        // An invalid scope can invalidate completion without changing why
+        // the outstanding rows are missing.
+        let interrupted = status == ExecutionStatus::Interrupted;
         let selected = requested.max(received);
         let excluded = catalog_size.and_then(|size| size.checked_sub(selected));
         if completed > received
@@ -85,11 +92,7 @@ impl ExecutionCounts {
         }
         let completed = completed.min(received);
         let remaining = selected - received;
-        let cancelled = if status == ExecutionStatus::Interrupted {
-            remaining
-        } else {
-            0
-        };
+        let cancelled = if interrupted { remaining } else { 0 };
         Self {
             selected,
             excluded,
@@ -97,6 +100,7 @@ impl ExecutionCounts {
             unresolved: received - completed,
             cancelled,
             unreturned: remaining - cancelled,
+            source_interrupted: interrupted && status == ExecutionStatus::Incomplete,
             status,
         }
     }

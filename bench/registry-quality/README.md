@@ -31,13 +31,49 @@ q=bench/registry-quality
 python3 "$q/snapshot.py" --receipt "$work/receipt.json" > "$work/current.json"
 python3 "$q/snapshot.py" > "$work/repeat.json"
 cmp "$work/current.json" "$work/repeat.json"
-python3 "$q/compare.py" "$q/history/v0.20.0.json" "$work/current.json" \
-  --reviewed-inputs "$q/input_review.json"
+python3 "$q/gate23.py" --check --snapshot "$work/current.json"
 python3 "$q/invariants.py" target/debug/adler
 python3 scripts/audit_history_compat.py target/debug/adler --check
 python3 scripts/audit_report_order.py target/debug/adler --check
 python3 scripts/audit_result_integrity.py target/debug/adler --check
 ```
+
+The [v0.23 candidate gate](../../docs/v0.23.0-stage08.md) keeps the input
+review and evaluates changed votes by distinct observation. Use
+`python3 bench/registry-quality/gate23.py --check` to run it on its own.
+
+[Stage 09](../../docs/v0.23.0-stage09.md) checks the independent panel
+design and the dated public cut with `python3 -B bench/registry-quality/panel23.py --check`.
+CI never opens private records. Keep any future contributions outside Git.
+
+[Stage 10](../../docs/v0.23.0-stage10.md) verifies paired accounting with
+`python3 -B bench/registry-quality/compare23.py --check`. Replaying the
+fictional cases requires the four pinned executables. CI checks their
+recorded evidence. The separate `--require-gain` check remains closed.
+
+### Verify the v0.23.0 quality preview
+
+Use a clean full checkout with history through v0.22.0. The
+[generator](quality23.py) validates the reviewed JSON bytes and Markdown
+tables before emitting either. Both modes use the same five sections.
+The revision identifies the base of the local work. Executable digests in
+the synthetic section distinguish the measured builds.
+
+```sh
+set -e
+q=bench/registry-quality/quality23.py
+PYTHONHASHSEED=11 python3 -B "$q" --preview | cmp - docs/evidence/v0.23.0/v0.23.0-preview.json
+PYTHONHASHSEED=2300 python3 -B "$q" --markdown | cmp - docs/v0.23.0-stage11.md
+python3 -B "$q" --check --candidate target/debug/adler
+```
+
+Add `--stable PATH` for the pinned v0.22.0 macOS arm64 executable and
+`--docs ../docs-repo` for the matching documentation checkout. The first
+checks the old coverage schema and both languages. The second compares
+the isolated draft and verifies the previous release download by digest.
+Run `npm run check:quality:preview` in the documentation checkout after
+installing dependencies. Keep the stable page and archive in place until
+the release is approved. This generator has no publication mode.
 
 ### Reproduce the v0.22.0 registry review
 

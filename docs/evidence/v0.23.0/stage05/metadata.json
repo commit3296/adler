@@ -1,0 +1,68 @@
+{
+  "binding": {
+    "filters": 295,
+    "inputs_sha256": "b969eb7715f16571152af220bd908b2eb67390ad45de35fd5e9d7ffa77d2416d",
+    "memberships_sha256": "794c41cfb647c7fb41b1ceb1a07ac72bd519bd030a50ce30488bc3f4e0b7b616",
+    "revision_changes": 0,
+    "selection_changes": 0
+  },
+  "commit": "18d43f0a59caea94be44c93d199417c4f219f93a",
+  "default_rank_confirmed_imports": 1,
+  "default_rank_cutoffs": {
+    "10": 9,
+    "100": 40,
+    "25": 18,
+    "5": 5,
+    "50": 40,
+    "500": 40
+  },
+  "default_rank_missing_source": 30,
+  "default_ranked": 40,
+  "dictionary_sha256": "c2cde2a4ff61cb718d8987e9f51068ff896585a84e25e46e04df4c734511333e",
+  "differences": {
+    "defer_disjoint": 6,
+    "retain_partial": 18
+  },
+  "differences_sha256": "ac4001f6878df43a1c806e662e13ab4acfd51899c02b68d5f3d1f715f61d0b76",
+  "imported": "e583373629793b5c47d11f6caea5bbdc820a056f",
+  "populations": {
+    "default": {
+      "heuristic_gap": 1223,
+      "rows": 2205,
+      "with_region": 723,
+      "without_non_source": 520,
+      "without_topic": 1250
+    },
+    "raw": {
+      "heuristic_gap": 1273,
+      "rows": 2575,
+      "with_region": 778,
+      "without_non_source": 556,
+      "without_topic": 1363
+    },
+    "remaining": {
+      "heuristic_gap": 690,
+      "rows": 1560,
+      "with_region": 307,
+      "without_non_source": 401,
+      "without_topic": 717
+    }
+  },
+  "rank_seed": "c8e7eaed0bd7e3e359f03973374d9b53fdf5a66c",
+  "ranks_sha256": "0579404f969be37d3718d9d32caa6a0dfdfa5aeb85d1b9300c991b401653811e",
+  "raw_ranked": 69,
+  "retagged": "f58aab095ffa1218d5f5c4b1f9af2b5924fbcad1",
+  "review_date": "2026-12-29",
+  "reviewer": "Codex offline metadata review",
+  "roles": {
+    "ambiguous_code": 57,
+    "content_advisory": 3,
+    "geography": 22,
+    "operational": 3,
+    "source": 2,
+    "topic": 53,
+    "unknown": 3
+  },
+  "schema_version": 1,
+  "tokens": 143
+}

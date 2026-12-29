@@ -1,0 +1,31 @@
+{
+  "policy": "votes-v1-candidate-23",
+  "suite_sha256": "cb807783d038f44cb6a7dce3798fd590f7a98de5ea59144eac40eff877a1fe84",
+  "pairs_sha256": "fd1c16ec90aff8c98cba6b91519a518f438529cfa3cb62bb3d27dc3c8816f547",
+  "inputs": {
+    "present-01": ["Found"],
+    "present-02": ["Found", "Found"],
+    "present-03": ["Ambiguous", "Found"],
+    "present-04": ["Found", "NotFound"],
+    "present-05": ["Ambiguous", "Ambiguous"],
+    "present-06": [],
+    "absent-01": ["NotFound"],
+    "absent-02": ["NotFound", "Ambiguous"],
+    "absent-03": ["NotFound", "Found"],
+    "absent-04": ["Found"],
+    "absent-05": ["Ambiguous"],
+    "absent-06": []
+  },
+  "targets": {
+    "present-01": "ambiguity_control",
+    "present-02": "found",
+    "present-03": "found",
+    "present-04": "found",
+    "present-05": "uncertain",
+    "present-06": "ambiguity_control",
+    "absent-01": "not_found",
+    "absent-02": "not_found",
+    "absent-03": "not_found",
+    "absent-05": "uncertain"
+  }
+}

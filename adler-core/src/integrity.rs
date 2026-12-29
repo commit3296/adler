@@ -46,10 +46,9 @@ pub enum IssueKind {
 }
 
 fn site_key(row: &CheckOutcome) -> (&'static str, &str) {
-    row.provenance.as_ref().map_or_else(
-        || ("label", row.site.trim()),
-        |p| ("id", p.site_id.as_str()),
-    )
+    row.provenance
+        .as_ref()
+        .map_or_else(|| ("label", row.site.trim()), |p| ("id", p.site_id.trim()))
 }
 
 /// Disjoint namespaces prevent collisions between historical labels and IDs.
@@ -82,19 +81,30 @@ fn problem(row: &CheckOutcome) -> Option<IssueKind> {
 // Borrow the labels and URLs. Sorting by offset last keeps both the original
 // order within each group and the previous diagnostic order across groups.
 fn visit_groups(rows: &[CheckOutcome], watch: bool, mut visit: impl FnMut(&[usize])) {
-    let key = |i: usize| {
-        let row = &rows[i];
-        (site_key(row), if watch { row.url.as_str() } else { "" })
-    };
+    // Trim each borrowed label or ID once, including on immediate history reload.
+    let keys: Vec<_> = rows
+        .iter()
+        .map(|row| (site_key(row), if watch { row.url.as_str() } else { "" }))
+        .collect();
     let mut offsets: Vec<_> = (0..rows.len()).collect();
-    offsets.sort_unstable_by_key(|&i| (key(i), i));
-    for group in offsets.chunk_by(|&a, &b| key(a) == key(b)) {
+    offsets.sort_unstable_by_key(|&i| (keys[i], i));
+    for group in offsets.chunk_by(|&a, &b| keys[a] == keys[b]) {
         visit(group);
     }
 }
 
 fn classify(rows: &[CheckOutcome], offsets: &[usize]) -> Option<IssueKind> {
     let first = &rows[offsets[0]];
+    // Canonical IDs are opaque and case-sensitive. Trim only for grouping so
+    // a padded alias cannot supply a second decision or validate its peer.
+    if offsets.iter().any(|&i| {
+        rows[i]
+            .provenance
+            .as_ref()
+            .is_some_and(|p| p.site_id.trim() != p.site_id)
+    }) {
+        return Some(IssueKind::InvalidIdentity);
+    }
     if offsets.len() > 1 {
         let Ok(original) = serde_json::to_value(first) else {
             return Some(IssueKind::Conflict);
@@ -168,13 +178,29 @@ pub fn decision_counts(rows: &[CheckOutcome]) -> (usize, usize) {
 /// One comparable row per site, including when handed unprojected input.
 #[must_use]
 pub fn decisions(rows: &[CheckOutcome]) -> BTreeMap<String, &CheckOutcome> {
+    decisions_with_rules(rows, |_, _| {})
+}
+
+/// Visit all source rules before filtering conflicting decisions. A conflict
+/// can still establish that the previous timeline baseline is incompatible.
+#[must_use]
+pub fn decisions_with_rules(
+    rows: &[CheckOutcome],
+    mut observe: impl FnMut(&str, &crate::provenance::RuleProvenance),
+) -> BTreeMap<String, &CheckOutcome> {
     let mut result = BTreeMap::new();
     visit_groups(rows, false, |offsets| {
         let first = &rows[offsets[0]];
+        let key = identity(first);
+        for &offset in offsets {
+            if let Some(rule) = &rows[offset].provenance {
+                observe(&key, rule);
+            }
+        }
         if matches!(classify(rows, offsets), None | Some(IssueKind::Duplicate))
             || (offsets.len() == 1 && first.kind == MatchKind::Uncertain)
         {
-            result.insert(identity(first), first);
+            result.insert(key, first);
         }
     });
     result
@@ -242,6 +268,47 @@ mod tests {
         assert_eq!(
             decisions(&rows).keys().cloned().collect::<Vec<_>>(),
             ["id:same", "label:"]
+        );
+    }
+
+    #[test]
+    fn padded_ids_invalidate_the_group_in_either_order() {
+        let bound = |id: &str, kind: &str| {
+            let mut candidate = row("same", "a", kind);
+            candidate.provenance = Some(crate::provenance::RuleProvenance {
+                site_id: id.into(),
+                rule_revision: "A".into(),
+            });
+            candidate
+        };
+        let valid = bound("id", "not_found");
+        for padding in [" id", "id ", "\tid\u{2003}"] {
+            let padded = bound(padding, "found");
+            assert_eq!(decision_counts(std::slice::from_ref(&padded)), (1, 0));
+            for mut rows in [[valid.clone(), padded.clone()], [padded, valid.clone()]] {
+                assert_eq!(decision_counts(&rows), (1, 0));
+                let audit = normalize(&mut rows, false).unwrap();
+                assert_eq!(
+                    audit.issues,
+                    [Issue {
+                        kind: IssueKind::InvalidIdentity,
+                        offsets: vec![0, 1]
+                    }]
+                );
+                assert!(rows.iter().all(|r| r.kind == MatchKind::Uncertain));
+                assert_eq!(decision_counts(&rows), (1, 0));
+            }
+        }
+        let mut rows = [
+            valid.clone(),
+            valid,
+            bound("ID", "found"),
+            row("id", "b", "found"),
+        ];
+        assert_eq!(decision_counts(&rows), (3, 3));
+        assert_eq!(
+            normalize(&mut rows, false).unwrap().issues[0].kind,
+            IssueKind::Duplicate
         );
     }
 

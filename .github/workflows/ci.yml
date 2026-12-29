@@ -151,8 +151,7 @@ jobs:
           python3 "$q/snapshot.py" > "$RUNNER_TEMP/registry-repeat.json"
           cmp "$RUNNER_TEMP/registry-current.json" "$RUNNER_TEMP/registry-repeat.json"
           cat "$RUNNER_TEMP/registry-receipt.json"
-          python3 "$q/compare.py" "$q/history/v0.20.0.json" "$RUNNER_TEMP/registry-current.json" \
-            --reviewed-inputs "$q/input_review.json"
+          python3 "$q/gate23.py" --check --snapshot "$RUNNER_TEMP/registry-current.json"
 
       # `--all-targets` skips doctests, so run them explicitly — otherwise a
       # broken `///` example slips through CI.
@@ -161,8 +160,8 @@ jobs:
 
       - name: Verify offline invariants and compare saved reports across CLI, Web and MCP
         run: |
-          python3 bench/registry-quality/invariants.py target/debug/adler > "$RUNNER_TEMP/invariants.json"
-          python3 bench/registry-quality/invariants.py target/debug/adler > "$RUNNER_TEMP/invariants-repeat.json"
+          python3 bench/registry-quality/invariants23.py target/debug/adler > "$RUNNER_TEMP/invariants.json"
+          python3 bench/registry-quality/invariants23.py target/debug/adler > "$RUNNER_TEMP/invariants-repeat.json"
           cmp "$RUNNER_TEMP/invariants.json" "$RUNNER_TEMP/invariants-repeat.json"
           cat "$RUNNER_TEMP/invariants.json"
           python3 scripts/audit_report_order.py target/debug/adler --check
@@ -173,11 +172,29 @@ jobs:
           cmp docs/evidence/v0.21.0/stage07/candidate.json "$RUNNER_TEMP/stage07.json"
           python3 scripts/audit_ephemeral.py target/debug/adler
 
-      - name: Check v0.22 integrity with loopback only
+      - name: Verify v0.23 frozen populations and metadata reviews
+        run: |
+          echo '418e0e0293bb1039655a64b6cda2e8914dadce03ae9dc8d539fcf7fbc3602e50  docs/evidence/v0.23.0/stage01/baseline.json' | sha256sum --check -
+          python3 bench/registry-quality/baseline23.py --check --candidate target/debug/adler
+          python3 bench/registry-quality/metadata23.py --check
+          python3 bench/registry-quality/pilot23.py --check
+
+      - name: Verify the v0.23 panel registration and public pre-intake counts
+        run: |
+          echo '0fb10d5e356bc01636f35ffc1134daa7aebdb9d3064a6624cd6bb9aacd3157fe  docs/evidence/v0.23.0/stage09/registration.json' | sha256sum --check -
+          python3 -B bench/registry-quality/panel23.py --check
+
+      - name: Verify v0.23 paired comparison and frozen rehearsal receipts
+        run: |
+          echo 'f6a427e00e9f9ee1c0eeacebc161fb24d21f3465128fddbe70c0de82f1544300  docs/evidence/v0.23.0/stage10/builds.json' | sha256sum --check -
+          echo 'b1892762b2c891cff5510615b314676e7c2c374c4861327e7fd77facf3e8b371  docs/evidence/v0.23.0/stage10/rehearsal.json' | sha256sum --check -
+          python3 -B bench/registry-quality/compare23.py --check
+
+      - name: Check v0.22 and v0.23 integrity with loopback only
         shell: bash
         run: |
           echo '721761f839cb6bbd1031748bbf1ac4fe1fc82bc2d17fa3b5b522b5af9db4aa44  docs/evidence/v0.22.0/stage01/baseline.json' | sha256sum --check -
-          for suite in audit22 audit_scope22; do
+          for suite in audit22 audit23 audit_scope23; do
             sudo unshare --net -- bash -ec '
               ip link set lo up
               exec setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups \
@@ -185,7 +202,8 @@ jobs:
             ' bash "scripts/$suite.py" | tee "$RUNNER_TEMP/$suite.json"
           done
           cmp docs/evidence/v0.22.0/stage04/candidate.json "$RUNNER_TEMP/audit22.json"
-          cmp docs/evidence/v0.22.0/stage07/parity.json "$RUNNER_TEMP/audit_scope22.json"
+          cmp docs/evidence/v0.23.0/stage03/parity.json "$RUNNER_TEMP/audit23.json"
+          cmp docs/evidence/v0.23.0/stage07/parity.json "$RUNNER_TEMP/audit_scope23.json"
 
       - name: Compare frozen response controls and saved projections
         run: |
@@ -218,6 +236,25 @@ jobs:
           done
           cmp "$RUNNER_TEMP/quality-11.json" "$RUNNER_TEMP/quality-2200.json"
           cmp docs/evidence/v0.22.0/v0.22.0-preview.json "$RUNNER_TEMP/quality-11.json"
+
+      - name: Rebuild the v0.23 quality preview from clean checkouts
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          for seed in 11 2300; do
+            git worktree add --quiet --detach "$tmp/$seed" HEAD
+            generator="$tmp/$seed/bench/registry-quality/quality23.py"
+            if [[ $seed == 11 ]]; then
+              PYTHONHASHSEED=$seed python3 -B "$generator" --preview --candidate target/debug/adler > "$tmp/report.json"
+            else
+              PYTHONHASHSEED=$seed python3 -B "$generator" --markdown > "$tmp/report.md"
+            fi
+            test -z "$(git -C "$tmp/$seed" status --porcelain)"
+            git worktree remove "$tmp/$seed"
+          done
+          cmp docs/evidence/v0.23.0/v0.23.0-preview.json "$tmp/report.json"
+          cmp docs/v0.23.0-stage11.md "$tmp/report.md"
 
       - name: MCP stdio and HTTP probes
         env:

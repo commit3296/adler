@@ -1,0 +1,67 @@
+{
+  "accuracy_dependent_changes_allowed": false,
+  "as_of": "2026-12-29",
+  "claims_allowed": false,
+  "eligible": 1560,
+  "live_accuracy": null,
+  "metrics": {
+    "decision_coverage": null,
+    "false_positive_rate": null,
+    "precision": null,
+    "recall": null,
+    "representation": null
+  },
+  "reason": "intake_not_opened",
+  "registration_sha256": "0fb10d5e356bc01636f35ffc1134daa7aebdb9d3064a6624cd6bb9aacd3157fe",
+  "schema_version": 1,
+  "status": "insufficient_evidence",
+  "suppressed": false,
+  "totals": {
+    "counts": {
+      "accepted": 0,
+      "active": 0,
+      "adjudicated": 0,
+      "agreed": 0,
+      "disputed": 0,
+      "excluded": 0,
+      "expired": 0,
+      "invited": 0,
+      "offered": 0,
+      "related": 0,
+      "represented": 0,
+      "resolved": 0,
+      "withdrawn": 0
+    },
+    "reasons": {},
+    "support": {
+      "absent": 0,
+      "by_stratum": {
+        "ranked": {
+          "absent": 0,
+          "indeterminate": 0,
+          "present": 0
+        },
+        "unranked_tag_gap": {
+          "absent": 0,
+          "indeterminate": 0,
+          "present": 0
+        },
+        "unranked_tagged": {
+          "absent": 0,
+          "indeterminate": 0,
+          "present": 0
+        }
+      },
+      "groups": 0,
+      "indeterminate": 0,
+      "present": 0,
+      "reasons": [
+        "recall_underpowered",
+        "false_positive_rate_underpowered",
+        "decision_coverage_underpowered",
+        "insufficient_stratum_support"
+      ],
+      "sufficient": false
+    }
+  }
+}

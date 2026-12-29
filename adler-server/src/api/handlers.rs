@@ -40,12 +40,12 @@ pub(super) async fn health() -> Json<Health> {
 pub(super) async fn coverage(
     State(state): State<AppState>,
     body: Result<Json<RefilterRequest>, axum::extract::rejection::JsonRejection>,
-) -> Result<Json<adler_core::Coverage>, ApiError> {
+) -> Result<Json<adler_core::CoveragePreview>, ApiError> {
     let Json(request) =
         body.map_err(|_| ApiError::bad_request("invalid_filter", "invalid coverage filter"))?;
     tokio::task::spawn_blocking(move || {
-        let sites = filter_catalog(&state.sites, &StartScanRequest::from(&request));
-        adler_core::Coverage::for_selection(&sites, state.coverage_catalog)
+        let filter = super::filter::scan_filter(&StartScanRequest::from(&request));
+        adler_core::CoveragePreview::for_filter(&state.sites, &filter, state.coverage_catalog)
     })
     .await
     .map_err(|_| ApiError::coverage_unavailable())?
@@ -454,7 +454,7 @@ fn prepare_scan(
         req.username.clone(),
         site_count,
         site_count.max(64),
-        Some(request_context(req, &state.catalog, derived_from)),
+        Some(request_context(req, state, derived_from)),
     );
     let persist_ctx = state.scans_dir.as_ref().map(|dir| PersistContext {
         scan_id: id.clone(),
@@ -465,11 +465,14 @@ fn prepare_scan(
 
 fn request_context(
     req: &StartScanRequest,
-    catalog: &[Site],
+    state: &AppState,
     derived_from: Option<ScanId>,
 ) -> ScanRequestContext {
+    // Embedders may supply a diagnostics catalog containing only parked
+    // sites. Count enabled entries from the actual startup scan view.
+    let parked = state.catalog.iter().filter(|site| site.disabled).count();
     ScanRequestContext {
-        catalog_size: Some(catalog.len()),
+        catalog_size: Some(state.sites.len() + parked),
         username: req.username.clone(),
         derived_from,
         only: req.only.clone(),
@@ -481,7 +484,7 @@ fn request_context(
         concurrency: req.concurrency.map(std::num::NonZeroUsize::get),
         deadline_secs: req.deadline_secs,
         egress_names: req.egress_names.clone(),
-        disabled_matches: super::filter::disabled_matches(catalog, req)
+        disabled_matches: super::filter::disabled_matches(&state.catalog, req)
             .iter()
             .map(PersistedDisabledMatch::from)
             .collect(),
@@ -724,7 +727,7 @@ async fn apply_context(
     if storage == StorageStatus::Saved
         && let Some(dir) = history_dir
     {
-        let history = crate::persist::try_load_all(dir)
+        let history = crate::persist::overlay_history(dir, scan)
             .await
             .map_err(|e| ApiError::history(&e))?;
         crate::persist::apply_historical_confidence_overlay(scan, &history);

@@ -330,6 +330,21 @@ for (const language of ["en", "ru"]) {
         await page.locator("#top-n").fill("35");
         await expect(preview.locator("dl")).toHaveCount(0);
         expect(bodies).toHaveLength(1);
+
+        // The legacy response above lacks rank context. A schema 2 reply
+        // distinguishes sites cut by rank from those blocked by policy.
+        await page.route("/api/coverage", route => route.fulfill({ json: {
+            schema_version: 2, catalog: "custom", lineage: "unknown",
+            top: 35, state: "all_blocked", ranked: 2, unranked: 1, above_top: 0,
+            listed: 2, policy_blocked: 2, eligible_ceiling: 0,
+            plaintext_blocked: 1, unsupported_constraints: 1, overlap: 0,
+            unknown_upstream: 2, without_non_source_tag: 0, unknown_validation: 2,
+        } }));
+        await button.click();
+        await expect(preview).toContainText(ru ? "Все подходящие сайты заблокированы" : "block every matching site");
+        await expect(preview).toContainText(ru ? "Повышение порога" : "Raising the limit");
+        await expect(preview.locator("dl").first().locator("dd")).toHaveText(["2", "1", "35", "0"]);
+        expect(await preview.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     });
 }
 
@@ -692,6 +707,7 @@ for (const [width, language] of [[320, "ru"], [375, "en"]] as const) {
         await toggle.focus();
         await page.keyboard.press("Enter");
         await expect(toggle).toBeFocused();
+        await expect(toggle).toContainText(ru ? "Нет результата 1" : "Missing results 1");
         const counts = page.locator(".execution dl");
         await expect(counts.locator("dd")).toHaveText(["3", "4", ru ? "Неизвестно" : "Unknown", "0", "3", "0", "1"]);
         await expect(page.locator(".execution p")).toContainText(ru ? "явный отрицательный" : "explicit negative");
@@ -699,7 +715,7 @@ for (const [width, language] of [[320, "ru"], [375, "en"]] as const) {
         await expect(counts).toBeHidden();
         const panel = page.getByTestId("report-export-panel");
         await expect(panel).toContainText(ru ? "Исходные строки 3 · Выбрано сайтов 4" : "Source rows 3 · Sites selected 4");
-        await expect(panel.locator(".report-scope-warning")).toContainText(ru ? "не совпадает" : "differ");
+        await expect(panel.locator(".report-scope-warning")).toContainText(ru ? "не сходятся" : "do not reconcile");
         await panel.getByRole("checkbox").check();
         await expect(panel).toContainText(ru ? "Размер выборки" : "selection size");
         const rows = page.locator(".result-row");
@@ -734,7 +750,7 @@ test("a conclusive row does not hide an incomplete or interrupted selection", as
         if (status === "finished") {
             await expect(warning).toHaveCount(0);
         } else {
-            await expect(warning).toContainText(status === "interrupted" ? "stopped early" : "differ");
+            await expect(warning).toContainText(status === "interrupted" ? "stopped early" : "do not reconcile");
             await expect(page.locator(".state-pill")).toHaveText("Incomplete results");
             await expect(page.getByText(/No accounts found/)).toHaveCount(0);
         }

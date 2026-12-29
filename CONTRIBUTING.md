@@ -373,36 +373,32 @@ share one workspace version and ship together.
 
 ### Release pipeline
 
-Releases are fully automated by
-[release-plz](https://release-plz.dev). Contributors write
-[Conventional Commits](https://www.conventionalcommits.org); the
-machinery handles the rest:
+[release-plz](https://release-plz.dev) prepares the release automatically.
+A maintainer approves publication on the final commit.
 
-1. **You** open a normal PR with a `feat:` / `fix:` (or breaking
-   variant) and merge it into `main`.
-2. **release-plz** sees the new commit and opens (or updates) a
-   *Release PR* titled `chore(release): release vX.Y.Z`. The PR
-   contains exactly two kinds of change: the workspace version bump
-   in `Cargo.toml` + `Cargo.lock`, and a fresh section appended to
-   `CHANGELOG.md` derived from the qualifying commits.
-3. **A maintainer** reviews the Release PR — most importantly: is the
-   bump right, and does the changelog accurately describe what
-   shipped? Edits to the changelog text on the PR are preserved when
-   release-plz refreshes the branch.
-4. **Merging the Release PR** triggers, in order:
-   - release-plz publishes `adler-core`, `adler-server`, `adler-mcp` and
-     `adler-cli` in dependency order.
-   - a `vX.Y.Z` git tag and a GitHub Release named the same, with
-     the new changelog section in the body;
-   - `.github/workflows/release.yml`, which builds the five platform
-     binaries and attaches them to the Release (`cargo binstall`
-     fetches from there).
+1. Merge a normal PR with a `feat:` or `fix:` commit into `main`.
+2. On push, release-plz opens or updates a *Release PR* containing the
+   proposed versions, lockfile and changelog.
+3. Review those changes, merge the Release PR and verify the native builds,
+   CI and performance checks for the resulting main SHA. Merging alone
+   never publishes crates.
+4. Once approved, run `release-plz.yml` on `main` with the full reviewed
+   commit as `expected_sha`. The gate requires a stable workspace version
+   and checks that the checkout, event and remote main all match. It
+   repeats those checks after packaging inside the serialized publish job.
+5. release-plz publishes `adler-core`, `adler-server`, `adler-mcp` and
+   `adler-cli` in dependency order. The CLI owns the `vX.Y.Z` tag and
+   GitHub Release. The release event starts `release.yml` to sign and
+   attach five platform archives.
 
-What this means in practice:
+If only some crates were published and the tag is absent, verify the
+registry state before retrying the same approved SHA. A matching tag
+makes a duplicate dispatch a no-op. A conflicting tag or moved main
+blocks publication. Never move an existing release tag to repair a
+mismatch. Stop promotion and prepare a reviewed forward fix.
 
-- **Never bump versions or write CHANGELOG.md by hand.** Both are
-  generated; manual edits will be overwritten on the next refresh.
-  Want a release? Land a `feat:` / `fix:` and merge the Release PR.
+- **Version bumps and changelog entries** normally come from the
+  Release PR. Review the generated changes together.
 - **Commit subjects become changelog bullets.** Write them for end
   users, not for the diff. `fix(browser): handle CDP reconnect`
   beats `fix bug`.
@@ -456,10 +452,19 @@ Pre-1.0 fixes can produce a patch bump even when the roadmap names a
 minor release. Check all four packages, their internal dependencies and
 the lockfile together.
 
-A manual run of `release.yml` stores five unsigned archives on the
-Actions run. Only a published release with a matching stable version tag
-can upload signed binaries. To retry a failed publication, rerun the
-original release event. If its artifacts expired, rerun all jobs.
+For a rehearsal, run `release.yml` on the reviewed ref with the full
+commit in `expected_sha`. Each native job checks coverage schema 2 with
+`adler --coverage --format json --top 50`. Download only the five unsigned
+archives and their five receipts into `$ARCHIVES`. Verify them together
+against the full reviewed SHA from a checkout of the same revision.
+
+```sh
+python3 scripts/verify_release_set.py "$ARCHIVES" --commit "$REVIEW_SHA"
+```
+
+Only a published release with a matching stable version tag can upload
+signed binaries. To retry a failed archive upload, rerun the original
+release event. If its artifacts expired, rerun all jobs.
 Check all five archives and their ten signature and certificate files
 on the release, following the [verification guide](README.md#verify-release-artifacts).
 

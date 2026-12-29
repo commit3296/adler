@@ -56,6 +56,10 @@ pub struct PersistedScan {
     /// insufficient to infer cancellation.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub interrupted: bool,
+    /// Explicit projection phase. Native finished scans omit it. Interruption
+    /// is normalized to the existing flag for compatibility with older readers.
+    #[serde(default, rename = "status", skip_serializing_if = "Option::is_none")]
+    pub source_status: Option<crate::ExecutionStatus>,
     /// Read-time diagnostic. Never trust a stored diagnostic.
     #[serde(skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
     pub summary_mismatch: bool,
@@ -91,6 +95,7 @@ impl PersistedScan {
             request_context: None,
             undated: false,
             interrupted: false,
+            source_status: None,
             summary_mismatch: false,
             integrity: None,
             site_count,
@@ -190,7 +195,7 @@ pub fn build_investigation_report(
             if let Some(p) = &row.provenance {
                 let key = timeline_key(prior);
                 let revision = Some(&p.rule_revision);
-                let entry = previous.entry(&p.site_id).or_insert((key, revision));
+                let entry = previous.entry(p.site_id.trim()).or_insert((key, revision));
                 if entry.0 < key {
                     *entry = (key, revision);
                 } else if entry.0 == key && entry.1 != revision {
@@ -220,7 +225,7 @@ pub fn build_investigation_report(
     for (index, row) in scan.outcomes.iter().enumerate() {
         use adler_core::integrity::IssueKind;
         let Some(p) = &row.provenance else { continue };
-        let Some((_, prior)) = previous.get(&p.site_id) else {
+        let Some((_, prior)) = previous.get(p.site_id.trim()) else {
             continue;
         };
         let kind = match prior {
@@ -645,7 +650,14 @@ fn timeline_from_refs(mut ordered: Vec<&PersistedScan>) -> ScanTimeline {
     let mut events = Vec::new();
 
     for scan in &ordered {
-        let current_by_site = outcomes_by_site(&scan.outcomes);
+        let current_by_site =
+            adler_core::integrity::decisions_with_rules(&scan.outcomes, |site, rule| {
+                if let Some(state) = states.get_mut(site)
+                    && state.provenance.as_ref() != Some(rule)
+                {
+                    state.last_confirmed_found = None;
+                }
+            });
         let sites = timeline_site_names(&states, &current_by_site);
 
         for site in sites {
@@ -704,7 +716,7 @@ fn apply_timeline_site(
     events: &mut Vec<TimelineEvent>,
 ) {
     if let (Some(row), Some(state)) = (current, states.get_mut(site)) {
-        if row.provenance != state.provenance {
+        if state.last_confirmed_found.is_none() {
             // A new rule starts an independent baseline. It cannot remove
             // a previous match or retroactively change the earlier facts.
             if row.kind.is_found() {
@@ -719,7 +731,7 @@ fn apply_timeline_site(
     let current_kind = current.map(|outcome| outcome.kind);
     let was_present = states
         .get(site)
-        .is_some_and(|state| state.last_confirmed_found);
+        .is_some_and(|state| state.last_confirmed_found == Some(true));
 
     if current_kind == Some(MatchKind::Found) {
         apply_found_timeline_site(scan, site, current.expect("found outcome"), states, events);
@@ -745,7 +757,7 @@ fn apply_found_timeline_site(
     let had_state = states.contains_key(site);
     let was_present = states
         .get(site)
-        .is_some_and(|state| state.last_confirmed_found);
+        .is_some_and(|state| state.last_confirmed_found == Some(true));
     let state = states
         .entry(site.to_owned())
         .or_insert_with(|| TimelineProfileState::new(outcome, scan.created_at_ms, &scan.username));
@@ -815,7 +827,7 @@ fn apply_disappeared_timeline_site(
         current_kind,
         None,
     ));
-    state.last_confirmed_found = false;
+    state.last_confirmed_found = Some(false);
     state.last_verdict = current_kind;
     if let Some(outcome) = current {
         state.url.clone_from(&outcome.url);
@@ -850,7 +862,8 @@ struct TimelineProfileState {
     url: String,
     first_seen_ms: u64,
     last_seen_ms: u64,
-    last_confirmed_found: bool,
+    // None means a revision boundary invalidated the comparison baseline.
+    last_confirmed_found: Option<bool>,
     last_verdict: Option<MatchKind>,
     content: adler_core::ProfileContent,
     last_found_enrichment: BTreeMap<String, String>,
@@ -865,7 +878,7 @@ impl TimelineProfileState {
             url: outcome.url.clone(),
             first_seen_ms: at_ms,
             last_seen_ms: at_ms,
-            last_confirmed_found: true,
+            last_confirmed_found: Some(true),
             last_verdict: Some(outcome.kind),
             content: outcome.profile_content_for(username),
             last_found_enrichment: outcome.enrichment.clone(),
@@ -879,7 +892,7 @@ impl TimelineProfileState {
         self.content = outcome.profile_content_for(username);
         self.url.clone_from(&outcome.url);
         self.last_seen_ms = at_ms;
-        self.last_confirmed_found = true;
+        self.last_confirmed_found = Some(true);
         self.last_verdict = Some(outcome.kind);
         self.last_found_enrichment = outcome.enrichment.clone();
         self.last_found_profile_evidence
@@ -958,6 +971,34 @@ pub(crate) async fn try_load(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+/// Snapshot and SSE views only use neighbours to corroborate profile facts.
+/// Reports, timelines and listings still need the full directory contents.
+pub(crate) async fn overlay_history(
+    dir: &Path,
+    scan: &PersistedScan,
+) -> std::io::Result<Vec<PersistedScan>> {
+    if scan
+        .outcomes
+        .iter()
+        .any(|row| !row.profile_evidence.is_empty())
+    {
+        return try_load_all(dir).await;
+    }
+    // Preserve directory access and enumeration errors even when no previous
+    // profile can affect the result. Match read_history before the first save.
+    let dir = dir.to_owned();
+    tokio::task::spawn_blocking(move || {
+        match std::fs::read_dir(dir) {
+            Ok(mut entries) => entries.try_for_each(|entry| entry.map(drop))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        Ok(Vec::new())
+    })
+    .await
+    .map_err(std::io::Error::other)?
 }
 
 pub(crate) async fn try_load_all(dir: &Path) -> std::io::Result<Vec<PersistedScan>> {
@@ -1188,6 +1229,7 @@ mod tests {
             request_context: None,
             undated: false,
             interrupted: false,
+            source_status: None,
             summary_mismatch: false,
             integrity: None,
             site_count: 2,
@@ -1262,6 +1304,7 @@ mod tests {
             request_context: None,
             undated: false,
             interrupted: false,
+            source_status: None,
             summary_mismatch: false,
             integrity: None,
             site_count: outcomes.len(),
@@ -1421,6 +1464,31 @@ mod tests {
         assert_eq!(loaded.outcomes.len(), 2);
         assert_eq!(loaded.outcomes[0].site, "GitHub");
         assert_eq!(loaded.summary.found, 1);
+    }
+
+    #[tokio::test]
+    async fn overlay_skips_neighbours_only_when_no_profile_facts_can_match() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let mut current = sample("current", 30);
+        let previous = sample("previous", 20);
+        save(dir, &previous).await.unwrap();
+        let mut expected = current.clone();
+        apply_historical_confidence_overlay(&mut expected, &[previous]);
+        let history = overlay_history(dir, &current).await.unwrap();
+        assert!(history.is_empty());
+        apply_historical_confidence_overlay(&mut current, &history);
+        assert_eq!(
+            serde_json::to_value(&current).unwrap(),
+            serde_json::to_value(expected).unwrap()
+        );
+        assert!(
+            overlay_history(&dir.join("previous.json"), &current)
+                .await
+                .is_err()
+        );
+        current.outcomes[0] = found_with_website("GitHub", "https://alice.dev");
+        assert_eq!(overlay_history(dir, &current).await.unwrap().len(), 1);
     }
 
     #[test]
@@ -1998,6 +2066,65 @@ mod tests {
         assert_eq!(
             changed.integrity.unwrap().issues[0].kind,
             IssueKind::RuleChanged
+        );
+    }
+
+    #[test]
+    fn timeline_resets_after_revision_changes_and_ambiguous_rules() {
+        use MatchKind::{Found, NotFound, Uncertain};
+        let row = |revision: &str, kind| {
+            let mut row = outcome("Fixture", kind);
+            row.provenance = Some(adler_core::provenance::RuleProvenance {
+                site_id: "stable".into(),
+                rule_revision: revision.into(),
+            });
+            if kind == Uncertain {
+                row.reason = Some(adler_core::UncertainReason::InconclusiveEvidence);
+            }
+            row
+        };
+        let old = scan_with_outcomes("first", "fixture", 1, vec![row("A", Found)]);
+        for middle in [
+            vec![row("B", Uncertain)],
+            vec![row("B", NotFound)],
+            vec![row("A", Found), row("B", NotFound)],
+            vec![row("B", NotFound), row("A", Found)],
+            vec![row("B", Found), row("B", NotFound)],
+        ] {
+            let mid = scan_with_outcomes("mid", "fixture", 2, middle);
+            for revision in ["A", "B"] {
+                let last = scan_with_outcomes("last", "fixture", 3, vec![row(revision, NotFound)]);
+                let mut scans = vec![old.clone(), mid.clone(), last.clone()];
+                let timeline = build_scan_timeline(&scans);
+                assert_eq!(timeline.events.len(), 1);
+                assert_eq!(timeline.profiles[0].last_verdict, Some(Uncertain));
+                let report = build_investigation_report(last, &scans[..2]);
+                assert_eq!(report.timeline.len(), 1);
+                assert_eq!(report.timeline[0].scan_id.as_deref(), Some("first"));
+                // A fresh positive re-establishes a baseline without a false reappearance.
+                scans.push(scan_with_outcomes(
+                    "fresh",
+                    "fixture",
+                    4,
+                    vec![row(revision, Found)],
+                ));
+                scans.push(scan_with_outcomes(
+                    "gone",
+                    "fixture",
+                    5,
+                    vec![row(revision, NotFound)],
+                ));
+                let timeline = build_scan_timeline(&scans);
+                assert_eq!(timeline.events.len(), 2);
+                assert_eq!(timeline.events[1].kind, TimelineEventKind::Disappeared);
+                assert_eq!(timeline.events[1].at_ms, 5);
+            }
+        }
+        let same = scan_with_outcomes("mid", "fixture", 2, vec![row("A", Uncertain)]);
+        let last = scan_with_outcomes("last", "fixture", 3, vec![row("A", NotFound)]);
+        assert_eq!(
+            build_scan_timeline(&[old, same, last]).events[1].kind,
+            TimelineEventKind::Disappeared
         );
     }
 

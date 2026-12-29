@@ -283,6 +283,8 @@ export interface SavedIntegrity {
 }
 
 export interface InvestigationReport {
+    /** Invalid or unreadable entries across the directory, regardless of subject. */
+    history_directory_skipped?: number;
     /** Schema 6 saved reports count distinct sites here. summary.total counts rows. */
     execution?: Execution;
     integrity?: SavedIntegrity;
@@ -307,6 +309,7 @@ export interface Execution {
     unresolved: number;
     cancelled: number;
     unreturned: number;
+    source_interrupted?: boolean;
     status: "running" | "finished" | "interrupted" | "incomplete";
 }
 
@@ -429,8 +432,7 @@ export interface RefilterBody {
     egress_names?: string[];
 }
 
-export interface CatalogCoverage {
-    schema_version: 1;
+interface CoverageCounts {
     catalog: "base" | "combined" | "custom";
     lineage: "bundled" | "unknown";
     listed: number;
@@ -443,6 +445,17 @@ export interface CatalogCoverage {
     without_non_source_tag: number;
     unknown_validation: number;
 }
+
+export interface RankedCoverage extends CoverageCounts {
+    schema_version: 2;
+    state: "empty" | "rank_empty" | "all_blocked" | "partial" | "unblocked";
+    top: number | null;
+    ranked: number;
+    unranked: number;
+    above_top: number;
+}
+
+export type CatalogCoverage = (CoverageCounts & { schema_version: 1 }) | RankedCoverage;
 
 export interface RefilterResponse {
     scan_id: string;

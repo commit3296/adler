@@ -20,6 +20,26 @@ def sample(n):
 
 
 class HistoryTests(unittest.TestCase):
+    def test_paired_rounds_pause_only_between_complete_blocks(self):
+        calls = []
+
+        def trial(binary, version, directory, env, route, state, completed, *, ports):
+            calls.append(binary)
+            for mode in ("cold_", "warm_"):
+                completed[mode + route] = dict(sample(1), digest=route)
+
+        paths = {"baseline": "v19", "candidate": "v20"}
+        args = SimpleNamespace(rounds=3, samples=1, warmup=1, isolated=False, checkpoint=None)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(h, "trial", trial), \
+             patch.object(h.time, "sleep", side_effect=calls.append), \
+             patch.object(h.measure, "machine", return_value={}), \
+             patch.object(h.measure, "identify", side_effect=lambda k, env: builds()[k]):
+            result = h.compare(paths, Path(tmp), args, validate=lambda _: None)
+        self.assertTrue(result["complete"])
+        self.assertEqual([i for i, item in enumerate(calls) if item == 35], [8, 17])
+        self.assertEqual(calls.count("v19"), 12)
+        self.assertEqual(calls.count("v20"), 12)
+
     def test_listener_skips_only_busy_ports_before_spawn(self):
         with patch.object(h.socket, "socket") as socket:
             sock = socket.return_value.__enter__.return_value

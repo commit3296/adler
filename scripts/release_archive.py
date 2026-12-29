@@ -96,19 +96,46 @@ def check_reports(installed, root, history):
         raise ValueError("unexpected archived CLI redaction")
 
 
+def check_coverage(installed, root):
+    """Check the bundled, offline rank preview in each native executable."""
+    raw = subprocess.check_output(
+        [installed, "--coverage", "--format", "json", "--top", "50"], cwd=root, timeout=30,
+    )
+    preview = json.loads(raw, object_pairs_hook=unique_fields)
+    counts = ("schema_version", "top", "listed", "ranked", "unranked", "above_top",
+              "policy_blocked", "eligible_ceiling")
+    if (not isinstance(preview, dict)
+            or any(type(preview.get(key)) is not int or preview[key] < 0 for key in counts)
+            or preview["schema_version"] != 2 or preview["top"] != 50
+            or preview.get("catalog") != "combined" or preview.get("lineage") != "bundled"
+            or not preview["listed"] or not preview["unranked"]
+            or preview["ranked"] != preview["listed"] + preview["above_top"]
+            or preview["listed"] != preview["policy_blocked"] + preview["eligible_ceiling"]):
+        raise ValueError("unexpected archived CLI coverage")
+
+
+def binary_bytes(archive):
+    """Require exactly the flat cargo-binstall payload before reading the executable."""
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as package:
+            if sorted(package.namelist()) != sorted(("adler.exe", *DOCUMENTS)):
+                raise ValueError("unexpected ZIP entries")
+            return package.read("adler.exe")
+    with tarfile.open(archive, "r:gz") as package:
+        if sorted(package.getnames()) != sorted(("adler", *DOCUMENTS)):
+            raise ValueError("unexpected tar entries")
+        if any(not member.isfile() for member in package.getmembers()) or not package.getmember("adler").mode & 0o111:
+            raise ValueError("unexpected tar permissions or file type")
+        with package.extractfile("adler") as reader:
+            return reader.read()
+
+
 def smoke(archive, binary, expected_version=None):
     """Exercise only our just-built executable, after rechecking the extracted bytes."""
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory).resolve()
-        if archive.suffix == ".zip":
-            with zipfile.ZipFile(archive) as package:
-                data = package.read("adler.exe")
-            installed = root / "adler.exe"
-        else:
-            with tarfile.open(archive, "r:gz") as package:
-                with package.extractfile("adler") as reader:
-                    data = reader.read()
-            installed = root / "adler"
+        data = binary_bytes(archive)
+        installed = root / ("adler.exe" if archive.suffix == ".zip" else "adler")
         if data != binary.read_bytes():
             raise ValueError("archive binary changed before smoke test")
         installed.write_bytes(data)
@@ -119,6 +146,7 @@ def smoke(archive, binary, expected_version=None):
             ).decode("utf-8").splitlines()
             if actual != expected_version:
                 raise ValueError(f"unexpected archived CLI metadata: {actual!r}, expected {expected_version!r}")
+            check_coverage(installed, root)
         history = root / "history"
         history.mkdir()
         fixture = {
@@ -134,6 +162,7 @@ def smoke(archive, binary, expected_version=None):
         check_reports(installed, root, history)
         if path.read_bytes() != original:
             raise ValueError("archived CLI modified its input")
+        return hashlib.sha256(data).hexdigest()
 
 
 if __name__ == "__main__":
@@ -154,12 +183,13 @@ if __name__ == "__main__":
         expected_version = metadata(args.target, args.expect_version, args.expect_commit, args.features)
     archive = build(args.target, args.binary, args.output_dir)
     if args.smoke:
-        smoke(archive, args.binary, expected_version)
+        binary_digest = smoke(archive, args.binary, expected_version)
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         print(digest, archive, file=sys.stderr)
         if args.receipt:
             receipt = dict(commit=args.expect_commit, version=args.expect_version, target=args.target,
                            features=args.features or "<default>", archive=archive.name, sha256=digest,
+                           binary_sha256=binary_digest, coverage_schema=2,
                            unpacked_version_checked=True, redacted_report_checked=True,
                            incomplete_report_checked=True, report_schema=6)
             args.receipt.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")

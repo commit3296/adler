@@ -49,7 +49,10 @@ export const ReportExportPanel: Component = () => {
                                     <div>{t("sourceRows")} {count(current().outcomes.length)} · {t("selectedChecks")} {count(execution().selected)}</div>
                                     <Show when={partialExecution(execution())}>
                                         <div class="report-scope-warning">
-                                            {execution().status === "interrupted" ? t("interruptedReport") : t("scopeMismatch")}
+                                            <Show when={execution().status === "incomplete"}>{t("scopeMismatch")}</Show>
+                                            <Show when={execution().status === "interrupted" || execution().source_interrupted}>
+                                                {" "}{t("interruptedReport")}
+                                            </Show>
                                         </div>
                                     </Show>
                                 </>

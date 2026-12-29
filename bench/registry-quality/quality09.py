@@ -139,6 +139,12 @@ def main():
                              (args.invariants, EVIDENCE / "alpha/invariants.json"))
         current.pop("version")
         recorded.pop("version")
+        # The historical probe predates the directory diagnostic. Authenticate
+        # each probe independently and compare every scenario and consumer.
+        for receipt, probe in ((recorded, outcomes09.PROBE),
+                               (current, ROOT / "scripts/audit_saved_reports23.py")):
+            require(receipt.pop("saved_probe_sha256") == sha256(probe.read_bytes()).hexdigest(),
+                    "unexpected saved report probe")
         require(current == recorded, "invariant observations changed")
     if args.check:
         archived = PREVIEW.read_bytes()

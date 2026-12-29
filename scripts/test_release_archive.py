@@ -14,6 +14,8 @@ import release_archive
 PRIVATE = (b'{"schema_version":6,"execution":{"selected":100,"excluded":null,"completed":1,'
            b'"cancelled":0,"unresolved":0,"unreturned":99,"status":"incomplete"}}')
 REDACTED = b'{"total":1,"found":1,"not_found":0,"uncertain":0,"redacted":true,"replayable":false}'
+COVERAGE = (b'{"schema_version":2,"catalog":"combined","lineage":"bundled","top":50,'
+            b'"listed":40,"ranked":40,"unranked":2165,"above_top":0,"policy_blocked":1,"eligible_ceiling":39}')
 
 
 class ArchiveTests(unittest.TestCase):
@@ -90,13 +92,27 @@ class ArchiveTests(unittest.TestCase):
                 banner = (f"adler {version}\r\ncommit:   0123456789ab\r\n"
                           f"target:   {target}\r\nfeatures: {features or '<default>'}\r\n")
                 run.reset_mock()
-                run.side_effect = [banner.encode(), PRIVATE, REDACTED]
+                run.side_effect = [banner.encode(), COVERAGE, PRIVATE, REDACTED]
                 release_archive.smoke(self.build(target), self.binary, expected)
                 executable, flag = run.call_args_list[0].args[0]
                 self.assertEqual(flag, "--version")
                 self.assertNotEqual(executable, self.binary)
                 self.assertEqual(executable, run.call_args_list[1].args[0][0])
+                self.assertEqual(run.call_args_list[1].args[0][1:], ["--coverage", "--format", "json", "--top", "50"])
                 self.assertFalse(executable.exists())
+
+    @patch("release_archive.subprocess.check_output")
+    def test_stale_or_inconsistent_rank_preview(self, run):
+        for invalid in (
+            COVERAGE.replace(b'":2,', b'":1,'),
+            COVERAGE.replace(b'"ranked":40', b'"ranked":41'),
+            COVERAGE.replace(b'"policy_blocked":1', b'"policy_blocked":true'),
+            COVERAGE.replace(b'39', b'40'),
+            COVERAGE.replace(b'bundled', b'custom'),
+        ):
+            run.return_value = invalid
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "coverage"):
+                release_archive.check_coverage(self.binary, self.root)
 
     @patch("release_archive.subprocess.check_output")
     def test_reject_wrong_unpacked_metadata_before_report(self, run):

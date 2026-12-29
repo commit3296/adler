@@ -80,9 +80,10 @@ fn manifest_is_private_exact_and_fails_closed() {
     replay().success().stdout(original);
     assert_eq!(
         data["interpretation"],
-        "saved_report_v6_points_v3_timeline_v2"
+        "saved_report_v6_points_v3_timeline_v3"
     );
     for interpretation in [
+        "saved_report_v6_points_v3_timeline_v2",
         "saved_report_v5_points_v2_timeline_v1",
         "saved_report_v5_points_v3_timeline_v2",
     ] {
@@ -151,6 +152,55 @@ fn redaction_never_embeds_the_original_or_private_metadata() {
             .success()
             .stdout(contains(reason));
     }
+}
+
+#[test]
+fn saved_execution_overview_keeps_missing_results_separate_from_unknowns() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    seed(root, "partial", 1);
+    let path = root.join("history/partial.json");
+    let mut record: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    record["site_count"] = json!(5);
+    record["interrupted"] = json!(true);
+    let original = serde_json::to_vec(&record).unwrap();
+    fs::write(&path, &original).unwrap();
+    for (locale, header, selected, unresolved, missing, cancelled) in [
+        (
+            "en",
+            "Saved execution",
+            "Selected sites 5",
+            "Unresolved 1",
+            "Missing results 3",
+            "Cancelled 3",
+        ),
+        (
+            "ru",
+            "Сохранённая проверка",
+            "Выбрано сайтов 5",
+            "Без однозначного результата 1",
+            "Нет результата 3",
+            "Отменено 3",
+        ),
+    ] {
+        adler(root)
+            .args([
+                "--report-scan",
+                "partial",
+                "--report-overview",
+                locale,
+                "--top",
+                "1",
+            ])
+            .assert()
+            .success()
+            .stdout(contains(header))
+            .stdout(contains(selected))
+            .stdout(contains(unresolved))
+            .stdout(contains(missing))
+            .stdout(contains(cancelled));
+    }
+    assert_eq!(fs::read(&path).unwrap(), original);
 }
 
 #[test]

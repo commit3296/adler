@@ -21,7 +21,7 @@ pub(super) fn disabled_matches(catalog: &[Site], req: &StartScanRequest) -> Vec<
         .collect()
 }
 
-fn scan_filter(req: &StartScanRequest) -> SiteFilter {
+pub(super) fn scan_filter(req: &StartScanRequest) -> SiteFilter {
     SiteFilter {
         include: req.only.clone(),
         exclude: req.exclude.clone(),

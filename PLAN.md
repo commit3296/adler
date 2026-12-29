@@ -17,20 +17,20 @@ modern terminal UX, AI-agent-ready surface.
 
 ## Now
 
-The [v0.22.0 release](https://github.com/commit3296/adler/releases/tag/v0.22.0)
-adds coverage previews, safeguards for saved records and private report
-schema 6. See the [upgrade guide](https://adler-docs.pages.dev/upgrade-022/)
+The [v0.23.0 release](https://github.com/commit3296/adler/releases/tag/v0.23.0)
+adds coverage schema 2, checks saved request consistency and updates
+replay compatibility. See the [upgrade guide](https://adler-docs.pages.dev/upgrade-023/)
 and [release notes](CHANGELOG.md).
 
-The v0.22.0 workspace contains four crates.
+The v0.23.0 workspace contains four crates.
 
 - **`adler-core`** owns the registry, scan engine, evidence, confidence
   scoring, identity clusters and investigation reports. The base registry
   has 1,837 enabled and 63 disabled entries. The WhatsMyName supplement
   has 673 enabled and 2 disabled entries. These are pre-merge counts.
   Removing 264 overlaps leaves 2,246 enabled entries. Default filters list
-  2,213 in v0.18.0 and 2,205 from v0.19.0 through v0.22.0.
-  In v0.22.0, policy blocks 645 default entries before input-specific
+  2,213 in v0.18.0 and 2,205 from v0.19.0 through v0.23.0.
+  In v0.23.0, policy blocks 645 default entries before input-specific
   checks, leaving at most 1,560 eligible. MCP defaults to the base list.
   See [registry health baselines](docs/registry-health-baselines.md)
   for dated measurements and their limitations.
@@ -45,13 +45,38 @@ The v0.22.0 workspace contains four crates.
 
 Build the UI before compiling a checkout. The server embeds
 `adler-server/web/dist` at compile time. See [CONTRIBUTING.md](CONTRIBUTING.md)
-for the local checks. The release-plz workflow publishes the crates in
+for the local checks. Pushes to main can update a Release PR. A maintainer
+dispatches release-plz on the reviewed main SHA to publish the crates in
 dependency order. The CLI owns the workspace tag and GitHub Release.
 The release workflow then builds and signs platform archives.
 
 Version 0.17 moves both persisted scans and investigation reports from
 schema 3 to 5. Keep legacy data readable and document new enum variants
 in the [changelog](CHANGELOG.md) before publishing.
+
+## Next release
+
+The [v0.23.0 roadmap](docs/v0.23.0-roadmap.md) starts with the
+[core](docs/v0.23.0-core-audit.md), [registry](docs/v0.23.0-registry-audit.md),
+[coverage](docs/v0.23.0-coverage-audit.md) and
+[accuracy](docs/v0.23.0-accuracy-audit.md) audits of v0.22.0.
+[Stage 01](docs/v0.23.0-stage01.md) freezes the measurement contract.
+[Execution](docs/v0.23.0-stage02.md) and [history](docs/v0.23.0-stage03.md)
+fixes are implemented locally. [Origins](docs/v0.23.0-stage04.md) and
+[tag roles](docs/v0.23.0-stage05.md) have reproducible review receipts.
+[Stage 06](docs/v0.23.0-stage06.md) attributes 25 revisions.
+All 25 still lack non-source tags. [Stage 07](docs/v0.23.0-stage07.md)
+explains rank exclusions and static blocks across CLI, Web and MCP.
+[Stage 08](docs/v0.23.0-stage08.md) checks 144 fictional controls and
+requires review of each changed historical decision.
+[Stage 09](docs/v0.23.0-stage09.md) records an empty panel, a sampling
+design and the consent and review checks. Independent accuracy remains
+unknown. [Stage 10](docs/v0.23.0-stage10.md) records identical decisions
+on fictional inputs. The blind partition remains unopened. The independent
+comparison has insufficient evidence for a gain claim.
+[Stage 11](docs/v0.23.0-stage11.md) generates the schema 3 preview and
+its tables. The documentation site still serves the stable v0.22.0 report.
+[Stage 12](docs/v0.23.0-rc.1.md) rehearses release and rollback. Stable approval is pending.
 
 ## Release checks
 
@@ -65,8 +90,8 @@ observation to its input. [Stage 09](docs/v0.22.0-stage09.md) freezes 120 synthe
 observations from 40 fictional directories. [Stage 10](docs/v0.22.0-stage10.md)
 found no decision regressions or evidence of higher accuracy.
 [Stage 11](docs/v0.22.0-stage11.md) prepares a versioned quality preview.
-[Stage 12](docs/v0.22.0-rc.1.md) requires native builds and a new
-history benchmark on the stable commit. See the [release decision](https://github.com/commit3296/adler/pull/236).
+[Stage 12](docs/v0.22.0-rc.1.md) closed with five native builds and 36/36
+history performance checks on the stable commit. See the [release decision](https://github.com/commit3296/adler/pull/236).
 
 - [Core and retention audit](docs/v0.22.0-core-audit.md)
 - [Catalog scope across clients](docs/v0.22.0-scope-audit.md)
@@ -75,7 +100,7 @@ history benchmark on the stable commit. See the [release decision](https://githu
 
 The [v0.21.0 roadmap](docs/v0.21.0-roadmap.md) records the previous cycle.
 The [history performance budget](docs/v0.21.0-history-optimization.md)
-remains open pending dedicated-host measurement.
+is tracked per release with dedicated-host measurements.
 
 The [v0.20.0 plan](docs/v0.20.0-roadmap.md) and
 [index experiment](docs/v0.20.0-index.md) remain historical references.

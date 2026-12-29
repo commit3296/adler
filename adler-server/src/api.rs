@@ -532,6 +532,7 @@ mod tests {
         let persisted: serde_json::Value = serde_json::from_str(&raw).unwrap();
         let ctx = &persisted["request_context"];
         assert_eq!(ctx["username"], "alice");
+        assert_eq!(ctx["catalog_size"], 2);
         assert_eq!(ctx["only"], serde_json::json!(["A"]));
         assert_eq!(ctx["tag"], serde_json::json!(["social"]));
         assert_eq!(ctx["exclude_tag"], serde_json::json!(["nsfw"]));
@@ -856,6 +857,70 @@ mod tests {
         let disabled = super::filter::disabled_matches(&sites, &req);
         assert_eq!(disabled.len(), 1);
         assert_eq!(disabled[0].name, "Threads");
+    }
+
+    #[tokio::test]
+    async fn coverage_respects_startup_scope_without_executing_or_saving() {
+        use serde_json::json;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let mock = MockServer::start().await;
+        let mut open = tagged_site("PrivateOpen", &mock.uri(), "a", &["test"]);
+        open.popularity = Some(3);
+        let mut blocked = tagged_site("PrivateBlock", "http://example.invalid", "b", &["test"]);
+        blocked.popularity = Some(2);
+        let plain = tagged_site("PrivatePlain", &mock.uri(), "c", &["test"]);
+        let outside = tagged_site("PrivateOther", &mock.uri(), "d", &["other"]);
+        let mut parked = tagged_site("PrivateParked", &mock.uri(), "e", &["test"]);
+        parked.disabled = true;
+        let state = AppState::with_catalog(
+            vec![open, blocked, plain],
+            vec![outside, parked],
+            Client::builder().build().unwrap(),
+            16,
+        )
+        .with_scans_dir(tmp.path().to_owned());
+        let app = router(state.clone());
+        for (body, status, listed, ranked, unranked, above) in [
+            (json!({"tag":["other"]}), "empty", 0, 0, 0, 0),
+            (json!({"tag":["test"],"top":1}), "rank_empty", 0, 2, 1, 2),
+            (json!({"tag":["test"],"top":2}), "all_blocked", 1, 2, 1, 1),
+            (json!({"tag":["test"],"top":3}), "partial", 2, 2, 1, 0),
+            (json!({"tag":["test"]}), "partial", 3, 2, 1, 0),
+            (
+                json!({"tag":["test"],"exclude":["PrivateBlock"]}),
+                "unblocked",
+                2,
+                1,
+                1,
+                0,
+            ),
+        ] {
+            let req = Request::post("/api/coverage")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            let response = app.clone().oneshot(req).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let raw = to_bytes(response.into_body(), 4096).await.unwrap();
+            let data: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+            assert_eq!(data["schema_version"], 2);
+            assert_eq!(data["catalog"], "custom");
+            assert_eq!(data["lineage"], "unknown");
+            assert_eq!(data["unknown_upstream"], listed);
+            assert_eq!(data["unknown_validation"], listed);
+            assert_eq!(data["state"], status);
+            assert_eq!(data["listed"], listed);
+            assert_eq!(data["top"], body["top"]);
+            assert_eq!(data["ranked"], ranked);
+            assert_eq!(data["unranked"], unranked);
+            assert_eq!(data["above_top"], above);
+            assert!(data.get("execution").is_none());
+            assert!(!data.to_string().contains("Private"));
+        }
+        assert!(mock.received_requests().await.unwrap().is_empty());
+        assert!(state.scans.read().await.is_empty());
+        assert!(std::fs::read_dir(tmp.path()).unwrap().next().is_none());
     }
 
     #[tokio::test]

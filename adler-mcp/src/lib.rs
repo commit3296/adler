@@ -3,7 +3,7 @@
 //! Exposes Adler's OSINT capabilities to AI assistants over the MCP
 //! protocol (JSON-RPC). Three surfaces:
 //!
-//! - **Tools** — callable agent actions: `list_sites`, `scan_username`
+//! - **Tools** — `catalog_coverage` (offline preview), `list_sites`, `scan_username`
 //!   (with streaming progress notifications), `scan_batch`,
 //!   `doctor_check`, `get_scan_history`, `diff_scans`,
 //!   `get_investigation_report`.

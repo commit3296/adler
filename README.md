@@ -24,7 +24,7 @@ public profiles in the CLI or web UI, inspect evidence behind uncertain
 results and export reports. Integrations include a Rust library, an HTTP
 API and a Model Context Protocol (MCP) server.
 
-Adler v0.22.0 lists 2,205 [registry entries](#site-registry) by default.
+Adler v0.23.0 lists 2,205 [registry entries](#site-registry) by default.
 Policy checks block 645 of these entries before dispatch. Availability varies by site. A matching username alone
 cannot establish who owns a profile.
 
@@ -50,8 +50,14 @@ Run `adler --coverage` for English,
 for aggregate counts. Web offers **Preview coverage** in advanced
 filters. MCP exposes `catalog_coverage`. No username is needed.
 
-[Selection and execution counts](docs/v0.22.0-stage07.md) explain the
-eligibility ceiling, private report schema 6 and replay compatibility.
+[Coverage schema 2](docs/v0.23.0-stage07.md) distinguishes empty filters,
+rank exclusions and static blocks. A rank cutoff can exclude unranked
+sites even if the cutoff exceeds the number of matches. Saved reports
+use the original selection. See [replay compatibility](docs/v0.23.0-stage03.md).
+The [v0.23 attribution review](docs/v0.23.0-stage06.md) identifies
+25 more base entries by ID and rule revision. These attributions affect
+the unknown source count only. They do not add searchable tags or
+establish when a rule was last validated.
 
 ## Evidence, confidence, and reports
 
@@ -96,6 +102,10 @@ a conclusive result or how often the result will be correct.
 The [offline quality checks](bench/registry-quality/) compare metadata
 completeness and synthetic verdicts across releases. The
 [quality report](https://adler-docs.pages.dev/quality/) explains the results.
+The [independent panel](docs/v0.23.0-stage09.md) has no contributions yet.
+Real-world precision and recall remain unknown.
+The [v0.23.0 quality preview](docs/v0.23.0-stage11.md) separates
+metadata changes, fictional checks and independent evidence.
 
 The [registry health checks](https://github.com/commit3296/adler/blob/v0.19.0/docs/registry-health-baselines.md)
 use sample accounts. To interpret a test, check the date, sample size and
@@ -150,7 +160,7 @@ transparency log). The signature (`.sig`) and certificate (`.pem`) are
 uploaded alongside each archive on the release page.
 
 ```bash
-TAG=v0.22.0                                  # or whichever release
+TAG=v0.23.0                                  # or whichever release
 ARCHIVE=adler-x86_64-unknown-linux-gnu.tar.gz
 
 # Pull the archive + its signature + certificate from the release.
@@ -240,6 +250,10 @@ snake_case, and MCP exposes agent-friendly JSON arguments:
 | Include adult-content sites | `--nsfw` | `nsfw: boolean` | `include_nsfw: boolean` |
 | Keep ranked sites with `popularity <= N`; drop unranked sites | `--top N` | `top: number` | `top: number` |
 | Restrict a web/server scan to named egresses from `--proxy-pool` | n/a | `egress_names: string[]` | n/a |
+
+The v0.23.0 default catalog has 40 ranked entries from a curated seed
+dated 2026-05-27. A rank cutoff is an upper bound. Thresholds of 50, 100
+and 500 each select the same 40 entries before other filters apply.
 
 Empty arrays / omitted values mean "no filter" for that dimension.
 Disabled sites are never scanned. `nsfw` sites are hidden by default,
@@ -361,11 +375,10 @@ local configuration and site policies.
   browser.
 - **Egress pool** (`--proxy-pool <file>`) — per-site geo / IP-type
   routing. Sites with an `access` policy pick a matching proxy; sites
-  without stay on the default egress. `region:XX` tags
-  auto-populate a *soft* `prefer_geo` (since v0.12) so 685 region-
-  tagged sites get a recall lift when a matching egress is configured,
-  and fall back to the default when one isn't — no hard
-  `Uncertain(GeoUnavailable)`.
+  without stay on the default egress. Region tags can supply a soft
+  preference since v0.12. The [v0.23.0 metadata review](docs/v0.23.0-stage05.md)
+  counts these labels on 778 of 2,575 raw entries and 723 of 2,205 default
+  entries. These counts measure metadata coverage only.
 - **Sessions** (`--sessions <file>`) — operator-supplied cookies /
   tokens for login-walled sites. Per-site `[name]` tables; values
   redacted from logs. Reddit is session-gated: either provide
