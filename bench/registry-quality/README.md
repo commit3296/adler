@@ -7,8 +7,8 @@ external requests and cannot estimate live accuracy.
 
 ## Reproduce CI locally
 
-Use Python 3.11 or later, Git with the release tags and objects for
-v0.16.0 through v0.20.0, and the repository Rust toolchain with cached
+Use Python 3.11 or later, a full Git checkout with history and release tags
+through v0.21.0, and the repository Rust toolchain with cached
 locked dependencies. Run from the repository root after building the Web UI.
 
 ```sh
@@ -24,6 +24,7 @@ target/debug/adler --list-sites --no-wmn > "$work/base"
 python3 bench/registry-quality/provenance.py
 python3 bench/registry-quality/review22.py --as-of 2026-12-28 --check
 python3 bench/registry-quality/review22.py --as-of "$(date -u +%F)"
+python3 bench/registry-quality/batches22.py target/debug/adler --check
 python3 bench/registry-quality/merge_audit.py --check \
   --listing "$work/default" --enabled-listing "$work/enabled" --base-listing "$work/base"
 q=bench/registry-quality
@@ -38,7 +39,16 @@ python3 scripts/audit_report_order.py target/debug/adler --check
 python3 scripts/audit_result_integrity.py target/debug/adler --check
 ```
 
-### Reproduce the stage 06 comparison
+### Reproduce the v0.22.0 registry review
+
+[Stage 06](../../docs/v0.22.0-stage06.md) covers local evidence, categories,
+policy exceptions and 289 CLI listings. The combined command above checks
+the current executable against the reviewed result. Add
+`--baseline-binary "$ADLER_021"` to repeat the historical listings with
+the pinned macOS arm64 release. Keep new catalog edits in a separate
+review with explicit ID, revision, policy and membership deltas.
+
+### Reproduce the v0.21.0 stage 06 comparison
 
 Use a default host build with the Web assets already built. The commands
 require the local v0.20.0 tag and cached Cargo dependencies. Run the

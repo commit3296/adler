@@ -9,6 +9,12 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+### Added
+
+- [Registry review](docs/v0.22.0-stage06.md) covering 670 distinct IDs,
+  documented origin for 13 local imports and checks for 289 CLI listings.
+  Bundled rules, tags and policy decisions are unchanged.
+
 ### Changed
 
 - MCP uses the base catalog. Both CLI transports now reject custom

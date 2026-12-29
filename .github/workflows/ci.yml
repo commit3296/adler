@@ -132,6 +132,7 @@ jobs:
           python3 bench/registry-quality/provenance.py
           python3 bench/registry-quality/review22.py --as-of 2026-12-28 --check
           python3 bench/registry-quality/review22.py --as-of "$(date -u +%F)"
+          python3 bench/registry-quality/batches22.py target/debug/adler --check
           python3 bench/registry-quality/merge_audit.py --check \
             --listing "$RUNNER_TEMP/default.txt" --enabled-listing "$RUNNER_TEMP/enabled.txt" \
             --base-listing "$RUNNER_TEMP/base.txt"
