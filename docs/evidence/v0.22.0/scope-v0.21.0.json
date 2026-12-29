@@ -1,0 +1,32 @@
+{
+  "version": "adler 0.21.0",
+  "cases": {
+    "default": {
+      "cli": 2205,
+      "web": 2205,
+      "web_matches_cli": true,
+      "mcp": 1821,
+      "mcp_matches_cli": false,
+      "mcp_outside_cli": 0,
+      "cli_missing_in_mcp": 384
+    },
+    "base_only": {
+      "cli": 1821,
+      "web": 1821,
+      "web_matches_cli": true,
+      "mcp": 1821,
+      "mcp_matches_cli": true,
+      "mcp_outside_cli": 0,
+      "cli_missing_in_mcp": 0
+    },
+    "private_fixture": {
+      "cli": 1,
+      "web": 1,
+      "web_matches_cli": true,
+      "mcp": 1821,
+      "mcp_matches_cli": false,
+      "mcp_outside_cli": 1821,
+      "cli_missing_in_mcp": 1
+    }
+  }
+}
