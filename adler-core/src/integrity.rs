@@ -81,13 +81,14 @@ fn problem(row: &CheckOutcome) -> Option<IssueKind> {
 // Borrow the labels and URLs. Sorting by offset last keeps both the original
 // order within each group and the previous diagnostic order across groups.
 fn visit_groups(rows: &[CheckOutcome], watch: bool, mut visit: impl FnMut(&[usize])) {
-    let key = |i: usize| {
-        let row = &rows[i];
-        (site_key(row), if watch { row.url.as_str() } else { "" })
-    };
+    // Trim each borrowed label or ID once, including on immediate history reload.
+    let keys: Vec<_> = rows
+        .iter()
+        .map(|row| (site_key(row), if watch { row.url.as_str() } else { "" }))
+        .collect();
     let mut offsets: Vec<_> = (0..rows.len()).collect();
-    offsets.sort_unstable_by_key(|&i| (key(i), i));
-    for group in offsets.chunk_by(|&a, &b| key(a) == key(b)) {
+    offsets.sort_unstable_by_key(|&i| (keys[i], i));
+    for group in offsets.chunk_by(|&a, &b| keys[a] == keys[b]) {
         visit(group);
     }
 }
@@ -284,10 +285,7 @@ mod tests {
         for padding in [" id", "id ", "\tid\u{2003}"] {
             let padded = bound(padding, "found");
             assert_eq!(decision_counts(std::slice::from_ref(&padded)), (1, 0));
-            for mut rows in [
-                [valid.clone(), padded.clone()],
-                [padded.clone(), valid.clone()],
-            ] {
+            for mut rows in [[valid.clone(), padded.clone()], [padded, valid.clone()]] {
                 assert_eq!(decision_counts(&rows), (1, 0));
                 let audit = normalize(&mut rows, false).unwrap();
                 assert_eq!(
