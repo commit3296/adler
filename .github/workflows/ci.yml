@@ -160,8 +160,8 @@ jobs:
 
       - name: Verify offline invariants and compare saved reports across CLI, Web and MCP
         run: |
-          python3 bench/registry-quality/invariants.py target/debug/adler > "$RUNNER_TEMP/invariants.json"
-          python3 bench/registry-quality/invariants.py target/debug/adler > "$RUNNER_TEMP/invariants-repeat.json"
+          python3 bench/registry-quality/invariants23.py target/debug/adler > "$RUNNER_TEMP/invariants.json"
+          python3 bench/registry-quality/invariants23.py target/debug/adler > "$RUNNER_TEMP/invariants-repeat.json"
           cmp "$RUNNER_TEMP/invariants.json" "$RUNNER_TEMP/invariants-repeat.json"
           cat "$RUNNER_TEMP/invariants.json"
           python3 scripts/audit_report_order.py target/debug/adler --check
