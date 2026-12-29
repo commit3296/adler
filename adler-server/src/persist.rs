@@ -973,6 +973,34 @@ pub(crate) async fn try_load(
     }
 }
 
+/// Snapshot and SSE views only use neighbours to corroborate profile facts.
+/// Reports, timelines and listings still need the full directory contents.
+pub(crate) async fn overlay_history(
+    dir: &Path,
+    scan: &PersistedScan,
+) -> std::io::Result<Vec<PersistedScan>> {
+    if scan
+        .outcomes
+        .iter()
+        .any(|row| !row.profile_evidence.is_empty())
+    {
+        return try_load_all(dir).await;
+    }
+    // Preserve directory access and enumeration errors even when no previous
+    // profile can affect the result. Match read_history before the first save.
+    let dir = dir.to_owned();
+    tokio::task::spawn_blocking(move || {
+        match std::fs::read_dir(dir) {
+            Ok(mut entries) => entries.try_for_each(|entry| entry.map(drop))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        Ok(Vec::new())
+    })
+    .await
+    .map_err(std::io::Error::other)?
+}
+
 pub(crate) async fn try_load_all(dir: &Path) -> std::io::Result<Vec<PersistedScan>> {
     let dir = dir.to_owned();
     let history = tokio::task::spawn_blocking(move || crate::history_store::read_history(&dir))
@@ -1436,6 +1464,31 @@ mod tests {
         assert_eq!(loaded.outcomes.len(), 2);
         assert_eq!(loaded.outcomes[0].site, "GitHub");
         assert_eq!(loaded.summary.found, 1);
+    }
+
+    #[tokio::test]
+    async fn overlay_skips_neighbours_only_when_no_profile_facts_can_match() {
+        let tmp = TempDir::new().unwrap();
+        let dir = tmp.path();
+        let mut current = sample("current", 30);
+        let previous = sample("previous", 20);
+        save(dir, &previous).await.unwrap();
+        let mut expected = current.clone();
+        apply_historical_confidence_overlay(&mut expected, &[previous]);
+        let history = overlay_history(dir, &current).await.unwrap();
+        assert!(history.is_empty());
+        apply_historical_confidence_overlay(&mut current, &history);
+        assert_eq!(
+            serde_json::to_value(&current).unwrap(),
+            serde_json::to_value(expected).unwrap()
+        );
+        assert!(
+            overlay_history(&dir.join("previous.json"), &current)
+                .await
+                .is_err()
+        );
+        current.outcomes[0] = found_with_website("GitHub", "https://alice.dev");
+        assert_eq!(overlay_history(dir, &current).await.unwrap().len(), 1);
     }
 
     #[test]

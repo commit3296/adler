@@ -727,7 +727,7 @@ async fn apply_context(
     if storage == StorageStatus::Saved
         && let Some(dir) = history_dir
     {
-        let history = crate::persist::try_load_all(dir)
+        let history = crate::persist::overlay_history(dir, scan)
             .await
             .map_err(|e| ApiError::history(&e))?;
         crate::persist::apply_historical_confidence_overlay(scan, &history);
