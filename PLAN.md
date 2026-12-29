@@ -63,7 +63,8 @@ The [stage 06 review](docs/v0.22.0-stage06.md) traces 670 distinct IDs.
 [Stage 07](docs/v0.22.0-stage07.md) adds coverage previews and private
 execution counts across clients. [Stage 08](docs/v0.22.0-stage08.md) binds each
 observation to its input. [Stage 09](docs/v0.22.0-stage09.md) freezes 120 synthetic
-observations from 40 fictional directories. Stage 10 will compare paired outcomes.
+observations from 40 fictional directories. [Stage 10](docs/v0.22.0-stage10.md)
+found no decision regressions or evidence of higher accuracy.
 
 - [Core and retention audit](docs/v0.22.0-core-audit.md)
 - [Catalog scope across clients](docs/v0.22.0-scope-audit.md)

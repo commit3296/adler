@@ -387,3 +387,11 @@ root to verify the [stage 09 freeze](../../docs/v0.22.0-stage09.md) and
 review receipts. This command regenerates the batches in memory without
 scoring or recording first use. Keep stage 06 as regression coverage.
 Do not tune thresholds on the frozen comparison.
+
+## Stage 10 paired decisions
+
+Run `python3 bench/registry-quality/stage10.py --check --live` to verify
+the stored pairs, recompute the per-suite tables and replay the candidate
+on the stage 09 fixtures offline. Omit `--live` for a Python-only check.
+The first-use receipt is committed. Use the [full replay instructions](../../docs/v0.22.0-stage10.md)
+to regenerate the pairs from the tagged sources and pinned release binary.

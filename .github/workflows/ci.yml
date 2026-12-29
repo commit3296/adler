@@ -198,6 +198,9 @@ jobs:
       - name: Verify stage 09 synthetic inputs and independent approval without scoring
         run: python3 bench/registry-quality/holdout22.py --check
 
+      - name: Verify paired tables and replay synthetic candidate regressions
+        run: python3 bench/registry-quality/stage10.py --check --live
+
       - name: Reproduce aggregate quality preview
         run: |
           python3 bench/registry-quality/quality09.py --check --invariants "$RUNNER_TEMP/invariants.json"

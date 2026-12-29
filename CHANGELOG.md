@@ -11,6 +11,9 @@ pre-1.0 bump rules.
 
 ### Added
 
+- [Paired offline evaluation](docs/v0.22.0-stage10.md) reports decision
+  coverage, abstentions and errors by family, reference class and split.
+
 - [Reviewed synthetic comparison](docs/v0.22.0-stage09.md) with 120 primary
   observations and separate checks for saved results and missing replies.
 
