@@ -1,0 +1,45 @@
+{
+  "base_revision": "2bdbde996d2985d7cca644c2527fc4426c536b82",
+  "candidate": "local working tree",
+  "platform": "Darwin arm64",
+  "python": "3.14.6",
+  "node": "v24.21.0",
+  "input_sha256": {
+    "adler-mcp/examples/probe_config.py": "ad82389dea1bcbad93c0a9ead97f8016cc6ddcac84f3ac9dd154665e0ca89cde",
+    "adler-mcp/examples/probe_http.py": "63bab0e0b0a9b0d661cb86a22eac8eafbc52d4bc36c2c4f3aa4f5bf8cbb60803",
+    "adler-mcp/examples/probe_stdio.py": "4425cf6aceeb44462a613c5431a8e5eb4fd00e45256e21825151d036b52f2d85",
+    "adler-mcp/examples/test_probes.py": "a1fb1b7f1d9585362f7c4ccb76bb14412bb98b1e54a00631fa9ce0ee9cb50052",
+    "adler-mcp/src/server/coverage.rs": "1bcabc6b8504bd2b266dda1b41de50e7b9cd64d82681a64cdb16f4e69e998d14",
+    "adler-mcp/src/server/coverage_tests.rs": "5836e1b8bc3bbeb19a1683977926309c5c25a93cedbb4959b7f42bf7cbf01d74",
+    "adler-mcp/src/server/mod.rs": "f34a9c401e427474cae309f1580f07212f4740bb32cacae70303ffca75f4b5e0",
+    "docs/evidence/v0.24.0/stage01/reference.json": "7d085eedf32981ecace4f21ae14c802c382995754b9004ed29711b9f78d4a70c",
+    "docs/evidence/v0.24.0/stage06/mcp.json": "ef09a9d5118410d09c07aae6e3423506d7b2e79cc91a37120773b7d185bcfaad",
+    "examples/integration/incomplete-scan.json": "a573c3cee8560bc2427468c91da1a5e20f54b3f9d1a0f166e909ff37d51da918",
+    "examples/integration/incomplete.json": "805f9809aac0cbaf2b2c3750ec04b2a16510711eb4807242463182dccad96926",
+    "examples/integration/mcp.py": "02c8fe4cc429687b7c06623e11ccc8f6d3196bb1a532bc2f60b70c86c5c9b4df",
+    "examples/integration/mcp_transport.py": "2da15672a6176765e2b0bb793c575662a893fa87560960cafcb8cc0c305f4ecb",
+    "scripts/validate_mcp24.mjs": "fb27be00bfa87183b01f76107bd1c0764b63a34de518b90d2ed7a2dacb12683f"
+  },
+  "network": "loopback only",
+  "live": false,
+  "commands": [
+    "python3 -B -m unittest discover -s adler-mcp/examples -p 'test_probes.py'",
+    "python3 -B examples/integration/mcp.py target/debug/adler --validate-schema > \"$RUNNER_TEMP/mcp24.json\"",
+    "python3 -B adler-mcp/examples/probe_stdio.py",
+    "python3 -B adler-mcp/examples/probe_http.py",
+    "cmp docs/evidence/v0.24.0/stage06/mcp.json \"$RUNNER_TEMP/mcp24.json\""
+  ],
+  "results": {
+    "stdio_probe": 29,
+    "http_probe": 50,
+    "probe_unit_tests": 5,
+    "workspace_rust_passed": 763,
+    "workspace_rust_ignored": 6,
+    "doctests": 3,
+    "unknown_tool_code": -32602,
+    "filter_error": "invalid_filter",
+    "discovery_validation": "passed",
+    "v023_scope_parity": "identical",
+    "standalone_transports": "matched joint run"
+  }
+}

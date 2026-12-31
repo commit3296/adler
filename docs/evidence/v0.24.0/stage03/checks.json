@@ -1,0 +1,39 @@
+{
+  "base_revision": "2bdbde996d2985d7cca644c2527fc4426c536b82",
+  "candidate": "local working tree",
+  "tools": {
+    "python": "3.14.6",
+    "rust": "1.98.1"
+  },
+  "input_sha256": {
+    "adler-cli/tests/machine_output.rs": "577f5fe173bc11f26c615f630de6a9d7e073a320698857bcc18e6b25873af4b7",
+    "examples/integration/cli.py": "f31b166815830859ed9e798deef7a5c2225280f97b2af9baf64268f3bfbf542e",
+    "examples/integration/cli_test.py": "2323eec91ca509192a9686f7cc5928b6c8c8dda32118e1cb2b25fa21e975674e",
+    "examples/integration/incomplete-scan.json": "a573c3cee8560bc2427468c91da1a5e20f54b3f9d1a0f166e909ff37d51da918",
+    "examples/integration/incomplete.json": "805f9809aac0cbaf2b2c3750ec04b2a16510711eb4807242463182dccad96926"
+  },
+  "tests": [
+    {
+      "command": "cargo test --offline --locked -p adler-cli --test machine_output --test coverage",
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "command": "ADLER_BIN=\"$PWD/target/debug/adler\" python3 -B examples/integration/cli_test.py",
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "command": "ADLER_BIN=\"$RELEASE_CLI\" python3 -B examples/integration/cli_test.py",
+      "release_sha256": "b1e16d2b449f22561d4f55daf1908ec37709f2be7bb5ca55084276ada541671e",
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "command": "cargo clippy --offline --locked -p adler-cli --test machine_output -- -D warnings",
+      "result": "passed"
+    }
+  ],
+  "finding": "Coverage and saved report exports can succeed on empty or incomplete results. Uncertain-only scans return 1.",
+  "decision": "Preserve existing wire formats and exit codes. Use a scoped private report for per-site completion. A clean NDJSON boundary cannot establish completeness."
+}

@@ -94,7 +94,7 @@ def parse(output, repeats, model):
     return rows, operation
 
 
-def invoke(binary, source, files, repeats, timeout):
+def invoke(binary, source, files, repeats, timeout, *, test=TEST, production=None):
     def expired(*_):
         raise TimeoutError
 
@@ -103,7 +103,9 @@ def invoke(binary, source, files, repeats, timeout):
     with tempfile.TemporaryDirectory() as root, tempfile.TemporaryFile() as output:
         env = dict(TMPDIR=root, HOME=root, PATH=os.defpath, ADLER_BENCH_SOURCE=str(source),
                    ADLER_BENCH_FILES=str(files), ADLER_BENCH_REPEATS=str(repeats))
-        with subprocess.Popen([binary, TEST, "--ignored", "--exact", "--nocapture"],
+        if production is not None:
+            env["ADLER_BENCH_CREATE"] = "true" if production else "false"
+        with subprocess.Popen([binary, test, "--ignored", "--exact", "--nocapture"],
                               cwd=root, env=env, stdout=output, stderr=output) as child:
             previous = signal.signal(signal.SIGALRM, expired)
             timed_out = False

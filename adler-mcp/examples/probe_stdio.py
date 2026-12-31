@@ -3,9 +3,9 @@
 
 Spawns `adler --mcp` as a subprocess, walks the full JSON-RPC
 handshake (`initialize` → `notifications/initialized`), then
-exercises every advertised tool, resource, and prompt with sensible
-arguments. Doubles as a worked example of how an MCP host (Claude
-Desktop, Cursor, any agent runtime) talks to the server.
+exercises discovery, local tools, resources and prompts in a temporary
+home. External diagnostics require an explicit --live. This script also
+shows how an MCP host talks to the server.
 
 Output is a `[PASS] / [FAIL] <label>` line per check; the script
 exits non-zero if any check fails so it slots into CI smoke jobs.
@@ -18,8 +18,8 @@ Usage:
     # override the binary location
     ADLER_BIN=/usr/local/bin/adler python3 .../probe_stdio.py
 
-    # CI-safe: exercise stdio transport without live network probes
-    ADLER_MCP_SKIP_LIVE=1 python3 .../probe_stdio.py
+    # Only --live enables external diagnostics.
+    # ADLER_MCP_SKIP_LIVE=1 always keeps the probe offline.
 
 This probe is independent of the in-repo `cargo test` integration
 suite (`adler-cli/tests/cli.rs::mcp_stdio_*`); it's intended for
@@ -36,8 +36,9 @@ import threading
 import time
 from queue import Empty, Queue
 
+from probe_config import Probe, isolated_probe
+
 BIN = os.environ.get("ADLER_BIN", "./target/release/adler")
-SKIP_LIVE = os.environ.get("ADLER_MCP_SKIP_LIVE", "").lower() in ("1", "true", "yes")
 
 # Test bookkeeping.
 _results: list[tuple[bool, str]] = []
@@ -57,10 +58,11 @@ def _reader(stream, queue: Queue) -> None:
             queue.put(line)
 
 
-def open_server() -> tuple[subprocess.Popen, Queue, Queue]:
+def open_server(probe: Probe) -> tuple[subprocess.Popen, Queue, Queue]:
     """Spawn `adler --mcp`, return process + (stdout queue, stderr queue)."""
     proc = subprocess.Popen(
-        [BIN, "--mcp"],
+        [BIN, "--mcp", "--scans-dir", probe.scans],
+        env=probe.env,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -95,7 +97,12 @@ def recv_id(stdout_q: Queue, expect_id: int, timeout: float = 10.0):
 
 
 def main() -> int:
-    proc, stdout_q, stderr_q = open_server()
+    with isolated_probe() as probe:
+        return run(probe)
+
+
+def run(probe: Probe) -> int:
+    proc, stdout_q, stderr_q = open_server(probe)
     next_id = [1]
 
     def send(msg: dict) -> None:
@@ -152,7 +159,7 @@ def main() -> int:
         resp = call("tools/call", {"name": "list_sites", "arguments": {}})
         sc = resp["result"]["structuredContent"]
         base = subprocess.check_output([BIN, "--list-sites", "--no-wmn"],
-                                       text=True, timeout=30).splitlines()
+                                       env=probe.env, text=True, timeout=30).splitlines()
         ok("MCP default catalog matches CLI base",
            sorted(s["name"] for s in sc["sites"]) == sorted(base) and sc["total"] == len(base))
 
@@ -170,20 +177,20 @@ def main() -> int:
             f"{sc['total']} sites, first 3: {[s['name'] for s in sc['sites'][:3]]}",
         )
 
-        resp = call("tools/call", {"name": "doctor_check", "arguments": {"site": "Reddit"}})
-        sc = resp.get("result", {}).get("structuredContent", {})
-        issues = [str(issue).lower() for issue in sc.get("issues", [])]
-        ok(
-            "tools/call doctor_check(Reddit) → session-required verdict",
-            sc.get("site") == "Reddit"
-            and sc.get("verdict") == "unhealthy"
-            and any("session_required" in issue for issue in issues),
-            f"verdict={sc.get('verdict')}, issues={len(issues)}",
-        )
-
-        if SKIP_LIVE:
-            ok("tools/call doctor_check(GitHub) skipped (ADLER_MCP_SKIP_LIVE)")
+        if not probe.live:
+            print("  [SKIP] doctor_check (offline)")
         else:
+            resp = call("tools/call", {"name": "doctor_check", "arguments": {"site": "Reddit"}})
+            sc = resp.get("result", {}).get("structuredContent", {})
+            issues = [str(issue).lower() for issue in sc.get("issues", [])]
+            ok(
+                "tools/call doctor_check(Reddit) → session-required verdict",
+                sc.get("site") == "Reddit"
+                and sc.get("verdict") == "unhealthy"
+                and any("session_required" in issue for issue in issues),
+                f"verdict={sc.get('verdict')}, issues={len(issues)}",
+            )
+
             resp = call("tools/call", {"name": "doctor_check", "arguments": {"site": "GitHub"}})
             sc = resp.get("result", {}).get("structuredContent", {})
             ok(
@@ -196,12 +203,12 @@ def main() -> int:
         sc = resp["result"]["structuredContent"]
         ok(
             "tools/call get_scan_history",
-            "total" in sc and "scans" in sc,
+            sc.get("total") == 0 and sc.get("scans") == [],
             f"total={sc['total']}",
         )
 
-        if SKIP_LIVE:
-            ok("tools/call scan_username skipped (ADLER_MCP_SKIP_LIVE)")
+        if not probe.live:
+            print("  [SKIP] scan_username (offline)")
         else:
             # Live network scan via MCP — top=2 keeps it fast.
             resp = call(
@@ -263,6 +270,8 @@ def main() -> int:
             resp = call("resources/read", {"uri": uri})
             contents = resp["result"]["contents"]
             payload = json.loads(contents[0]["text"])
+            if uri == "adler://watchlists/default":
+                ok("isolated watchlist", payload.get("configured") is False)
             total = payload.get(
                 "total",
                 payload.get("total_tags", payload.get("target_count", "?")),
@@ -338,6 +347,7 @@ def main() -> int:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
+            proc.wait()
         banner: list[str] = []
         while True:
             try:

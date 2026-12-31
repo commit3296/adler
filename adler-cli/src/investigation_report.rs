@@ -377,8 +377,9 @@ mod tests {
             R::UnknownHistorical(serde_json::json!({"future":"privateMarker"})),
         ]
         .into_iter()
-        .map(|reason| {
-            let mut row = found("Example", "https://example.invalid/");
+        .zip(["Inconclusive", "Historical"])
+        .map(|(reason, site)| {
+            let mut row = found(site, "https://example.invalid/");
             row.kind = MatchKind::Uncertain;
             row.reason = Some(reason);
             row.refresh_confidence();

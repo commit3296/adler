@@ -1,0 +1,44 @@
+{
+  "base_revision": "2bdbde996d2985d7cca644c2527fc4426c536b82",
+  "candidate": "local working tree",
+  "tools": {
+    "python": "3.14.6",
+    "rust": "1.98.1",
+    "node": "v24.21.0"
+  },
+  "input_sha256": {
+    "adler-server/src/api.rs": "e93e4e7a072eb7336156ede0d7090cd333d67833f6c0c44577357734d1844260",
+    "adler-server/src/api/dto.rs": "a880b938ae6ffdee9e2e2a0e31098c84317a55816e13da58e6280db434d85fa8",
+    "adler-server/src/api/handlers.rs": "96edf18e70a033e5ac4fb62bc5bb207e32470890ee7ad15f7d7b5826d56fab8a",
+    "examples/integration/http_preview.py": "25c63b44fbb28bcf056d64cfd3d78c04651a05ce45adb0878a6a35cf234b3455",
+    "examples/integration/incomplete-scan.json": "a573c3cee8560bc2427468c91da1a5e20f54b3f9d1a0f166e909ff37d51da918",
+    "examples/integration/incomplete.json": "805f9809aac0cbaf2b2c3750ec04b2a16510711eb4807242463182dccad96926",
+    "docs/evidence/v0.24.0/stage01/reference.json": "7d085eedf32981ecace4f21ae14c802c382995754b9004ed29711b9f78d4a70c",
+    "docs/evidence/v0.24.0/stage04/http.json": "80efc1ca7cc5aa1e6bdc0f5a1f251da20079a241e13a9662180d956970442cca"
+  },
+  "tests": [
+    {
+      "command": "cargo test --locked --offline -p adler-server --lib -- api::tests",
+      "passed": 51,
+      "failed": 0
+    },
+    {
+      "command": "cargo clippy --locked --offline -p adler-server --lib --tests -- -D warnings",
+      "result": "passed"
+    },
+    {
+      "command": "npm --prefix adler-server/web run contract",
+      "passed": 15,
+      "failed": 0
+    },
+    {
+      "command": "python3 -B scripts/audit_scope23.py target/debug/adler",
+      "matched": "docs/evidence/v0.23.0/stage07/parity.json"
+    },
+    {
+      "command": "python3 -B examples/integration/http_preview.py target/debug/adler",
+      "matched": "docs/evidence/v0.24.0/stage04/http.json"
+    }
+  ],
+  "decision": "Reject invalid preview input before calculating coverage. Preserve refilter, creation and schema 2 response compatibility."
+}

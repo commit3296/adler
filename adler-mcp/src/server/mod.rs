@@ -8,6 +8,7 @@
 //! `list_resource_templates`) and prompts (`list_prompts` /
 //! `get_prompt`).
 
+mod coverage;
 #[cfg(test)]
 mod coverage_tests;
 mod prompts;
@@ -243,10 +244,34 @@ impl AdlerMcp {
     /// Returns a protocol error if embedded metadata cannot be read.
     #[tool(
         name = "catalog_coverage",
+        input_schema = coverage::input_schema(),
+        output_schema = coverage::output_schema(),
         description = "Preview current catalog coverage offline (schema 2). Distinguish empty filters, \
                        rank exclusions and policy blocks. The eligibility ceiling precedes input \
                        checks. No username, network or saved history required."
     )]
+    async fn preview_catalog(
+        &self,
+        Parameters(args): Parameters<rmcp::model::JsonObject>,
+    ) -> Result<CallToolResult, rmcp::ErrorData> {
+        let Some(filter) = coverage::parse(args) else {
+            return Ok(CallToolResult::structured_error(serde_json::json!({
+                "error": "invalid_filter",
+                "message": "invalid coverage filter"
+            })));
+        };
+        self.catalog_coverage(Parameters(filter)).await
+    }
+
+    /// Discovery metadata for the offline catalog preview.
+    pub fn catalog_coverage_tool_attr() -> rmcp::model::Tool {
+        Self::preview_catalog_tool_attr()
+    }
+
+    /// Aggregate current catalog eligibility from a typed scan filter.
+    ///
+    /// # Errors
+    /// Returns a protocol error if embedded metadata cannot be read.
     pub async fn catalog_coverage(
         &self,
         Parameters(filter): Parameters<ScanFilter>,
@@ -1193,7 +1218,7 @@ mod tests {
             tmp.path(),
             "scan_a",
             "alice",
-            "2026-06-11T10:00:00Z",
+            "2026-06-11T15:40:51Z",
             1_781_192_451_000,
             &[
                 contract_found_outcome(
@@ -1208,7 +1233,7 @@ mod tests {
             tmp.path(),
             "scan_b",
             "bob",
-            "2026-06-11T11:00:00Z",
+            "2026-06-11T16:40:51Z",
             1_781_196_051_000,
             &[mock_outcome("GitHub", MatchKind::Uncertain)],
         );
@@ -1276,7 +1301,7 @@ mod tests {
             tmp.path(),
             "old",
             "alice",
-            "2026-06-11T10:00:00Z",
+            "2026-06-11T15:40:51Z",
             1_781_192_451_000,
             &[
                 contract_found_outcome(
@@ -1295,7 +1320,7 @@ mod tests {
             tmp.path(),
             "new",
             "alice",
-            "2026-06-11T11:00:00Z",
+            "2026-06-11T16:40:51Z",
             1_781_196_051_000,
             &[
                 contract_found_outcome(
@@ -1999,7 +2024,7 @@ top = 25
             tmp.path(),
             "scan123",
             "alice",
-            "2026-06-11T10:00:00Z",
+            "2026-06-11T15:40:51Z",
             1_781_192_451_000,
             &[
                 contract_found_outcome(
@@ -2118,7 +2143,7 @@ top = 25
             tmp.path(),
             "old",
             "alice",
-            "2026-06-11T10:00:00Z",
+            "2026-06-11T15:40:51Z",
             1_781_192_451_000,
             &[contract_found_outcome(
                 "Reddit",
@@ -2130,7 +2155,7 @@ top = 25
             tmp.path(),
             "new",
             "alice",
-            "2026-06-11T11:00:00Z",
+            "2026-06-11T16:40:51Z",
             1_781_196_051_000,
             &[contract_found_outcome(
                 "Mastodon",
@@ -2435,7 +2460,7 @@ top = 25
                 tmp.path(),
                 scan_id,
                 "alice",
-                "2026-06-11T10:00:00Z",
+                &format!("1970-01-01T00:00:{:02}Z", created_at_ms / 1_000),
                 created_at_ms,
                 &[contract_found_outcome(
                     "GitHub",
@@ -2474,7 +2499,7 @@ top = 25
                 tmp.path(),
                 scan_id,
                 "alice",
-                "2026-06-11T10:00:00Z",
+                &format!("1970-01-01T00:00:{:02}Z", created_at_ms / 1_000),
                 created_at_ms,
                 &[
                     contract_found_outcome(

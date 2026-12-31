@@ -36,7 +36,7 @@ def verify_build(binary, expected, revision, versions):
     return dict(sha256=expected, version=lines[0], source_base=revision)
 
 
-def snapshot_restore(stable, candidate, home):
+def snapshot_restore(stable, candidate, home, *, same_interpretation=False):
     """Quarantine post-upgrade writes and restore a separate stable copy."""
     original = home / "original"
     original.mkdir()
@@ -53,16 +53,23 @@ def snapshot_restore(stable, candidate, home):
     manifest = home / "stable.json"
     before = execute(stable, original, "--report-scan", "rollback", "--report-manifest", manifest).stdout
     pinned = digest(manifest)
-    require(load(manifest)["interpretation"] == audit23.OLD, "stable replay interpretation")
+    interpretation = audit23.NEW if same_interpretation else audit23.OLD
+    require(load(manifest)["interpretation"] == interpretation, "stable replay interpretation")
     working = home / "working"
     shutil.copytree(snapshot, working)
     upgraded = execute(candidate, working, "--report-scan", "rollback").stdout
-    require(upgraded != before, "missing revision-boundary change")
+    if same_interpretation:
+        replay = execute(candidate, working, "--replay-manifest", manifest)
+        require(replay.stdout == upgraded == before, "upgraded manifest replay")
+        require(inventory(working) == expected, "upgraded reader modified history")
+    else:
+        require(upgraded != before, "missing revision-boundary change")
     prior = working / "rollbackfirst.json"
     prior.write_bytes(prior.read_bytes() + b" ")
     for reason in ("changed input", "missing or unreadable input"):
-        proc = execute(stable, working, "--replay-manifest", manifest, check=False)
-        check_rejection(proc, reason)
+        for reader in ((stable, candidate) if same_interpretation else (stable,)):
+            proc = execute(reader, working, "--replay-manifest", manifest, check=False)
+            check_rejection(proc, reason)
         prior.unlink(missing_ok=True)
 
     # Never restore over a directory containing writes from the newer executable.

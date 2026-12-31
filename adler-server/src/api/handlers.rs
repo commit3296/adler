@@ -18,9 +18,9 @@ use futures::Stream;
 use serde::Deserialize;
 
 use super::dto::{
-    AccessSummary, DisabledSiteSummary, Done, Health, RefilterRequest, RefilterResponse,
-    RetryRequest, RetryResponse, ScanListEntry, ScanSnapshot, SessionName, SiteSummary,
-    SitesResponse, SnapshotMeta, StartEvent, StartScanRequest, StartScanResponse,
+    AccessSummary, CoverageRequest, DisabledSiteSummary, Done, Health, RefilterRequest,
+    RefilterResponse, RetryRequest, RetryResponse, ScanListEntry, ScanSnapshot, SessionName,
+    SiteSummary, SitesResponse, SnapshotMeta, StartEvent, StartScanRequest, StartScanResponse,
 };
 use super::error::ApiError;
 use super::filter::filter_catalog;
@@ -39,10 +39,17 @@ pub(super) async fn health() -> Json<Health> {
 /// Match the same startup and request filters as a scan without needing a username.
 pub(super) async fn coverage(
     State(state): State<AppState>,
-    body: Result<Json<RefilterRequest>, axum::extract::rejection::JsonRejection>,
+    body: Result<Json<CoverageRequest>, axum::extract::rejection::JsonRejection>,
 ) -> Result<Json<adler_core::CoveragePreview>, ApiError> {
-    let Json(request) =
-        body.map_err(|_| ApiError::bad_request("invalid_filter", "invalid coverage filter"))?;
+    let request = match body {
+        Ok(Json(request)) if request.unexpected.is_empty() => request.filter,
+        _ => {
+            return Err(ApiError::bad_request(
+                "invalid_filter",
+                "invalid coverage filter",
+            ));
+        }
+    };
     tokio::task::spawn_blocking(move || {
         let filter = super::filter::scan_filter(&StartScanRequest::from(&request));
         adler_core::CoveragePreview::for_filter(&state.sites, &filter, state.coverage_catalog)

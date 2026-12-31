@@ -138,6 +138,9 @@ fn read_record(path: &Path, id: &str) -> io::Result<Record> {
 }
 
 /// Return (recognized, native retention candidate) without opening or mutating files.
+///
+/// Missing versions, schemas 1–2 and legacy aliases are import-compatible.
+/// These records require manual retention review, even if otherwise complete.
 #[must_use]
 pub fn classify_snapshot(id: &str, bytes: &[u8]) -> (bool, bool) {
     match inspect_snapshot(id, bytes) {
@@ -164,11 +167,20 @@ fn inspect_snapshot(id: &str, bytes: &[u8]) -> Option<(PersistedScan, bool)> {
     let value = parse_document(bytes).ok()?;
     // Native snapshots are written after completion. Execution metadata belongs
     // to other projections, which may describe interrupted work.
-    let projected = ["execution", "status", "interrupted", "cancelled"]
-        .iter()
-        .any(|field| value.get(field).is_some());
-    let mut scan = validate(value, id).ok()?.scan;
-    let eligible = !projected
+    let projected = [
+        "execution",
+        "status",
+        "interrupted",
+        "cancelled",
+        "started_at",
+        "id",
+    ]
+    .iter()
+    .any(|field| value.get(field).is_some());
+    let record = validate(value, id).ok()?;
+    let mut scan = record.scan;
+    let eligible = record.schema_version.is_some_and(|version| version >= 3)
+        && !projected
         && !scan.undated
         && serde_json::from_slice::<PersistedScan>(bytes).is_ok()
         && complete_snapshot(&mut scan);
@@ -339,24 +351,30 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
 
     // Early MCP exports used id / started_at and omitted derived totals.
     let legacy = schema_version.unwrap_or(1) <= 2;
-    let has_started_at = value.get("started_at").is_some();
+    // An alias is a second claim about the same instant, even on a modern
+    // document. Compare UTC instants at native millisecond precision. Reject
+    // pre-epoch aliases before truncation so they cannot masquerade as zero.
+    let alias = value
+        .get("started_at")
+        .map(|v| {
+            v.as_str()
+                .and_then(|s| s.parse::<Timestamp>().ok())
+                .filter(|time| *time >= Timestamp::UNIX_EPOCH)
+                .ok_or_else(|| invalid("invalid legacy started_at"))
+        })
+        .transpose()?;
     let mut started_at = if let Some(ms) = value.get("created_at_ms") {
         let timestamp = ms
             .as_i64()
             .and_then(|v| Timestamp::from_millisecond(v).ok())
             .ok_or_else(|| invalid("invalid created_at_ms"))?;
+        if alias.is_some_and(|time| time.as_millisecond() != timestamp.as_millisecond()) {
+            return Err(invalid("conflicting saved timestamps"));
+        }
         Some(timestamp.to_string())
     } else if legacy {
-        let time = value
-            .get("started_at")
-            .map(|v| {
-                v.as_str()
-                    .and_then(|s| s.parse::<Timestamp>().ok())
-                    .ok_or_else(|| invalid("invalid legacy started_at"))
-            })
-            .transpose()?;
-        value["created_at_ms"] = json!(time.map_or(0, Timestamp::as_millisecond));
-        time.map(|t| t.to_string())
+        value["created_at_ms"] = json!(alias.map_or(0, Timestamp::as_millisecond));
+        alias.map(|t| t.to_string())
     } else {
         return Err(invalid("missing created_at_ms"));
     };
@@ -397,7 +415,7 @@ fn validate(mut value: Value, id: &str) -> io::Result<Record> {
         return Err(invalid("inconsistent interruption and scope"));
     }
     if scan.undated {
-        if scan.created_at_ms != 0 || has_started_at {
+        if scan.created_at_ms != 0 || alias.is_some() {
             return Err(invalid("undated scan has an observation time"));
         }
         started_at = None;
@@ -712,6 +730,67 @@ fn project_records<T: Send>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn timestamp_aliases_must_agree_and_imports_never_qualify_for_pruning() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let path = dir.join("fixture.json");
+        let native = json!({
+            "schema_version":5, "scan_id":"fixture", "username":"fixture",
+            "created_at_ms":0, "site_count":0, "elapsed_ms":1, "outcomes":[],
+            "summary":{"found":0,"not_found":0,"uncertain":0},
+        });
+        let check = |doc: &Value, readable: bool, eligible: bool| {
+            let bytes = serde_json::to_vec(doc).unwrap();
+            fs::write(&path, &bytes).unwrap();
+            assert_eq!(
+                classify_snapshot("fixture", &bytes),
+                (readable, eligible),
+                "{doc}"
+            );
+            assert_eq!(read_scan(dir, "fixture").is_ok(), readable);
+            assert_eq!(read_document(dir, "fixture").is_ok(), readable);
+            assert_eq!(crate::replay::capture(dir, "fixture").is_ok(), readable);
+            let (rows, skipped) = read_summaries(dir, None).unwrap();
+            assert_eq!(
+                (rows.len(), skipped),
+                (usize::from(readable), usize::from(!readable))
+            );
+            assert_eq!(fs::read(&path).unwrap(), bytes);
+        };
+        for version in 0..=5 {
+            let mut doc = native.clone();
+            if version == 0 {
+                doc.as_object_mut().unwrap().remove("schema_version");
+            } else {
+                doc["schema_version"] = json!(version);
+            }
+            check(&doc, true, version >= 3);
+            doc["started_at"] = json!("1970-01-01T01:00:00.000999999+01:00");
+            check(&doc, true, false);
+            assert!(!read_scan(dir, "fixture").unwrap().undated);
+            doc["started_at"] = json!("1970-01-01T00:00:00.001Z");
+            check(&doc, false, false);
+            doc.as_object_mut().unwrap().remove("created_at_ms");
+            check(&doc, version <= 2, false);
+            doc.as_object_mut().unwrap().remove("started_at");
+            check(&doc, version <= 2, false);
+        }
+        for alias in [
+            json!(null),
+            json!(1),
+            json!("invalid"),
+            json!("1969-12-31T23:59:59.999999999Z"),
+        ] {
+            let mut doc = native.clone();
+            doc["started_at"] = alias;
+            check(&doc, false, false);
+        }
+        let mut doc = native;
+        doc["id"] = json!("fixture");
+        check(&doc, true, false);
+    }
 
     #[test]
     fn chunked_work_returns_each_input_once_in_order() {

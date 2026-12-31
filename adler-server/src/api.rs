@@ -9,13 +9,12 @@
 //! - `GET  /api/scans/timeline/:username` — finished-scan timeline.
 //! - `GET  /api/scans/:from/diff/:to` — diff two finished scans.
 //! - `POST /api/scan`             — start a scan; returns a [`ScanId`].
-//! - `GET  /api/scan/:id`         — final aggregate (or 404 / 202 in-progress).
+//! - `GET  /api/scan/:id`         — running, cancelled or finished snapshot.
 //! - `GET  /api/scan/:id/report`  — derived investigation report.
 //! - `GET  /api/scan/:id/stream`  — Server-Sent Events stream of outcomes.
 //!
-//! All endpoints emit JSON. Errors carry a stable `{ "error": "<code>",
-//! "message": "<human>" }` shape so the `SolidJS` frontend can branch on
-//! `error` without parsing free-text.
+//! Handler errors carry a stable `{ "error": "<code>", "message": "<human>" }`
+//! shape. Coverage also maps JSON extractor failures to this envelope.
 
 use axum::Router;
 use axum::routing::{get, post};
@@ -857,6 +856,101 @@ mod tests {
         let disabled = super::filter::disabled_matches(&sites, &req);
         assert_eq!(disabled.len(), 1);
         assert_eq!(disabled[0].name, "Threads");
+    }
+
+    #[tokio::test]
+    async fn coverage_rejects_bad_bodies_without_expanding_the_selection() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mock = MockServer::start().await;
+        let state = AppState::new(
+            vec![site("Fixture", &mock.uri(), "fixture")],
+            Client::builder().build().unwrap(),
+            1,
+        )
+        .with_scans_dir(tmp.path().to_owned());
+        let app = router(state.clone());
+        let json = Some("application/json");
+        for (mime, raw) in [
+            (None, "{}"),
+            (Some("text/plain"), "{}"),
+            (json, "{"),
+            (json, "[]"),
+            (json, "null"),
+            (json, r#"{"top":"bad"}"#),
+            (json, r#"{"top":50,"top":0}"#),
+            (json, r#"{"toop":50}"#),
+            (json, r#"{"filter":{"top":50}}"#),
+            (json, r#"{"top":50,"tags":["private"]}"#),
+            (json, r#"{"concurrency":0}"#),
+        ] {
+            let mut req = Request::post("/api/coverage");
+            if let Some(mime) = mime {
+                req = req.header(header::CONTENT_TYPE, mime);
+            }
+            let response = app
+                .clone()
+                .oneshot(req.body(Body::from(raw)).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{raw}");
+            assert_eq!(response.headers()[header::CONTENT_TYPE], "application/json");
+            let bytes = to_bytes(response.into_body(), 1024).await.unwrap();
+            assert_eq!(
+                serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+                serde_json::json!({"error":"invalid_filter","message":"invalid coverage filter"})
+            );
+        }
+        assert!(mock.received_requests().await.unwrap().is_empty());
+        assert!(state.scans.read().await.is_empty());
+        assert!(std::fs::read_dir(tmp.path()).unwrap().next().is_none());
+    }
+
+    #[tokio::test]
+    async fn coverage_preserves_known_inputs_without_changing_refilter() {
+        use serde_json::json;
+
+        let state = AppState::new(
+            vec![tagged_site(
+                "Fixture",
+                "http://localhost",
+                "fixture",
+                &["test"],
+            )],
+            Client::builder().build().unwrap(),
+            1,
+        );
+        let app = router(state);
+        let route = "/api/coverage";
+        let expected = scan_json(&app, route, Some(json!({})), StatusCode::OK).await;
+        assert_eq!(expected["listed"], 1);
+        let known = json!({
+            "only":["Fixture"], "exclude":[], "tag":["test"], "exclude_tag":[],
+            "top":null, "nsfw":false, "concurrency":2, "deadline_secs":1,
+            "egress_names":["unused"]
+        });
+        assert_eq!(
+            scan_json(&app, route, Some(known), StatusCode::OK).await,
+            expected
+        );
+        let body = json!({"top": 50, "old_extra":true});
+        let req: super::dto::RefilterRequest = serde_json::from_value(body).unwrap();
+        assert_eq!(req.top, Some(50));
+    }
+
+    #[tokio::test]
+    async fn history_io_error_returns_machine_code_without_private_path() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let state = AppState::new(Vec::new(), Client::builder().build().unwrap(), 1)
+            .with_scans_dir(file.path().to_owned());
+        let error = scan_json(
+            &router(state),
+            "/api/scans",
+            None,
+            StatusCode::INTERNAL_SERVER_ERROR,
+        )
+        .await;
+        assert_eq!(error["error"], "history_unavailable");
+        assert_eq!(error["message"], "could not read saved scan history");
     }
 
     #[tokio::test]
@@ -2400,6 +2494,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(busy.status(), StatusCode::TOO_MANY_REQUESTS);
+        let data = to_bytes(busy.into_body(), 1024).await.unwrap();
+        let error: serde_json::Value = serde_json::from_slice(&data).unwrap();
+        assert_eq!(error["error"], "scan_capacity");
         let get = |path: String| {
             app.clone()
                 .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
@@ -2412,6 +2509,14 @@ mod tests {
         }
         assert!(futures::poll!(live.next()).is_pending());
         assert!(state.abort_scan(&id).await);
+        let cancelled = scan_json(
+            &app,
+            &format!("/api/scan/{id}/report"),
+            None,
+            StatusCode::CONFLICT,
+        )
+        .await;
+        assert_eq!(cancelled["error"], "scan_cancelled");
         let late = subscribe().await.unwrap().into_body().into_data_stream();
         let execution = serde_json::json!({"selected":2,"excluded":null,"completed":1,
             "unresolved":0,"cancelled":1,"unreturned":0,"status":"interrupted"});

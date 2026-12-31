@@ -9,6 +9,33 @@ pre-1.0 bump rules.
 
 ## [Unreleased]
 
+### Added
+
+- [Integrate Adler](docs/integrate.md) brings the four client examples
+  together with a compatibility table and migration notes for v0.23.0.
+
+- Offline [CLI](docs/v0.24.0-stage03.md), [HTTP](docs/v0.24.0-stage04.md),
+  [Rust](docs/v0.24.0-stage05.md) and [MCP](docs/v0.24.0-stage06.md) examples for catalog previews and
+  incomplete reports. Existing CLI output formats remain unchanged.
+
+### Changed
+
+- MCP discovery now includes the `catalog_coverage` output schema.
+  Unknown, nested and mistyped filters return a tool error with
+  `invalid_filter`. Both success and error responses retain JSON text.
+  The full diagnostic probes now require `--live` for external requests.
+- `POST /api/coverage` returns HTTP 400 with `invalid_filter` for unknown
+  or nested filter keys that were previously ignored. Send `{"top":50}`
+  instead of `{"filter":{"top":50}}`.
+- History listings skip records with conflicting timestamps. Automatic
+  cleanup preserves legacy aliases and unversioned imports, which can
+  increase disk usage. See [history compatibility](docs/v0.24.0-stage02.md).
+
+### Fixed
+
+- Rust reports now treat conflicting rows as uncertain. Rebuilding a
+  report after editing saved rows discards stale evidence and counts.
+
 ## [0.23.0](https://github.com/commit3296/adler/compare/v0.22.0...v0.23.0) - 2026-12-29
 
 ### Changed

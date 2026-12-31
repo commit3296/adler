@@ -9,6 +9,30 @@
 //!
 //! ## Quick start
 //!
+//! Preview the embedded base catalog offline. No username or runtime is required.
+//! This is the schema 2 equivalent of `adler --no-wmn --coverage --format json`.
+//! [`Coverage::for_selection`] remains available for schema 1 consumers.
+//!
+//! ```
+//! use adler_core::{CoverageCatalog, CoveragePreview, Registry, SiteFilter};
+//!
+//! fn main() -> Result<(), Box<dyn std::error::Error>> {
+//!     let registry = Registry::default_embedded()?;
+//!     let preview = CoveragePreview::for_filter(
+//!         registry.sites(),
+//!         &SiteFilter::default(),
+//!         CoverageCatalog::Base,
+//!     )?;
+//!     println!("{}", serde_json::to_string(&preview)?);
+//!     Ok(())
+//! }
+//! ```
+//!
+//! The ceiling precedes input checks. It does not measure availability.
+//! See the `read_report` example for handling incomplete private reports.
+//!
+//! ## Asynchronous client
+//!
 //! Scan the embedded 1,900-entry main registry for one username and print
 //! the hits:
 //!

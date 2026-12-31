@@ -123,11 +123,22 @@ fn classify(rows: &[CheckOutcome], offsets: &[usize]) -> Option<IssueKind> {
 /// Watch snapshots can contain multiple profile URLs for a site.
 #[must_use]
 pub fn normalize(rows: &mut [CheckOutcome], watch: bool) -> Option<Integrity> {
+    normalize_and_count(rows, watch).0
+}
+
+/// Report sections and execution buckets must share one classification, even
+/// when projection erases the differences between contradictory inputs.
+pub(crate) fn normalize_and_count(
+    rows: &mut [CheckOutcome],
+    watch: bool,
+) -> (Option<Integrity>, usize, usize) {
     let mut audit = Integrity {
         source_rows: rows.len(),
         ..Integrity::default()
     };
+    let mut received = 0;
     visit_groups(rows, watch, |offsets| {
+        received += 1;
         let issue = classify(rows, offsets);
         if matches!(issue, None | Some(IssueKind::Duplicate)) {
             audit.definite_sites += usize::from(rows[offsets[0]].kind != MatchKind::Uncertain);
@@ -155,7 +166,12 @@ pub fn normalize(rows: &mut [CheckOutcome], watch: bool) -> Option<Integrity> {
             row.confidence = crate::ConfidenceScore::default();
         }
     }
-    (!audit.issues.is_empty()).then_some(audit)
+    let completed = audit.definite_sites;
+    (
+        (!audit.issues.is_empty()).then_some(audit),
+        received,
+        completed,
+    )
 }
 
 /// Count distinct sites and the subset with conclusive decisions, including

@@ -1,0 +1,13 @@
+{
+  "schema_version": 5,
+  "scan_id": "incomplete-scan",
+  "username": "fixture",
+  "site_count": 3,
+  "created_at_ms": 1700000000000,
+  "elapsed_ms": 10,
+  "summary": {"found": 0, "not_found": 1, "uncertain": 1},
+  "outcomes": [
+    {"site": "Negative", "url": "https://negative.invalid/fixture", "kind": "not_found", "elapsed_ms": 1},
+    {"site": "Unknown", "url": "https://unknown.invalid/fixture", "kind": "uncertain", "reason": "deadline", "elapsed_ms": 9}
+  ]
+}

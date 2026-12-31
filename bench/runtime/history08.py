@@ -93,6 +93,7 @@ def read(port, route, state):
     state["phase"] = "validation"
     check_response(route, json.loads(data))
     return {"connect_ms": (connected - start) / 1e6, "digest": hashlib.sha256(data).hexdigest(),
+            "started_ns": start, "ended_ns": end, "total_ns": end - start,
             "total_ms": (end - start) / 1e6, "headers_ms": (headers - start) / 1e6,
             "body_ms": (end - headers) / 1e6, "bytes": len(data)}
 
@@ -170,7 +171,7 @@ def verify_projection(expected, route, completed):
             raise ValueError("response changed for " + op)
 
 
-def compare(paths, root, args, *, validate=check_builds):
+def compare(paths, root, args, *, validate=check_builds, binding=None):
     env = {"HOME": str(root), "XDG_CACHE_HOME": str(root), "XDG_CONFIG_HOME": str(root),
            "PATH": os.defpath}
     variants = tuple(paths) if "baseline" in paths else VARIANTS + (("before",) if "before" in paths else ())
@@ -183,6 +184,9 @@ def compare(paths, root, args, *, validate=check_builds):
     report = dict(schema_version=1, samples=args.samples, warmup=args.warmup,
                   isolated=args.isolated, machine=measure.machine(), method=METHOD,
                   binaries=binaries, fixture=fixture, rounds=[], complete=False, timeouts=0)
+    if binding:
+        report.update(schema_version=2, binding=binding, pauses_ns=[])
+        checkpoint(args.checkpoint, report)
     options = {}
     if "baseline" in paths:
         # Keep the paired run's listeners below common ephemeral ranges.
@@ -196,13 +200,16 @@ def compare(paths, root, args, *, validate=check_builds):
         # Separate bursts of loopback connections outside all timed intervals.
         # No retries, no pauses between arms, and no changes to warmups.
         if number > 1 and "baseline" in paths:
+            pause_start = time.monotonic_ns()
             time.sleep(report["method"]["inter_round_seconds"])
+            if binding:
+                report["pauses_ns"].append(time.monotonic_ns() - pause_start)
         samples = {k: {op: [] for op in OPERATIONS} for k in variants}
         entry = dict(round=number, samples=samples, failures=[], timeouts=0, complete=False)
         report["rounds"].append(entry)
         for run in range(1, args.samples + args.warmup + 1):
             for route in ROUTES:
-                for k in order(run + number - 2, variants):
+                for position, k in enumerate(order(run + number - 2, variants)):
                     version = binaries[k]["version"].splitlines()[0].removeprefix("adler ")
                     state = dict(variant=k, run=run, warmup=run <= args.warmup)
                     completed = {}
@@ -221,12 +228,19 @@ def compare(paths, root, args, *, validate=check_builds):
                         report["timeouts"] += int(timeout)
                     if run > args.warmup:
                         for op, values in completed.items():
-                            values.pop("digest", None)
+                            if binding:
+                                values["arm_order"] = position
+                            else:
+                                for key in ("digest", "started_ns", "ended_ns", "total_ns"):
+                                    values.pop(key, None)
                             samples[k][op].append(dict(run=run, **values))
                     if measure.fingerprint(directory)["fixture_sha256"] != DIGEST:
                         report["invalid"] = dict(state, message="fixture changed during measurement")
                         return report
-            checkpoint(args.checkpoint, report)
+                if binding:
+                    checkpoint(args.checkpoint, report)
+            if not binding:
+                checkpoint(args.checkpoint, report)
         entry["summary"] = {k: {op: summarize(rows) for op, rows in group.items()}
                             for k, group in samples.items()}
         entry["complete"] = not entry["failures"] and all(

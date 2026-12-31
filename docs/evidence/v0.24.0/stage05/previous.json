@@ -1,0 +1,21 @@
+{
+  "coverage_cases": 6,
+  "execution": {
+    "cancelled": 0,
+    "completed": 1,
+    "excluded": null,
+    "selected": 3,
+    "status": "incomplete",
+    "unresolved": 1,
+    "unreturned": 1
+  },
+  "negative_rows": 1,
+  "package_sha256": "7aa66156e6400b8b4e115c803dee86a85c42b52e7eed877172dca30ef9c92ec2",
+  "previous": true,
+  "rejected_reports": 3,
+  "schemas": [
+    1,
+    2
+  ],
+  "uncertain_rows": 1
+}

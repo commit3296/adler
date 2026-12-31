@@ -47,7 +47,11 @@ def verify(path: Path, crate: str) -> None:
             "data/sherlock.reviewed.json", "data/sites.json", "data/sites_wmn.json",
             "data/sites.provenance.json", "data/sites_wmn.provenance.json",
             "tests/fixtures/registry_metadata.json",
+            "examples/coverage.rs", "examples/read_report.rs",
         ]:
+            expected[name] = ROOT / crate / name
+    if crate == "adler-mcp":
+        for name in ["examples/probe_config.py", "examples/probe_http.py", "examples/probe_stdio.py"]:
             expected[name] = ROOT / crate / name
     if crate == "adler-server":
         dist = ROOT / crate / "web/dist"
