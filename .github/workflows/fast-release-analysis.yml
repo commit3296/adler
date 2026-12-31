@@ -21,7 +21,7 @@ jobs:
       (github.event.pull_request.head.repo.full_name == github.repository &&
        github.head_ref == 'fast-release/stages-1-5')
     name: Measure Rust analysis without uploading results
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     outputs: &analysis_outputs
       digest: ${{ steps.receipt.outputs.digest }}
@@ -32,21 +32,33 @@ jobs:
           persist-credentials: false
       - name: Record environment
         run: |
+          if [[ "$GITHUB_JOB" == arm ]]; then
+            [[ "$RUNNER_ARCH" == ARM64 && "$(uname -m)" == aarch64 ]]
+          else
+            [[ "$RUNNER_ARCH" == X64 && "$(uname -m)" == x86_64 ]]
+          fi
           git rev-parse HEAD
           rustc -vV
+          printf 'Runner: %s %s %s\n' "$RUNNER_ARCH" "$ImageOS" "$ImageVersion"
+          LC_ALL=C lscpu | grep -E '^(Architecture|CPU\(s\)|Model name|Thread\(s\) per core|Core\(s\) per socket|Vendor ID):'
+          for limit in cpu.max memory.max; do
+            if [[ -r /sys/fs/cgroup/$limit ]]; then
+              printf '%s: %s\n' "$limit" "$(cat "/sys/fs/cgroup/$limit")"
+            fi
+          done
           nproc
           free -m
       - name: Isolate Cargo output from sources and the CodeQL database
-        if: github.job == 'cached'
+        if: github.job == 'cached' || github.job == 'arm'
         run: |
           echo "CODEQL_EXTRACTOR_RUST_OPTION_CARGO_TARGET_DIR=$(realpath -m ../trial-cargo)" >> "$GITHUB_ENV"
           echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
       - name: Restore only the trial Cargo cache
-        if: github.job == 'cached'
+        if: github.job == 'cached' || github.job == 'arm'
         id: cargo
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
-          prefix-key: codeql-trial-v1-${{ github.run_id }}
+          prefix-key: codeql-trial-v1-${{ github.run_id }}-${{ runner.arch }}
           workspaces: ". -> ../trial-cargo"
           cache-bin: false
           cache-workspace-crates: false
@@ -55,6 +67,7 @@ jobs:
         with:
           languages: rust
           queries: security-extended
+          tools: linked
       - uses: github/codeql-action/autobuild@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         id: analyze
@@ -80,7 +93,7 @@ jobs:
           head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
           if head != os.environ['REVISION']:
               raise SystemExit('wrong trial revision')
-          if os.environ['GITHUB_JOB'] == 'cached':
+          if os.environ['GITHUB_JOB'] in ('cached', 'arm'):
               print('Cargo cache hit:', os.environ['CACHE_HIT'] or 'miss')
               target = Path(os.environ['CODEQL_EXTRACTOR_RUST_OPTION_CARGO_TARGET_DIR'])
               if not any(p.is_file() and p.stat().st_size > 0
@@ -101,7 +114,7 @@ jobs:
           versions = sorted(digest([p['name'], p.get('semanticVersion'), p.get('version')]) for p in packs)
           rules = sorted(rule['id'] for p in packs for rule in p.get('rules', []))
           findings = sorted(digest(r) for r in run['results'])
-          if not inputs or not queries or not rules:
+          if not inputs or len(inputs) != len(tracked) or not queries or not rules:
               raise SystemExit('incomplete trial evidence')
           print('CodeQL trial:', len(inputs), 'of', len(tracked), 'sources,',
                 len(queries), 'queries,', len(rules), 'rules,', len(findings), 'results')
@@ -110,12 +123,20 @@ jobs:
           PY
 
   cached:
-    if: >-
+    if: &trial_pr >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.head_ref == 'fast-release/stages-1-5'
     name: Measure Rust analysis with isolated Cargo cache
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs: *analysis_outputs
+    steps: *analysis_steps
+
+  arm:
+    if: *trial_pr
+    name: Measure Rust analysis with isolated Cargo cache on ARM64
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     outputs: *analysis_outputs
     steps: *analysis_steps
@@ -130,6 +151,19 @@ jobs:
         env:
           CONTROL: ${{ needs.timing.outputs.digest }}
           TRIAL: ${{ needs.cached.outputs.digest }}
+        run: |
+          [[ "$CONTROL" =~ ^[a-f0-9]{64}$ && "$CONTROL" == "$TRIAL" ]]
+
+  compare_arm:
+    needs: [cached, arm]
+    name: Compare Rust analysis across architectures
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require matching evidence on both architectures
+        env:
+          CONTROL: ${{ needs.cached.outputs.digest }}
+          TRIAL: ${{ needs.arm.outputs.digest }}
         run: |
           [[ "$CONTROL" =~ ^[a-f0-9]{64}$ && "$CONTROL" == "$TRIAL" ]]
 

@@ -20,13 +20,27 @@ class AnalysisTrialTests(unittest.TestCase):
         self.assertIn("upload: never", FLOW)
         self.assertIn("upload-database: false", FLOW)
         self.assertIn("steps: *analysis_steps", FLOW)
-        self.assertIn("prefix-key: codeql-trial-v1-${{ github.run_id }}", FLOW)
+        self.assertIn("prefix-key: codeql-trial-v1-${{ github.run_id }}-${{ runner.arch }}", FLOW)
         self.assertIn("workspaces: \". -> ../trial-cargo\"", FLOW)
         self.assertIn("github.event_name == 'pull_request' &&", FLOW)
         for disabled in ("cache-bin", "cache-workspace-crates", "cache-all-crates"):
             self.assertIn(f"{disabled}: false", FLOW)
         for token in ("skip-queries", ": write", "pull_request_target", "continue-on-error"):
             self.assertNotIn(token, FLOW)
+
+    def test_architecture_trial_preserves_the_independent_x64_control(self):
+        self.assertIn("tools: linked", FLOW)
+        self.assertEqual(FLOW.count("runs-on: ubuntu-24.04\n"), 2)
+        self.assertEqual(FLOW.count("steps: *analysis_steps"), 2)
+        self.assertEqual(FLOW.count("if: github.job == 'cached' || github.job == 'arm'"), 2)
+        arm = FLOW.split("\n  arm:\n")[1].split("\n  compare:\n")[0]
+        for check in ("if: *trial_pr", "runs-on: ubuntu-24.04-arm", "steps: *analysis_steps"):
+            self.assertIn(check, arm)
+        self.assertIn("needs: [timing, cached]", FLOW)
+        self.assertIn("needs: [cached, arm]", FLOW)
+        self.assertIn("TRIAL: ${{ needs.arm.outputs.digest }}", FLOW)
+        self.assertIn("CONTROL: ${{ needs.cached.outputs.digest }}", FLOW)
+        self.assertIn("lscpu", FLOW)
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -73,6 +87,7 @@ class AnalysisTrialTests(unittest.TestCase):
     def test_equal_inputs_and_drift(self):
         control = self.receipt()
         self.assertEqual(control, self.receipt(job="cached"))
+        self.assertEqual(control, self.receipt(job="arm"))
         (self.root / "dep.rmeta").rename(self.root / "dep.rlib")
         self.assertEqual(control, self.receipt(job="cached"))
         self.assertNotEqual(control, self.receipt(rule="other"))
@@ -85,8 +100,15 @@ class AnalysisTrialTests(unittest.TestCase):
         self.receipt(revision="0" * 40, success=False)
         (self.root / "dep.rmeta").unlink()
         self.receipt(job="cached", success=False)
+        self.receipt(job="arm", success=False)
         (self.root / "results/query.bqrs").unlink()
         self.receipt(success=False)
+
+    def test_even_symmetric_loss_of_tracked_rust_input_fails(self):
+        (self.root / "second.rs").write_text("fn additional() {}")
+        subprocess.run(["git", "add", "second.rs"], cwd=self.root, check=True)
+        for job in ("timing", "cached", "arm"):
+            self.receipt(job=job, success=False)
 
 
 if __name__ == "__main__":

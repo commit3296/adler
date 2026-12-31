@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import shutil
 import struct
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -35,6 +36,30 @@ class NativeTrial(unittest.TestCase):
             for expected, compiler in [(SHA[:12], host), ("b" * 40, host), (SHA, "host: other")]:
                 with self.assertRaises(ValueError):
                     trial.banner(target, expected, "0.24.0", SHA, compiler)
+
+    def test_stage_only_matching_arm_archive_and_receipt(self):
+        folder = self.root / "cold"
+        folder.mkdir()
+        archive = folder / f"adler-{TARGET}.tar.gz"
+        receipt = folder / f"check-{TARGET}.json"
+        archive.write_bytes(b"archive")
+        receipt.write_text("{}")
+        (folder / "debug").touch()
+        cold = dict(mode="cold", complete=True, binary_sha256="bin", archive_sha256="tar")
+        warm = dict(cold, mode="dependencies", binary_sha256="changed")
+        data = dict(target=TARGET, commit=SHA, version="0.24.0-rc.1",
+                    transport="local", builds=[cold, warm])
+        with self.assertRaisesRegex(ValueError, "inconsistent"):
+            trial.stage_arm_trial(self.root, self.root, data)
+        warm["binary_sha256"] = "bin"
+        with patch.object(trial, "verify_archive", return_value=("other", "bin")):
+            with self.assertRaisesRegex(ValueError, "mismatch"):
+                trial.stage_arm_trial(self.root, self.root, data)
+        with patch.object(trial, "verify_archive", return_value=("tar", "bin")) as verify:
+            trial.stage_arm_trial(self.root, self.root, data)
+            verify.assert_called_once_with(archive, {}, TARGET, SHA, data["version"])
+        self.assertEqual({p.name for p in (self.root / "arm-trial").iterdir()},
+                         {archive.name, receipt.name})
 
     def test_diagnostic_distinguishes_timestamp_and_section_changes(self):
         binary = self.root / "test.exe"
@@ -170,13 +195,17 @@ class NativeTrial(unittest.TestCase):
             expected = args + (["-C", "linker=/test/cc"] if name == "adler" else [])
             call.assert_called_once_with(expected, name, flags=["codegen-units=8", "lto=thin"])
 
-    def test_intel_reuses_the_same_snapshot_for_each_rebuild(self):
+    def intel_trial(self, *, corrupt=False):
         def fake(plan, root, mode, previous, row):
             self.fake_build(plan, root, mode, previous, row)
-            row.update(binary_sha256="control", dependency_misses=0, dependency_hits=1)
-            if "codegen_units" in row:
-                row["binary_sha256"] = str(row["codegen_units"])
+            units = row.setdefault("codegen_units", 1)
+            binary = trial.binary_path(root, trial.INTEL)
+            if mode != "cold":
+                binary.parent.mkdir(parents=True)
+                binary.write_text("bad" if corrupt and row.get("pair") == 2 else str(units))
                 (root / "target" / "deps").write_bytes(b"changed")
+            row.update(binary_sha256=str(units) if mode == "cold" else binary.read_text(),
+                       dependency_misses=0, dependency_hits=1)
 
         workspace = json.dumps({"packages": [{"name": "core", "id": "core"}],
                                 "workspace_members": ["core"]})
@@ -184,18 +213,69 @@ class NativeTrial(unittest.TestCase):
         outputs = [workspace, f"host: {trial.INTEL}", SHA, "cargo", "sdk", "cc"]
         with (patch.object(trial, "output", side_effect=outputs),
               patch.object(trial.subprocess, "run"), patch.object(trial, "build", fake),
-              patch.object(trial, "install_timer"), patch("builtins.print")):
+              patch.object(trial, "install_timer"), patch.object(trial, "intel_runtime") as runtime,
+              patch("builtins.print")):
             trial.trial(trial.INTEL, SHA, directory, False, intel="thin")
-        data = json.loads((directory / "trial.json").read_bytes())
+        runtime.assert_called_once()
+        self.assertEqual(runtime.call_args.args[-1], {1: "1", 8: "8"})
+        return json.loads((directory / "trial.json").read_bytes())
+
+    def test_intel_reuses_the_same_snapshot_for_each_rebuild(self):
+        data = self.intel_trial()
         self.assertTrue(data["complete"])
-        self.assertEqual([r["codegen_units"] for r in data["variants"]], [8, 16])
-        for row in data["variants"]:
+        warm = [data["builds"][1], *data["variants"]]
+        self.assertEqual([(r["pair"], r["codegen_units"]) for r in warm],
+                         [(1, 1), (1, 8), (2, 8), (2, 1), (3, 1), (3, 8)])
+        for row in warm:
             self.assertEqual(row["snapshot_sha256"], data["snapshot_sha256"])
             self.assertTrue(row["complete"])
             self.assertGreater(row["restore_ns"], 0)
         data["builds"][1]["dependency_misses"] = 1
         with self.assertRaisesRegex(ValueError, "control"):
-            trial.compare_intel({}, self.root, directory, None, data)
+            trial.compare_intel({}, self.root, self.root / "trial", None, data)
+
+    def test_intel_rejects_different_bytes_with_unchanged_settings(self):
+        with self.assertRaisesRegex(ValueError, "non-reproducible"):
+            self.intel_trial(corrupt=True)
+        data = json.loads((self.root / "trial/trial.json").read_bytes())
+        self.assertFalse(data["complete"])
+        self.assertFalse(data["variants"][-1]["complete"])
+
+    def test_intel_history_is_diagnostic_and_requires_matching_responses(self):
+        with patch.object(sys, "path", [str(trial.ROOT / "bench/runtime"), *sys.path]):
+            import history08
+            import paired24
+        plan = dict(commit=SHA, version="0.24.0", feature="impersonate")
+        hashes = {}
+        for units in (1, 8):
+            path = self.root / f"adler-{units}"
+            path.write_text(str(units))
+            hashes[units] = trial.digest(path)
+
+        def simulate(paths, folder, args, *, validate, binding):
+            self.assertFalse(args.isolated)
+            self.assertEqual((args.rounds, args.warmup, args.samples), (3, 3, 41))
+            self.assertEqual(binding["codegen_units"], {"baseline": 1, "candidate": 8})
+            banner = "\n".join(trial.metadata(trial.INTEL, "0.24.0", SHA, "impersonate"))
+            validate({k: dict(version=banner, sha256=trial.digest(p)) for k, p in paths.items()})
+            samples = {arm: {op: [{"total_ns": ns}] * 41 for op in history08.OPERATIONS}
+                       for arm, ns in (("baseline", 100), ("candidate", 111))}
+            return dict(complete=True, timeouts=0, fixture=paired24.FIXTURE,
+                        response_sha256=responses, rounds=[dict(round=i, samples=samples) for i in (1, 2, 3)])
+
+        data = {}
+        with patch.object(history08, "compare", side_effect=simulate):
+            responses = paired24.RESPONSES
+            trial.intel_runtime(plan, self.root, data, hashes)
+            self.assertEqual(len(data["runtime"]["comparisons"]), 12)
+            self.assertEqual(data["runtime"]["comparisons"][0]["missed"], ["median", "p95"])
+            (self.root / "runtime").rmdir()
+            responses = {}
+            with self.assertRaisesRegex(ValueError, "inconsistent"):
+                trial.intel_runtime(plan, self.root, data, hashes)
+            (self.root / "adler-1").write_text("altered")
+            with self.assertRaisesRegex(ValueError, "before execution"):
+                trial.intel_runtime(plan, self.root, data, hashes)
 
     def test_workflow_scope(self):
         text = (trial.ROOT / ".github/workflows/fast-release-build.yml").read_text()

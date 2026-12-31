@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "adler-server/web/dist"
 INTEL = "x86_64-apple-darwin"
 TIMER = ROOT / "scripts/fast_release_rustc.py"
+INTEL_PAIRS = ((1, 8), (8, 1), (1, 8))
 
 
 def output(*args):
@@ -204,7 +205,7 @@ def build(plan, root, mode, previous, row):
         args.extend(["--features", feature])
     if mode != "cold":
         args.append("--offline")
-    folder = root / (mode + str(row.get("codegen_units", "")))
+    folder = root / (f"pair-{row['pair']}-{row['codegen_units']}" if "pair" in row else mode)
     if plan.get("intel"):
         instrument(plan, root, folder, row, env, args)
     with tempfile.TemporaryFile() as log:
@@ -234,22 +235,92 @@ def build(plan, root, mode, previous, row):
             archive, record, target, plan["commit"], plan["version"])
 
 
+def intel_runtime(plan, root, data, hashes):
+    # Import the Unix-only loopback harness solely on the Intel path.
+    sys.path.insert(0, str(ROOT / "bench/runtime"))
+    try:
+        import history08
+        import paired24
+    finally:
+        sys.path.pop(0)
+
+    units = dict(baseline=1, candidate=8)
+    paths = {arm: root / f"adler-{count}" for arm, count in units.items()}
+    version = "\n".join(metadata(INTEL, plan["version"], plan["commit"], plan["feature"]))
+    expected = {arm: dict(sha256=hashes[count], version=version) for arm, count in units.items()}
+
+    def validate(actual):
+        if actual != expected:
+            raise ValueError("Intel runtime build changed")
+
+    if any(digest(path) != expected[arm]["sha256"] for arm, path in paths.items()):
+        raise ValueError("unexpected Intel binary before execution")
+    args = argparse.Namespace(rounds=3, warmup=3, samples=41, checkpoint=None, isolated=False)
+    folder = root / "runtime"
+    folder.mkdir()
+    reads = history08.compare(paths, folder, args, validate=validate,
+                              binding=dict(diagnostic=True, commit=plan["commit"], codegen_units=units))
+    data["runtime"] = reads
+    if (not reads["complete"] or reads["timeouts"] or reads["fixture"] != paired24.FIXTURE
+            or reads.get("response_sha256") != paired24.RESPONSES):
+        raise ValueError("incomplete or inconsistent Intel runtime trial")
+    reads["comparisons"] = [
+        paired24.compare(entry["round"], op,
+                         {arm: [s["total_ns"] for s in entry["samples"][arm][op]] for arm in units})
+        for entry in reads["rounds"] for op in history08.OPERATIONS]
+
+
 def compare_intel(plan, root, directory, previous, data):
     cold, control = data["builds"]
     if cold["binary_sha256"] != control["binary_sha256"] or control["dependency_misses"]:
         raise ValueError("invalid Intel control")
-    for units in (8, 16):
-        row = dict(mode="dependencies", codegen_units=units, complete=False,
-                   snapshot_sha256=data["snapshot_sha256"])
-        data["variants"].append(row)
-        shutil.rmtree(root / "target")
-        restore(directory / "deps.tar", root, row)
-        build(plan, root, "dependencies", previous, row)
-        if (row["web_sha256"] != control["web_sha256"] or row["dependency_misses"]
-                or row["dependency_hits"] != control["dependency_hits"]):
-            raise ValueError("changed Intel inputs or dependency reuse")
-        row["complete"] = True
-        print(json.dumps(row), flush=True)
+    hashes = {}
+    control.update(pair=1, restore_ns=data["restore_ns"], snapshot_sha256=data["snapshot_sha256"])
+    for pair, order in enumerate(INTEL_PAIRS, 1):
+        for units in order:
+            if pair == 1 and units == 1:
+                row = control
+            else:
+                row = dict(mode="dependencies", pair=pair, codegen_units=units, complete=False,
+                           snapshot_sha256=data["snapshot_sha256"])
+                data["variants"].append(row)
+                shutil.rmtree(root / "target")
+                restore(directory / "deps.tar", root, row)
+                build(plan, root, "dependencies", previous, row)
+            if (row["web_sha256"] != control["web_sha256"] or row["dependency_misses"]
+                    or row["dependency_hits"] != control["dependency_hits"]):
+                raise ValueError("changed Intel inputs or dependency reuse")
+            if pair == 1:
+                hashes[units] = row["binary_sha256"]
+                shutil.copy2(binary_path(root, INTEL), root / f"adler-{units}")
+            elif row["binary_sha256"] != hashes[units]:
+                raise ValueError("non-reproducible Intel binary for the same flags")
+            row["complete"] = True
+            if row is not control:
+                print(json.dumps(row), flush=True)
+    with phase(data, "runtime"):
+        intel_runtime(plan, root, data, hashes)
+
+
+def stage_arm_trial(directory, root, data):
+    """Keep only the verified cold arm64 archive and its receipt for the Q12 comparison."""
+    target = "aarch64-apple-darwin"
+    cold, warm = data["builds"]
+    if (data["target"] != target or data["transport"] != "local"
+            or [cold["mode"], warm["mode"]] != ["cold", "dependencies"]
+            or not cold["complete"] or not warm["complete"]
+            or cold["binary_sha256"] != warm["binary_sha256"]):
+        raise ValueError("inconsistent arm64 comparison")
+    archive = root / "cold" / f"adler-{target}.tar.gz"
+    receipt = root / "cold" / f"check-{target}.json"
+    check = json.loads(receipt.read_bytes(), object_pairs_hook=unique_fields)
+    hashes = verify_archive(archive, check, target, data["commit"], data["version"])
+    if hashes != (cold["archive_sha256"], cold["binary_sha256"]):
+        raise ValueError("arm64 timing receipt mismatch")
+    out = directory / "arm-trial"
+    out.mkdir()
+    for path in (archive, receipt):
+        shutil.copyfile(path, out / path.name)
 
 
 def trial(target, commit, directory, downloads, *, split=False, resume=False, intel=None):
@@ -319,6 +390,8 @@ def trial(target, commit, directory, downloads, *, split=False, resume=False, in
             print(json.dumps(row), flush=True)
         if intel:
             compare_intel(plan, root, directory, previous, data)
+        if os.environ.get("ADLER_STAGE_ARM_TRIAL") == "true":
+            stage_arm_trial(directory, root, data)
         data["complete"] = True
     finally:
         receipt.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")

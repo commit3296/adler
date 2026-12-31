@@ -97,6 +97,7 @@ jobs:
           REMOTE: ${{ inputs.remote }}
           DOWNLOADS: ${{ inputs.downloads }}
           INTEL_TRIAL: ${{ github.event_name == 'pull_request' && matrix.target == 'x86_64-apple-darwin' }}
+          ADLER_STAGE_ARM_TRIAL: ${{ github.event.pull_request.number == 240 && matrix.target == 'aarch64-apple-darwin' }}
         run: |
           args=()
           if [[ "$REMOTE" == true ]]; then args+=(--prepare); fi
@@ -131,7 +132,18 @@ jobs:
           "$PYTHON" -B scripts/fast_release_build.py "$TARGET" --commit "$EXPECTED_SHA" \
             --output "$RUNNER_TEMP/fr" --resume
 
-      - name: Preserve diagnostic timing only
+      - name: Retain the diagnostic Mac archive for the paired history check
+        if: github.event.pull_request.number == 240 && matrix.target == 'aarch64-apple-darwin'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: diagnostic-arm-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/fr/arm-trial/adler-aarch64-apple-darwin.tar.gz
+            ${{ runner.temp }}/fr/arm-trial/check-aarch64-apple-darwin.json
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Preserve diagnostic timing
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

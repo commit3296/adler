@@ -12,10 +12,14 @@ or authorize promotion.
 
 Opening, updating or reopening the same-repository PR from
 `fast-release/stages-1-5` into `release/v0.24.0-rc.1` runs a pair for each
-platform. Intel macOS adds the two workspace variants described below.
+platform. Intel macOS adds repeated workspace rebuilds and a runtime trial.
 The checkout is the PR head. Superseded runs can be cancelled.
-Record those cancellations. The PR trial transfers only a small timing
-receipt per target. It creates no shared Cargo or npm cache.
+Record those cancellations. Each target transfers a timing receipt.
+For PR 240 alone the arm64 Mac also retains the verified cold archive
+and its check file for one day in `diagnostic-arm-<run>-<attempt>`.
+The two binary hashes must match before staging. Verify the run, head,
+target, timing hashes and archive receipt independently before using it
+for the history comparison. This trial creates no shared Cargo or npm cache.
 
 When manual dispatch is available, supply the full reviewed checkout SHA.
 For a separate **optional**, large transfer experiment, use the following
@@ -67,26 +71,43 @@ after restore. Even eliminating all transfer time would miss five minutes.
 The PR job now runs a local comparison with `--intel thin` on that host.
 Manual dispatch retains the original transfer experiment.
 
+The [first Intel screen](https://github.com/commit3296/adler/actions/runs/52988260731/job/164064074909)
+measured 384.0, 278.8 and 466.3 seconds including restore for one, eight
+and sixteen codegen units. The eight-unit executable grew from 25.87
+to 27.11 MiB. One observation cannot establish either repeatability or
+the effect on runtime.
+
 The control uses the locked release profile with one codegen unit. After
-checking cold and restored binary equality, the job restores the same
-verified dependency snapshot separately for eight and sixteen units.
+one cold build, restore the same verified snapshot before every warm
+build. Pair order is 1 → 8, 8 → 1 and 1 → 8. Include all three pairs.
 Only the four workspace packages receive per-package Cargo overrides.
 Each variant must rebuild them, reproduce the Web inputs, retain the
 control hit count with zero third-party misses and pass the original
-archive, smoke, rollback and receipt checks. Compiler settings can change
-binary bytes. Compare size and hash and require separate runtime evidence
-before considering any actual profile change.
+archive, smoke, rollback and receipt checks. All executables with the
+same settings must be byte-identical, including cold and warm controls.
 
-The receipt keeps the control pair under `builds`. Compare
-`builds[1].cargo_ns` with each `variants[].cargo_ns`, adding the respective
-top-level or per-variant `restore_ns` when reporting readiness. Record the
+The receipt keeps the cold and first warm controls under `builds`.
+Concatenate `[builds[1]]` and `variants` for all six warm rows. Group by
+`pair` and compare `cargo_ns + restore_ns` by `codegen_units`. Record the
 SDK, compiler and CPU count. All arms use the same workspace rustc timer.
 It checks the observed codegen flags and CLI LTO setting and forwards the
 final link to `/usr/bin/cc`. Under `timings_ns`, `link` is nested in
 `adler`, which includes ThinLTO in the thin profile. Subtracting link time
 does not isolate LLVM alone. Crate invocations may overlap. Never sum those
-fields to get wall time. Fixed order and instrumentation limit comparisons
-to a first screening on this runner.
+fields to get wall time. A hosted machine may drift during these trials.
+
+The same job keeps a verified executable per setting until the runtime
+comparison finishes. The [history reader](../bench/runtime/history08.py)
+uses numeric loopback only and 200 synthetic records with 32 outcomes
+each. Three rounds alternate the two executables, with three warmups
+and 41 timed observations per arm and route. Each process serves a
+first and a repeated GET after readiness. The collector checks the
+fixture, responses and binary identities. Failures or incomplete data
+invalidate the job. `runtime.comparisons` reports per-round median and
+p95 changes from one to eight units. Positive changes indicate slower
+reads. A change above 10% is flagged for review. Raw observations and
+startup and memory summaries are under `runtime.rounds`. This is a
+shared-host read screen. It does not exercise saves or grant Q12 approval.
 
 To investigate LTO separately on a native Intel Mac with the Web bundle
 already built, use a new output directory for each invocation. Each profile

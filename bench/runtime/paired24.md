@@ -101,3 +101,19 @@ verdict.
 python3 -B "$p" diagnose "$OLD_SERVER" "$NEW_SERVER" "$REVERSE_OUT" --reverse
 python3 -B "$p" diagnose "$OLD_SERVER" "$NEW_SERVER" "$CONTROL_OUT" --same-build
 ```
+
+## Explain one completed campaign
+
+Run `python3 -B bench/runtime/history_phases24.py "$CAMPAIGN"` where the
+directory contains `manifest.json` and `series/`. The diagnostic replays
+the original receipts before reporting raw nanoseconds per round,
+workload and binary. For the median and p95 of combined save and prune,
+it shows both components of the actual ranked observation. The two
+separate phase percentiles generally come from different samples.
+
+For immediate reads, compare the order groups as well as the paired
+result. Position zero starts first. All warm measurements within one
+arm and round share a position, so a position difference can also reflect
+the round. Use reverse-order and same-build diagnostics to investigate.
+These breakdowns cannot replace the original comparison or exclude
+observations from it.
