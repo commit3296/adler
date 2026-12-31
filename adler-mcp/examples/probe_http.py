@@ -17,8 +17,8 @@ Usage:
     # override binary path / port
     ADLER_BIN=/usr/local/bin/adler ADLER_MCP_PORT=8888 python3 .../probe_http.py
 
-    # CI-safe: exercise HTTP transport without live network probes
-    ADLER_MCP_SKIP_LIVE=1 python3 .../probe_http.py
+    # Only --live enables external diagnostics.
+    # ADLER_MCP_SKIP_LIVE=1 always keeps the probe offline.
 
 Reference implementation note: a real MCP HTTP client must walk the
 SSE stream and filter by JSON-RPC `id`, because progress
@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -40,12 +41,22 @@ import urllib.request
 from collections.abc import Iterator
 from http.client import HTTPMessage
 
+from probe_config import Probe, isolated_probe
+
 BIN = os.environ.get("ADLER_BIN", "./target/release/adler")
 PORT = int(os.environ.get("ADLER_MCP_PORT", "8766"))
 URL = f"http://127.0.0.1:{PORT}/mcp"
-SKIP_LIVE = os.environ.get("ADLER_MCP_SKIP_LIVE", "").lower() in ("1", "true", "yes")
 
 _results: list[tuple[bool, str]] = []
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+# Keep requests on loopback even in a shell with an HTTP proxy configured.
+LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 
 
 class HttpResponse:
@@ -83,7 +94,7 @@ def post_json(
         method="POST",
     )
     try:
-        return HttpResponse(urllib.request.urlopen(req, timeout=timeout))
+        return HttpResponse(LOCAL.open(req, timeout=timeout))
     except urllib.error.HTTPError as err:
         return HttpResponse(err)
 
@@ -164,8 +175,17 @@ def wait_for_listener(proc: subprocess.Popen, timeout: float = 30.0) -> None:
 
 
 def main() -> int:
+    with isolated_probe() as probe:
+        return run(probe)
+
+
+def run(probe: Probe) -> int:
+    # Do not query an already running server with the user's own history.
+    with socket.create_server(("127.0.0.1", PORT)):
+        pass
     proc = subprocess.Popen(
-        [BIN, "--mcp-http", f"127.0.0.1:{PORT}"],
+        [BIN, "--mcp-http", f"127.0.0.1:{PORT}", "--scans-dir", probe.scans],
+        env=probe.env,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         text=True,
@@ -242,7 +262,7 @@ def main() -> int:
         result = expect_result(body, resp.req_id, "tools/call list_sites")  # type: ignore[attr-defined]
         sc = result.get("structuredContent", {})
         base = subprocess.check_output([BIN, "--list-sites", "--no-wmn"],
-                                       text=True, timeout=30).splitlines()
+                                       env=probe.env, text=True, timeout=30).splitlines()
         ok("MCP default catalog matches CLI base",
            sorted(s["name"] for s in sc["sites"]) == sorted(base) and sc["total"] == len(base))
 
@@ -264,22 +284,22 @@ def main() -> int:
             f"{sc['total']} sites, first 3: {[s['name'] for s in sc['sites'][:3]]}",
         )
 
-        resp = call("tools/call", {"name": "doctor_check", "arguments": {"site": "Reddit"}})
-        body = parse_sse_response(resp, want_id=resp.req_id)  # type: ignore[attr-defined]
-        result = expect_result(body, resp.req_id, "tools/call doctor_check(Reddit)")  # type: ignore[attr-defined]
-        sc = result.get("structuredContent", {})
-        issues = [str(issue).lower() for issue in sc.get("issues", [])]
-        ok(
-            "tools/call doctor_check(Reddit) → session-required verdict",
-            sc.get("site") == "Reddit"
-            and sc.get("verdict") == "unhealthy"
-            and any("session_required" in issue for issue in issues),
-            f"verdict={sc.get('verdict')}, issues={len(issues)}",
-        )
-
-        if SKIP_LIVE:
-            ok("tools/call doctor_check(GitHub) skipped (ADLER_MCP_SKIP_LIVE)")
+        if not probe.live:
+            print("  [SKIP] doctor_check (offline)")
         else:
+            resp = call("tools/call", {"name": "doctor_check", "arguments": {"site": "Reddit"}})
+            body = parse_sse_response(resp, want_id=resp.req_id)  # type: ignore[attr-defined]
+            result = expect_result(body, resp.req_id, "tools/call doctor_check(Reddit)")  # type: ignore[attr-defined]
+            sc = result.get("structuredContent", {})
+            issues = [str(issue).lower() for issue in sc.get("issues", [])]
+            ok(
+                "tools/call doctor_check(Reddit) → session-required verdict",
+                sc.get("site") == "Reddit"
+                and sc.get("verdict") == "unhealthy"
+                and any("session_required" in issue for issue in issues),
+                f"verdict={sc.get('verdict')}, issues={len(issues)}",
+            )
+
             resp = call("tools/call", {"name": "doctor_check", "arguments": {"site": "GitHub"}})
             body = parse_sse_response(resp, want_id=resp.req_id)  # type: ignore[attr-defined]
             result = expect_result(body, resp.req_id, "tools/call doctor_check(GitHub)")  # type: ignore[attr-defined]
@@ -296,15 +316,15 @@ def main() -> int:
         sc = result.get("structuredContent", {})
         ok(
             "tools/call get_scan_history",
-            "total" in sc and "scans" in sc,
+            sc.get("total") == 0 and sc.get("scans") == [],
             f"total={sc['total']}",
         )
 
         # Live scan via HTTP/SSE — progress notifications interleave
         # with the final response on the same SSE stream; the parser
         # walks past them by matching on `want_id`.
-        if SKIP_LIVE:
-            ok("tools/call scan_username skipped (ADLER_MCP_SKIP_LIVE)")
+        if not probe.live:
+            print("  [SKIP] scan_username (offline)")
         else:
             resp = call(
                 "tools/call",
@@ -373,6 +393,8 @@ def main() -> int:
             result = expect_result(body, resp.req_id, f"resources/read {uri}")  # type: ignore[attr-defined]
             contents = result.get("contents", [])
             payload = json.loads(contents[0]["text"])
+            if uri == "adler://watchlists/default":
+                ok("isolated watchlist", payload.get("configured") is False)
             total = payload.get(
                 "total",
                 payload.get("total_tags", payload.get("target_count", "?")),

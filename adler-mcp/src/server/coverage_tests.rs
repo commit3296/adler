@@ -153,3 +153,87 @@ async fn saved_scope_preserves_interruption_even_when_the_current_preview_is_emp
     );
     assert_eq!(std::fs::read_to_string(path).unwrap(), original);
 }
+
+async fn wire_preview(server: &AdlerMcp, args: Value, invalid: bool) -> Value {
+    let result = server
+        .preview_catalog(Parameters(serde_json::from_value(args).unwrap()))
+        .await
+        .unwrap();
+    let response = serde_json::to_value(result).unwrap();
+    assert_eq!(response["isError"], invalid);
+    assert_eq!(response["content"].as_array().unwrap().len(), 1);
+    let text = &response["content"][0];
+    assert_eq!(text["type"], "text");
+    let fallback: Value = serde_json::from_str(text["text"].as_str().unwrap()).unwrap();
+    assert_eq!(fallback, response["structuredContent"]);
+    fallback
+}
+
+#[tokio::test]
+async fn discovery_and_wire_preview_share_the_typed_contract() {
+    let tmp = tempfile::tempdir().unwrap();
+    let server = AdlerMcp::new().unwrap().with_scans_dir(tmp.path());
+    let tool = server.tool_router.get("catalog_coverage").unwrap();
+    assert_eq!(tool.input_schema["additionalProperties"], false);
+    let fields = tool.input_schema["properties"].as_object().unwrap();
+    assert_eq!(fields.len(), 6);
+    assert_eq!(fields["top"]["maximum"], u32::MAX);
+    for name in [
+        "only",
+        "exclude",
+        "tag",
+        "exclude_tag",
+        "include_nsfw",
+        "top",
+    ] {
+        assert!(fields.contains_key(name));
+    }
+    let schema = tool.output_schema.as_ref().unwrap();
+    assert_eq!(schema["type"], "object");
+    let success = &schema["oneOf"][0];
+    let args = json!({"top":50});
+    let output = wire_preview(&server, args.clone(), false).await;
+    assert_eq!(output, preview(&server, args).await);
+    assert_eq!(success["properties"]["schema_version"]["const"], 2);
+    let required = success["required"].as_array().unwrap();
+    assert_eq!(required.len(), output.as_object().unwrap().len());
+    for name in output.as_object().unwrap().keys() {
+        assert!(required.contains(&json!(name)));
+        assert!(success["properties"].get(name).is_some());
+    }
+    let nullable = json!({"only":null,"exclude":null,"tag":null,"exclude_tag":null,
+                          "include_nsfw":null,"top":null});
+    assert_eq!(
+        wire_preview(&server, nullable, false).await,
+        preview(&server, json!({})).await
+    );
+    assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn strict_arguments_are_local_to_preview_and_never_expose_bad_values() {
+    let tmp = tempfile::tempdir().unwrap();
+    let server = AdlerMcp::new().unwrap().with_scans_dir(tmp.path());
+    for args in [
+        json!({"toop":50}),
+        json!({"filter":{"top":50}}),
+        json!({"top":"bad"}),
+        json!({"top":-1}),
+        json!({"top":4_294_967_296_u64}),
+        json!({"top":1.2}),
+        json!({"tag":"bad"}),
+        json!({"only":[3]}),
+        json!({"exclude_tag":[null]}),
+        json!({"include_nsfw":0}),
+        json!({"top":50,"unknown":null}),
+    ] {
+        assert_eq!(
+            wire_preview(&server, args, true).await,
+            json!({"error":"invalid_filter","message":"invalid coverage filter"})
+        );
+    }
+    let scan: super::ScanUsernameArgs =
+        serde_json::from_value(json!({"username":"fixture","top":50,"unknown":null})).unwrap();
+    assert_eq!(scan.filter.top, Some(50));
+    assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 0);
+}

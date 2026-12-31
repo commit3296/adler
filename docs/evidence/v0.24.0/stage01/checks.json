@@ -1,0 +1,24 @@
+{
+  "base_revision": "2bdbde996d2985d7cca644c2527fc4426c536b82",
+  "python": "3.14.6",
+  "input_sha256": {
+    "bench/registry-quality/integration24.py": "ad5920fb534780db573ab725fce4f732af310cf9013cfa7b67cedc683594539b",
+    "bench/registry-quality/test_integration24.py": "f8f957dea24f17f00ea4a57fb30893447ffa59ce408f69734c092b1d41eaac80",
+    "docs/evidence/v0.24.0/stage01/reference.json": "7d085eedf32981ecace4f21ae14c802c382995754b9004ed29711b9f78d4a70c",
+    "examples/integration/incomplete-scan.json": "a573c3cee8560bc2427468c91da1a5e20f54b3f9d1a0f166e909ff37d51da918",
+    "examples/integration/incomplete.json": "805f9809aac0cbaf2b2c3750ec04b2a16510711eb4807242463182dccad96926"
+  },
+  "clean_runs": [
+    {
+      "source": "git archive v0.23.0 with integration fixtures and verifier",
+      "PYTHONHASHSEED": 11,
+      "canonical_sha256": "c79719f602198cc8ecb2c77dad8125ea4c3caa4fb7573ab70aa63d720e949837"
+    },
+    {
+      "source": "git archive v0.23.0 with integration fixtures and verifier",
+      "PYTHONHASHSEED": 24,
+      "canonical_sha256": "c79719f602198cc8ecb2c77dad8125ea4c3caa4fb7573ab70aa63d720e949837"
+    }
+  ],
+  "command": "python3 -B bench/registry-quality/integration24.py \"$STABLE\" --release-quality ../docs-repo/public/quality/v0.23.0.json"
+}

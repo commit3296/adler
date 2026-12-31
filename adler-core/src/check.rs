@@ -357,41 +357,36 @@ impl CheckOutcome {
         username: &str,
         historical_consistency_count: usize,
     ) {
-        let facts: Vec<_> = self.usable_evidence(username).collect();
-        let access_paths = facts
-            .iter()
-            .filter_map(|item| item.source.access_path.as_ref());
-        let authenticated_access = access_paths.clone().any(|path| path.authenticated);
-        let metadata_transport = access_paths.clone().map(|path| path.transport).next();
-        let metadata_escalated = access_paths.clone().any(|path| path.escalated);
-        let username_evidence_count = facts
-            .iter()
-            .filter(|item| item.kind == ProfileEvidenceKind::Username)
-            .count();
-        let profile_evidence_count = facts
-            .iter()
-            .filter(|item| {
-                !matches!(
-                    item.kind,
-                    ProfileEvidenceKind::Username | ProfileEvidenceKind::AvatarHash
-                )
-            })
-            .count();
-        let mut projected = ConfidenceScore::from_signals(&ConfidenceSignals {
+        let mut signals = ConfidenceSignals {
             kind: self.kind,
             reason: self.reason.clone(),
             signal_evidence_count: distinct_signal_count(&self.evidence),
-            profile_evidence_count,
-            username_evidence_count,
+            profile_evidence_count: 0,
+            username_evidence_count: 0,
             historical_consistency_count,
-            authenticated_access,
-            transport: metadata_transport.or(self.transport),
-            escalations: if metadata_escalated && self.escalations == 0 {
-                1
-            } else {
-                self.escalations
-            },
-        });
+            authenticated_access: false,
+            transport: None,
+            escalations: self.escalations,
+        };
+        if !self.profile_evidence.is_empty() {
+            for item in self.usable_evidence(username) {
+                match item.kind {
+                    ProfileEvidenceKind::Username => signals.username_evidence_count += 1,
+                    ProfileEvidenceKind::AvatarHash => {}
+                    _ => signals.profile_evidence_count += 1,
+                }
+                if let Some(path) = &item.source.access_path {
+                    signals.authenticated_access |= path.authenticated;
+                    signals.transport.get_or_insert(path.transport);
+                    signals.escalations = signals.escalations.max(u8::from(path.escalated));
+                }
+            }
+        }
+        signals.transport = signals.transport.or(self.transport);
+        let mut projected = ConfidenceScore::from_signals_reusing(
+            &signals,
+            std::mem::take(&mut self.confidence.reasons),
+        );
         projected.origin = self.confidence.origin;
         projected.observation_id = self.confidence.observation_id.take();
         let source = &self.confidence;
@@ -694,6 +689,50 @@ mod tests {
             assert_eq!(row.confidence, control);
             assert_eq!(row.profile_evidence.len(), 1);
         }
+    }
+
+    #[test]
+    fn refresh_uses_first_transport_and_combines_flags_without_stale_reasons() {
+        use crate::{ConfidenceReason, EvidenceAccessPath, TransportTier};
+        let mut row: CheckOutcome = serde_json::from_str(
+            r#"{"site":"Example","url":"https://example.invalid","kind":"found","elapsed_ms":1}"#,
+        )
+        .unwrap();
+        row.profile_evidence = vec![
+            ProfileEvidence::from_signal_username(
+                &row.site,
+                &row.url,
+                "alice",
+                None,
+                Some(EvidenceAccessPath::new(TransportTier::Browser, 0, false)),
+            ),
+            ProfileEvidence::from_enrichment_with_source(
+                &row.site,
+                &row.url,
+                "bio",
+                "synthetic",
+                None,
+                Some(EvidenceAccessPath::new(TransportTier::Impersonate, 1, true)),
+            ),
+        ];
+        row.refresh_confidence_for("alice");
+        assert_eq!(
+            row.confidence.reasons,
+            [
+                ConfidenceReason::FoundBySignal,
+                ConfidenceReason::ProfileMetadataExtracted { count: 1 },
+                ConfidenceReason::ExactUsernameMatch { count: 1 },
+                ConfidenceReason::AuthenticatedAccess,
+                ConfidenceReason::BrowserTransport,
+                ConfidenceReason::EscalatedTransport,
+            ]
+        );
+        row.profile_evidence.clear();
+        row.refresh_confidence_for("alice");
+        assert_eq!(
+            row.confidence,
+            ConfidenceScore::from_parts(MatchKind::Found, None, 0, 0)
+        );
     }
 
     #[test]

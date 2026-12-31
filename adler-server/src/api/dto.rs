@@ -184,6 +184,18 @@ pub(super) struct StartScanResponse {
     pub(super) site_count: usize,
 }
 
+/// Only the preview rejects unrecognized keys. Flattening both parts requires
+/// an object, keeps duplicate-field checks and leaves refiltering unchanged.
+#[derive(Deserialize)]
+pub(super) struct CoverageRequest {
+    #[serde(flatten)]
+    pub(super) filter: RefilterRequest,
+    // Serde needs a map for flattened JSON keys. Discard the values.
+    #[allow(clippy::zero_sized_map_values)]
+    #[serde(flatten)]
+    pub(super) unexpected: std::collections::BTreeMap<String, serde::de::IgnoredAny>,
+}
+
 /// Body for `POST /api/scan/:id/refilter`.
 ///
 /// Mirrors [`StartScanRequest`] minus the `username` (carried over from

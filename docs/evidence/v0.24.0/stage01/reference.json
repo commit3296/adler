@@ -1,0 +1,414 @@
+{
+  "examples": {
+    "base": [
+      {
+        "request": {},
+        "response": {
+          "above_top": 0,
+          "catalog": "base",
+          "eligible_ceiling": 1185,
+          "lineage": "bundled",
+          "listed": 1821,
+          "overlap": 1,
+          "plaintext_blocked": 629,
+          "policy_blocked": 636,
+          "ranked": 32,
+          "schema_version": 2,
+          "state": "partial",
+          "top": null,
+          "unknown_upstream": 279,
+          "unknown_validation": 1821,
+          "unranked": 1789,
+          "unsupported_constraints": 8,
+          "without_non_source_tag": 520
+        }
+      },
+      {
+        "request": {
+          "top": 50
+        },
+        "response": {
+          "above_top": 0,
+          "catalog": "base",
+          "eligible_ceiling": 31,
+          "lineage": "bundled",
+          "listed": 32,
+          "overlap": 0,
+          "plaintext_blocked": 0,
+          "policy_blocked": 1,
+          "ranked": 32,
+          "schema_version": 2,
+          "state": "partial",
+          "top": 50,
+          "unknown_upstream": 30,
+          "unknown_validation": 32,
+          "unranked": 1789,
+          "unsupported_constraints": 1,
+          "without_non_source_tag": 2
+        }
+      },
+      {
+        "request": {
+          "only": [
+            "missingmarker07"
+          ]
+        },
+        "response": {
+          "above_top": 0,
+          "catalog": "base",
+          "eligible_ceiling": 0,
+          "lineage": "bundled",
+          "listed": 0,
+          "overlap": 0,
+          "plaintext_blocked": 0,
+          "policy_blocked": 0,
+          "ranked": 0,
+          "schema_version": 2,
+          "state": "empty",
+          "top": null,
+          "unknown_upstream": 0,
+          "unknown_validation": 0,
+          "unranked": 0,
+          "unsupported_constraints": 0,
+          "without_non_source_tag": 0
+        }
+      },
+      {
+        "request": {
+          "top": 0
+        },
+        "response": {
+          "above_top": 32,
+          "catalog": "base",
+          "eligible_ceiling": 0,
+          "lineage": "bundled",
+          "listed": 0,
+          "overlap": 0,
+          "plaintext_blocked": 0,
+          "policy_blocked": 0,
+          "ranked": 32,
+          "schema_version": 2,
+          "state": "rank_empty",
+          "top": 0,
+          "unknown_upstream": 0,
+          "unknown_validation": 0,
+          "unranked": 1789,
+          "unsupported_constraints": 0,
+          "without_non_source_tag": 0
+        }
+      },
+      {
+        "request": {
+          "tag": [
+            "maps"
+          ]
+        },
+        "response": {
+          "above_top": 0,
+          "catalog": "base",
+          "eligible_ceiling": 0,
+          "lineage": "bundled",
+          "listed": 2,
+          "overlap": 0,
+          "plaintext_blocked": 2,
+          "policy_blocked": 2,
+          "ranked": 0,
+          "schema_version": 2,
+          "state": "all_blocked",
+          "top": null,
+          "unknown_upstream": 0,
+          "unknown_validation": 2,
+          "unranked": 2,
+          "unsupported_constraints": 0,
+          "without_non_source_tag": 0
+        }
+      },
+      {
+        "request": {
+          "top": 5
+        },
+        "response": {
+          "above_top": 29,
+          "catalog": "base",
+          "eligible_ceiling": 3,
+          "lineage": "bundled",
+          "listed": 3,
+          "overlap": 0,
+          "plaintext_blocked": 0,
+          "policy_blocked": 0,
+          "ranked": 32,
+          "schema_version": 2,
+          "state": "unblocked",
+          "top": 5,
+          "unknown_upstream": 3,
+          "unknown_validation": 3,
+          "unranked": 1789,
+          "unsupported_constraints": 0,
+          "without_non_source_tag": 1
+        }
+      }
+    ],
+    "combined": {
+      "above_top": 0,
+      "catalog": "combined",
+      "eligible_ceiling": 1560,
+      "lineage": "bundled",
+      "listed": 2205,
+      "overlap": 1,
+      "plaintext_blocked": 638,
+      "policy_blocked": 645,
+      "ranked": 40,
+      "schema_version": 2,
+      "state": "partial",
+      "top": null,
+      "unknown_upstream": 279,
+      "unknown_validation": 2205,
+      "unranked": 2165,
+      "unsupported_constraints": 8,
+      "without_non_source_tag": 520
+    },
+    "invalid": [
+      {
+        "toop": 50
+      },
+      {
+        "filter": {
+          "top": 50
+        }
+      },
+      {
+        "top": "bad"
+      }
+    ],
+    "native_sha256": "a573c3cee8560bc2427468c91da1a5e20f54b3f9d1a0f166e909ff37d51da918",
+    "report_sha256": "6d9ea256ddc0468c45d3fd1220b58fa6fd39db97041c1f9d7a2b6539c1255201"
+  },
+  "inventory": {
+    "cohorts": {
+      "base": {
+        "both": {
+          "count": 177,
+          "ids_sha256": "a3853930a251fa8d16eee7fcb2abf9f45af8cce4ef0038329504846a8b98cf76",
+          "rules_sha256": "09c60102e297c0f8be71567b7015fbf991d16bb9d10bb2a0cf0044bc9782857e"
+        },
+        "origin": {
+          "count": 279,
+          "ids_sha256": "a0d110c966772c8ad780f62cffa4a584e1220dfcde319f07c92a9131405efaa1",
+          "rules_sha256": "57d3a972a51a9c37d10a7a2a7b4e9f9d6a17874ef649954f995918427b4b5c98"
+        },
+        "origin_only": {
+          "count": 90,
+          "ids_sha256": "c87a92f7befe130adcb593eca04455dbe96695c193aa42d7fda24af3ddfb2461",
+          "rules_sha256": "8a9dda2e7f108bbf2dafb6a982af5078fc1e5a824b0f00062d7fc47b83788252"
+        },
+        "pending": {
+          "count": 12,
+          "ids_sha256": "eb7a0f8ad749be2a830fcbf53e44acc06e52d5e0a1ab3fdf6b3eee7ee04ed610",
+          "rules_sha256": "7a007f6cbee909f40d632a7fc608be827436bde09d0eb924f3db53e821cd709b"
+        },
+        "review": {
+          "count": 610,
+          "ids_sha256": "9d29e5f7ef9be3090b92e6923a32523c38876b3ff4e2998b093af0cbbe3246c8",
+          "rules_sha256": "8c0334a1f76cc3425c517622e1848a4cdf33cc648515f5c9e8877f597242ba05"
+        },
+        "shipped": {
+          "count": 613,
+          "ids_sha256": "6458764ec62ac74ae68a374640ef9210e1744685883ef0cca0c50680e3d6b200",
+          "rules_sha256": "007664f8449ca3de97e4385609dfc342cf0ab03cda18d04e698b912fff3c09c5"
+        },
+        "tag": {
+          "count": 520,
+          "ids_sha256": "30a4603c377c7e1ddaa2a3302ecf873054f4808306c09b7f46bd5a22ca6f7cbd",
+          "rules_sha256": "ba5d053e92d47eca0396695ffcdc83da0e3706fba28043cdc864e99807ad4688"
+        },
+        "tag_only": {
+          "count": 343,
+          "ids_sha256": "a786add5f6ebe05a34ef2e4842afc6c19e06c8af7b0db66ebfb50db1cec5fc07",
+          "rules_sha256": "154da81d4eb8e9dcc209d737556a04fce2c2ed6554e0e5bc7c75e998e3f5b3aa"
+        },
+        "topic": {
+          "count": 1228,
+          "ids_sha256": "c4fd4adedc1fe9052e313b7e11d1c66e35646aa40a1ac19b68685439e8d0d8fe",
+          "rules_sha256": "e2011454555ffc0b733d90c1a2a2f4d8258277d7df654c299620d4cdb0649a77"
+        },
+        "total": {
+          "count": 1821,
+          "ids_sha256": "74613298f3786cfddb0187f5c74fbeb52f60a4114fd47442dcca98e9fc289968",
+          "rules_sha256": "04d0c232d276192ddca350cee7232d517bb1d7f8bd18082250f7b581d09b2a37"
+        }
+      },
+      "ceiling": {
+        "both": {
+          "count": 169,
+          "ids_sha256": "a92f2f9d1681aceba747000ba8d81244a83c265a1f8401e3a5e22aba374f554f",
+          "rules_sha256": "ac9b5f3c75ddbdb05ce3b92378fe4497a97dd3b9745271459ff3df5b39eb8e66"
+        },
+        "origin": {
+          "count": 269,
+          "ids_sha256": "581505c0fd4af8457b48d07d1652d68502c4f147e0915de17fd6ed766505ce98",
+          "rules_sha256": "b34b74ce85bcc2dc78f4f9e13ccc0d677164535bb6c816b6c206c01b7f091cd2"
+        },
+        "origin_only": {
+          "count": 88,
+          "ids_sha256": "c516b27bb8b4b2506924fe67ee4cefc003ff3d7cd8c77c3ddb71fe1dbffb8b74",
+          "rules_sha256": "02c867fe5ab8704430e6f1278f4e57f270e9735fd3817d50c7cb5970f59b959b"
+        },
+        "pending": {
+          "count": 12,
+          "ids_sha256": "eb7a0f8ad749be2a830fcbf53e44acc06e52d5e0a1ab3fdf6b3eee7ee04ed610",
+          "rules_sha256": "7a007f6cbee909f40d632a7fc608be827436bde09d0eb924f3db53e821cd709b"
+        },
+        "review": {
+          "count": 489,
+          "ids_sha256": "7008912463777b371ebcdede590b8782aee0acf07da8aec5f9822317a83207d8",
+          "rules_sha256": "77c39092e076b426a5b6fb0b0104559244739960c2901ae13404379acc641809"
+        },
+        "shipped": {
+          "count": 492,
+          "ids_sha256": "15ae07bcb211a911255832c6aa54721bd49bc15c0fcea1c24adaef0387135c42",
+          "rules_sha256": "ed66628290eeb0bb068f8b6e8e169ff163d7cfb2db3b9a704abbd6a39edfcaf1"
+        },
+        "tag": {
+          "count": 401,
+          "ids_sha256": "3f74ead8cb271561dd5a129cd42172c85f9f7e9ded6e06fcffd588e872d8e45d",
+          "rules_sha256": "de02198d3c8ccc3268b49fcd7c6d277732d4f9a10341cf60486d93ce02640ad2"
+        },
+        "tag_only": {
+          "count": 232,
+          "ids_sha256": "2285019c7a90d14484243a780b220c8a5ede2b578074f6a6c5b450aa11cce488",
+          "rules_sha256": "43701447c829ba9eb4c8e2f4f9c157be00d60cfc50de1f569b43a1a1513f5be2"
+        },
+        "topic": {
+          "count": 717,
+          "ids_sha256": "89ef86f8be3aec5cde616cb4c83e0827d389ca9e29d060d78462bd0800e7d28e",
+          "rules_sha256": "c875868963f3daa674d4cf7b44ecf76f4e33b080b8aaf435c5e0b0fd6134c9ff"
+        },
+        "total": {
+          "count": 1560,
+          "ids_sha256": "926bb1a47dbb98d9850f478f72e8315e1d40d31d7866f6768fbd9efcb4909a08",
+          "rules_sha256": "4ec2cc558e6449501dabf40c422a6ea311597b6f96c18201ecd2a61e6ce92480"
+        }
+      },
+      "default": {
+        "both": {
+          "count": 177,
+          "ids_sha256": "a3853930a251fa8d16eee7fcb2abf9f45af8cce4ef0038329504846a8b98cf76",
+          "rules_sha256": "09c60102e297c0f8be71567b7015fbf991d16bb9d10bb2a0cf0044bc9782857e"
+        },
+        "origin": {
+          "count": 279,
+          "ids_sha256": "a0d110c966772c8ad780f62cffa4a584e1220dfcde319f07c92a9131405efaa1",
+          "rules_sha256": "57d3a972a51a9c37d10a7a2a7b4e9f9d6a17874ef649954f995918427b4b5c98"
+        },
+        "origin_only": {
+          "count": 90,
+          "ids_sha256": "c87a92f7befe130adcb593eca04455dbe96695c193aa42d7fda24af3ddfb2461",
+          "rules_sha256": "8a9dda2e7f108bbf2dafb6a982af5078fc1e5a824b0f00062d7fc47b83788252"
+        },
+        "pending": {
+          "count": 12,
+          "ids_sha256": "eb7a0f8ad749be2a830fcbf53e44acc06e52d5e0a1ab3fdf6b3eee7ee04ed610",
+          "rules_sha256": "7a007f6cbee909f40d632a7fc608be827436bde09d0eb924f3db53e821cd709b"
+        },
+        "review": {
+          "count": 610,
+          "ids_sha256": "9d29e5f7ef9be3090b92e6923a32523c38876b3ff4e2998b093af0cbbe3246c8",
+          "rules_sha256": "8c0334a1f76cc3425c517622e1848a4cdf33cc648515f5c9e8877f597242ba05"
+        },
+        "shipped": {
+          "count": 613,
+          "ids_sha256": "6458764ec62ac74ae68a374640ef9210e1744685883ef0cca0c50680e3d6b200",
+          "rules_sha256": "007664f8449ca3de97e4385609dfc342cf0ab03cda18d04e698b912fff3c09c5"
+        },
+        "tag": {
+          "count": 520,
+          "ids_sha256": "30a4603c377c7e1ddaa2a3302ecf873054f4808306c09b7f46bd5a22ca6f7cbd",
+          "rules_sha256": "ba5d053e92d47eca0396695ffcdc83da0e3706fba28043cdc864e99807ad4688"
+        },
+        "tag_only": {
+          "count": 343,
+          "ids_sha256": "a786add5f6ebe05a34ef2e4842afc6c19e06c8af7b0db66ebfb50db1cec5fc07",
+          "rules_sha256": "154da81d4eb8e9dcc209d737556a04fce2c2ed6554e0e5bc7c75e998e3f5b3aa"
+        },
+        "topic": {
+          "count": 1250,
+          "ids_sha256": "df6bdfb49b55b65353ff53fa9eea0dc78fa9fcd7e8cbd967fd24e4bf98c28360",
+          "rules_sha256": "df948215fc95741dc6051ce99389e79187796b9ecc8767c38e5f1e6be8f830b3"
+        },
+        "total": {
+          "count": 2205,
+          "ids_sha256": "348e8387a1d9cefcec9917b94910d96cfe9ecc6a2bd759e486cdc274f946ba4a",
+          "rules_sha256": "a91a514399a8f5247012898adca956ea4c6d6128a536a15576e5ba39aaf34a77"
+        }
+      },
+      "raw": {
+        "both": {
+          "count": 212,
+          "ids_sha256": "423f46f53dc715656c6e5f7f7cb7d6f34ddc9d6aac9c6bfbe0112c63c8f0da73",
+          "rules_sha256": "3e9cb45ff8c2c2cf5af339b5f969884497cb936e9b4aea5d0f0a461a96e50dea"
+        },
+        "origin": {
+          "count": 335,
+          "ids_sha256": "a53ed759fad83c3cc897847cf030ab748c548fd9a11df1a219a20eab125eba90",
+          "rules_sha256": "6bdd2bf497fcc764630b57270cf9f3f29619dcd874a00f8d675327cb157c0977"
+        },
+        "origin_only": {
+          "count": 110,
+          "ids_sha256": "260d177e5809d127f9e7818daaba4db844acf111821cfc046b24a1404632159f",
+          "rules_sha256": "51913c978646a21e7f10297c86de00ffb11d00a61561860a192f1137e32fecfd"
+        },
+        "pending": {
+          "count": 13,
+          "ids_sha256": "becb6e55403787e46bf10fa0a06f086b7d1477c63cb914d01afa72dfd2d25c5e",
+          "rules_sha256": "cfae8942652387efa1942a1e603f56990705153719cff434f1526571a0fac347"
+        },
+        "review": {
+          "count": 666,
+          "ids_sha256": "c0ee3f30a88bbf5c93704385d1b38278900b908edfbd79732369760f2da88e86",
+          "rules_sha256": "bd270f39541411007a04cc3ee7f3dd29f707c57b2a318749fd49c8fe017692d0"
+        },
+        "shipped": {
+          "count": 670,
+          "ids_sha256": "33c0a906bfadd92786cf54021b045c9d62c14df78dc2336bd14dc42e8ecade4e",
+          "rules_sha256": "afeda2fe1d63411248cd9064541edcf4796e2f01a470362298082b9d046c10a4"
+        },
+        "tag": {
+          "count": 556,
+          "ids_sha256": "13a634afc2dd3d7309bc104cfb2e1aea2203e57b980b246668d7c2bcc4cec006",
+          "rules_sha256": "dcf3e550014a2c3224cd147ff8c4a0e4dfefc764d5694e8fa5b3372890184e6f"
+        },
+        "tag_only": {
+          "count": 344,
+          "ids_sha256": "315091a593145756cd5a470426545a18f5629e1eda7b728412571bc851ac2084",
+          "rules_sha256": "8fe25c8fd70dd92d182eabe82bafb476f076cd8f629d4fc70c54bf1c30b0369f"
+        },
+        "topic": {
+          "count": 1363,
+          "ids_sha256": "4c78bd1c7ee264b626044efa29bde72bbf56621995bdf54fed706ce0d7464ba2",
+          "rules_sha256": "16aa1cf6fd8e1b3d59bedd2d034e291f0cad0b56be1c3b2e1b274898bfc1b113"
+        },
+        "total": {
+          "count": 2575,
+          "ids_sha256": "97aee18e2146ae9b6dbd0b1709866a103475e092a70eaceb1ea1f30709973154",
+          "rules_sha256": "a2da77f39ea5546d148d91ab00de2f6f6093d4172f0c1a6beefc798949f53546"
+        }
+      }
+    },
+    "inputs": {
+      "adler-core/data/sherlock.reviewed.json": "01b89bb2dc26ac9ef0a730befd21f3cce35a631721c3ee315baf67e9d7447804",
+      "adler-core/data/sites.json": "d6f1b7e14b01e7a8accf31ab33b829c3de299da2ca789fa121f78e63ae843a20",
+      "adler-core/data/sites.provenance.json": "e85e3d5c346fe50dbe6f2aa5eb6d2ad59888c835b7a899b31baef9a4b1f857c6",
+      "adler-core/data/sites_wmn.json": "cb3078263812bdb3b53aafe5f1fb800f5fdfc5e1ca7e416ba7a57268f4590131",
+      "adler-core/data/sites_wmn.provenance.json": "47ac056c64d8103f13a750f43532009551064ebeb038073f91f72930dc31d5e4",
+      "bench/registry-quality/lineage22.json": "781fb936a7c90ff8e5c3e9c4d1381680be3229bf4a35824c9a028c13ccf28a44",
+      "bench/registry-quality/review21.json": "d5ce18c8fe8dc6247041a08f1640def127c2f700b2d510488daab03f43b92271",
+      "bench/registry-quality/taxonomy23.json": "f8378709b7a8ca066f9649836792e46377804321c64b00aa6cbe8f44b6af4629"
+    },
+    "overlay": 25,
+    "quality_schema3_sha256": "e06aa38a594cf18926fb7a2a4368b5385c6aaac68677fdbeddb84a36cbe3d996",
+    "release_cli_macos_arm64_sha256": "b1e16d2b449f22561d4f55daf1908ec37709f2be7bb5ca55084276ada541671e",
+    "selections": 295,
+    "selections_sha256": "17795a2bc1cbd85ded816039cff7a402bffbdf3406714c412f4ab35e92fd1e7f",
+    "source": "2bdbde996d2985d7cca644c2527fc4426c536b82"
+  }
+}

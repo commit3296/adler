@@ -7,7 +7,7 @@ expression: pretty_json(&parsed)
   "scan_id": "scan123",
   "schema_version": 2,
   "username": "alice",
-  "started_at": "2026-06-11T10:00:00Z",
+  "started_at": "2026-06-11T15:40:51Z",
   "created_at_ms": 1781192451000,
   "outcomes": [
     {

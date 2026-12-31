@@ -1,9 +1,8 @@
 # Adler — roadmap
 
-OSINT username search across many sites. Successor to Sherlock, written
-in Rust. Goals: higher recall and lower false-positive rate than a
-single-shot status check, data-driven and self-healing site signatures,
-modern terminal UX, AI-agent-ready surface.
+Adler is a standalone username search tool designed for easy integration
+through CLI JSON, HTTP, Rust and MCP. The [product vision](VISION.md)
+prioritizes reliable results and predictable interfaces across releases.
 
 > **Where to read what.** The [README](README.md) is the user-facing
 > entry point. The [CHANGELOG](CHANGELOG.md) is the source of truth for
@@ -56,29 +55,30 @@ in the [changelog](CHANGELOG.md) before publishing.
 
 ## Next release
 
-The [v0.23.0 roadmap](docs/v0.23.0-roadmap.md) starts with the
-[core](docs/v0.23.0-core-audit.md), [registry](docs/v0.23.0-registry-audit.md),
-[coverage](docs/v0.23.0-coverage-audit.md) and
-[accuracy](docs/v0.23.0-accuracy-audit.md) audits of v0.22.0.
-[Stage 01](docs/v0.23.0-stage01.md) freezes the measurement contract.
-[Execution](docs/v0.23.0-stage02.md) and [history](docs/v0.23.0-stage03.md)
-fixes are implemented locally. [Origins](docs/v0.23.0-stage04.md) and
-[tag roles](docs/v0.23.0-stage05.md) have reproducible review receipts.
-[Stage 06](docs/v0.23.0-stage06.md) attributes 25 revisions.
-All 25 still lack non-source tags. [Stage 07](docs/v0.23.0-stage07.md)
-explains rank exclusions and static blocks across CLI, Web and MCP.
-[Stage 08](docs/v0.23.0-stage08.md) checks 144 fictional controls and
-requires review of each changed historical decision.
-[Stage 09](docs/v0.23.0-stage09.md) records an empty panel, a sampling
-design and the consent and review checks. Independent accuracy remains
-unknown. [Stage 10](docs/v0.23.0-stage10.md) records identical decisions
-on fictional inputs. The blind partition remains unopened. The independent
-comparison has insufficient evidence for a gain claim.
-[Stage 11](docs/v0.23.0-stage11.md) generates the schema 3 preview and
-its tables. The documentation site still serves the stable v0.22.0 report.
-[Stage 12](docs/v0.23.0-rc.1.md) rehearses release and rollback. Stable approval is pending.
+The [v0.24.0 roadmap](docs/v0.24.0-roadmap.md) focuses on simple
+integration. A developer should be able to get a structured result offline,
+handle a bad request and recognize a partial result without parsing prose.
+The [integration audit](docs/v0.24.0-integration-audit.md) records the
+v0.23.0 baseline. Stages 01–07 passed local checks, including
+[MCP discovery](docs/v0.24.0-stage06.md) over both transports.
+The [guide](docs/integrate.md) still needs an independent first-use
+observation. The [release candidate](docs/v0.24.0-rc.1.md) is under review.
 
-## Release checks
+1. Freeze the contracts and protect saved results (01–02).
+2. Ship tested examples for CLI JSON, HTTP, Rust and MCP (03–06).
+3. Verify the published instructions and rehearse the release (07–08).
+
+The [quality checklist](docs/v0.24.0-quality-checklist.md) retains history,
+compatibility, data integrity and latency checks. Catalog cleanup can proceed
+separately. Independent intake stays closed and accuracy remains unknown.
+
+## Previous release checks
+
+The [v0.23.0 roadmap](docs/v0.23.0-roadmap.md) culminated in
+[five signed builds](https://github.com/commit3296/adler/actions/runs/52620984265)
+and the [schema 3 report](https://adler-docs.pages.dev/quality/v0.23.0.json).
+The owner accepted two p95 misses only for `2bdbde996d29`. The 25
+attributions left all 25 records open for missing tags.
 
 The [v0.22.0 roadmap](docs/v0.22.0-roadmap.md) prioritizes reliable
 catalog boundaries, saved decisions and measurable registry quality.

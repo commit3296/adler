@@ -45,17 +45,28 @@ pub enum IssueKind {
     AmbiguousPrior,
 }
 
-fn site_key(row: &CheckOutcome) -> (&'static str, &str) {
-    row.provenance
-        .as_ref()
-        .map_or_else(|| ("label", row.site.trim()), |p| ("id", p.site_id.trim()))
+// Keep the same diagnostic ordering as the wire prefixes ("id" < "label")
+// without comparing those strings on every sort comparison.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum SiteKey<'a> {
+    Id(&'a str),
+    Label(&'a str),
+}
+
+fn site_key(row: &CheckOutcome) -> SiteKey<'_> {
+    row.provenance.as_ref().map_or_else(
+        || SiteKey::Label(row.site.trim()),
+        |p| SiteKey::Id(p.site_id.trim()),
+    )
 }
 
 /// Disjoint namespaces prevent collisions between historical labels and IDs.
 #[must_use]
 pub fn identity(row: &CheckOutcome) -> String {
-    let (namespace, key) = site_key(row);
-    format!("{namespace}:{key}")
+    match site_key(row) {
+        SiteKey::Id(id) => format!("id:{id}"),
+        SiteKey::Label(label) => format!("label:{label}"),
+    }
 }
 
 fn problem(row: &CheckOutcome) -> Option<IssueKind> {
@@ -123,11 +134,22 @@ fn classify(rows: &[CheckOutcome], offsets: &[usize]) -> Option<IssueKind> {
 /// Watch snapshots can contain multiple profile URLs for a site.
 #[must_use]
 pub fn normalize(rows: &mut [CheckOutcome], watch: bool) -> Option<Integrity> {
+    normalize_and_count(rows, watch).0
+}
+
+/// Report sections and execution buckets must share one classification, even
+/// when projection erases the differences between contradictory inputs.
+pub(crate) fn normalize_and_count(
+    rows: &mut [CheckOutcome],
+    watch: bool,
+) -> (Option<Integrity>, usize, usize) {
     let mut audit = Integrity {
         source_rows: rows.len(),
         ..Integrity::default()
     };
+    let mut received = 0;
     visit_groups(rows, watch, |offsets| {
+        received += 1;
         let issue = classify(rows, offsets);
         if matches!(issue, None | Some(IssueKind::Duplicate)) {
             audit.definite_sites += usize::from(rows[offsets[0]].kind != MatchKind::Uncertain);
@@ -155,7 +177,12 @@ pub fn normalize(rows: &mut [CheckOutcome], watch: bool) -> Option<Integrity> {
             row.confidence = crate::ConfidenceScore::default();
         }
     }
-    (!audit.issues.is_empty()).then_some(audit)
+    let completed = audit.definite_sites;
+    (
+        (!audit.issues.is_empty()).then_some(audit),
+        received,
+        completed,
+    )
 }
 
 /// Count distinct sites and the subset with conclusive decisions, including

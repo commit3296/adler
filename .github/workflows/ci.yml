@@ -137,6 +137,21 @@ jobs:
             --listing "$RUNNER_TEMP/default.txt" --enabled-listing "$RUNNER_TEMP/enabled.txt" \
             --base-listing "$RUNNER_TEMP/base.txt"
 
+      - name: Check v0.24 offline integration contracts
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+        run: |
+          python3 -B -m unittest discover -s bench/registry-quality -p 'test_*24.py'
+          python3 -B bench/registry-quality/integration24.py target/debug/adler
+          ADLER_BIN="$PWD/target/debug/adler" python3 -B examples/integration/cli_test.py
+          python3 -B scripts/audit_rust24.py target/package/adler-core-*.crate
+          sudo unshare --net -- bash -ec '
+            ip link set lo up
+            exec setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups \
+              /usr/bin/python3 -B examples/integration/http_preview.py target/debug/adler
+          ' | tee "$RUNNER_TEMP/http24.json"
+          cmp docs/evidence/v0.24.0/stage04/http.json "$RUNNER_TEMP/http24.json"
+
       - name: Verify reviewed v0.18.0 through v0.20.0 baselines and compare offline results
         run: |
           echo '6ab7e61c4183fb71cac0821b36a4d1859866947e8caa77d2f213d6fc3ec77404  bench/registry-quality/history/v0.18.0.json' | sha256sum --check -
@@ -256,13 +271,30 @@ jobs:
           cmp docs/evidence/v0.23.0/v0.23.0-preview.json "$tmp/report.json"
           cmp docs/v0.23.0-stage11.md "$tmp/report.md"
 
-      - name: MCP stdio and HTTP probes
-        env:
-          ADLER_BIN: target/debug/adler
-          ADLER_MCP_SKIP_LIVE: "1"
+      - name: Run the integration guide in fresh homes with loopback only
         run: |
-          python3 adler-mcp/examples/probe_stdio.py
-          python3 adler-mcp/examples/probe_http.py
+          cargo build --locked -p adler-core --example coverage --example read_report
+          python3 -B bench/registry-quality/quality24.py
+          sudo unshare --net -- bash -ec '
+            ip link set lo up
+            exec setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups \
+              /usr/bin/python3 -B scripts/audit_guide24.py
+          ' | tee "$RUNNER_TEMP/routes.json"
+          cmp docs/evidence/v0.24.0/stage07/routes.json "$RUNNER_TEMP/routes.json"
+
+      - name: Check MCP discovery and both transports with loopback only
+        run: |
+          python3 -B -m unittest discover -s adler-mcp/examples -p 'test_probes.py'
+          sudo unshare --net -- bash -ec '
+            ip link set lo up
+            exec setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups \
+              env PATH="$1" RUNNER_TEMP="$2" ADLER_BIN=target/debug/adler ADLER_MCP_SKIP_LIVE=1 bash -se
+          ' bash "$PATH" "$RUNNER_TEMP" <<'PROBES'
+          python3 -B examples/integration/mcp.py target/debug/adler --validate-schema > "$RUNNER_TEMP/mcp24.json"
+          python3 -B adler-mcp/examples/probe_stdio.py
+          python3 -B adler-mcp/examples/probe_http.py
+          PROBES
+          cmp docs/evidence/v0.24.0/stage06/mcp.json "$RUNNER_TEMP/mcp24.json"
 
       # `impersonate` is an optional feature (wreq + BoringSSL via cmake +
       # bindgen via libclang). Off by default in our other CI steps, so a

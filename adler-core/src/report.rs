@@ -6,7 +6,7 @@
 //! outcomes, identity clusters, optional timeline events, and disabled-site
 //! diagnostics.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -167,9 +167,45 @@ impl InvestigationReportBuilder {
         self
     }
 
-    /// Finish building the report.
+    /// Finish building the report. Conflicting and invalid rows become
+    /// uncertain before deriving any totals. Precomputed clusters and
+    /// site-specific events involving those rows cannot establish support.
     #[must_use]
-    pub fn build(self) -> InvestigationReport {
+    pub fn build(mut self) -> InvestigationReport {
+        let (integrity, received, completed) =
+            crate::integrity::normalize_and_count(&mut self.outcomes, false);
+        if let Some(audit) = &integrity {
+            // Normalization clears stale scores. Recompute the uncertain
+            // projection so it agrees with the checked saved-report path.
+            for issue in &audit.issues {
+                if issue.kind != crate::integrity::IssueKind::Duplicate {
+                    for &index in &issue.offsets {
+                        self.outcomes[index].refresh_confidence_for(&self.username);
+                    }
+                }
+            }
+            // Supplied events carry a label, not a stable site ID. If the
+            // label is ambiguous, never infer a lifecycle event from it.
+            let invalid: BTreeSet<_> = audit
+                .issues
+                .iter()
+                .filter(|issue| issue.kind != crate::integrity::IssueKind::Duplicate)
+                .flat_map(|issue| &issue.offsets)
+                .map(|&i| self.outcomes[i].site.trim())
+                .collect();
+            self.identity_clusters.retain(|cluster| {
+                !cluster
+                    .members
+                    .iter()
+                    .any(|member| invalid.contains(member.site.trim()))
+            });
+            self.timeline.retain(|event| {
+                event
+                    .site
+                    .as_ref()
+                    .is_none_or(|site| !invalid.contains(site.trim()))
+            });
+        }
         let mut sections = collect_report_sections(
             &self.username,
             &self.outcomes,
@@ -193,12 +229,12 @@ impl InvestigationReportBuilder {
             undated: false,
             summary_mismatch: false,
             history_directory_skipped: None,
-            integrity: None,
+            integrity,
             revision: None,
             username: self.username,
             generated_at_ms: self.generated_at_ms,
             execution: self.scope.map(|(selected, catalog, status)| {
-                ExecutionCounts::derive(selected, catalog, &self.outcomes, status)
+                ExecutionCounts::from_counts(selected, catalog, received, completed, status)
             }),
             summary,
             found_accounts: sections.found_accounts,
@@ -754,6 +790,60 @@ mod tests {
             website,
         )];
         outcome
+    }
+
+    #[test]
+    fn raw_conflicts_provide_no_positive_support_in_any_section() {
+        let yes = found_with_website("Fixture", "https://fixture.invalid", 90);
+        let peer = found_with_website("Peer", "https://fixture.invalid", 80);
+        let clusters = build_identity_clusters("alice", &[yes.clone(), peer]);
+        assert_eq!(clusters.len(), 1);
+        let no = outcome("Fixture", MatchKind::NotFound, ConfidenceLabel::Medium, 60);
+        for rows in [[yes.clone(), no.clone()], [no, yes]] {
+            let raw = InvestigationReport::builder("alice", &rows)
+                .execution_scope(2, None, ExecutionStatus::Interrupted)
+                .identity_clusters(clusters.clone())
+                .timeline(vec![ReportTimelineEvent {
+                    kind: ReportTimelineEventKind::AddedFound,
+                    site: Some("Fixture".into()),
+                    scan_id: None,
+                    observed_at_ms: None,
+                    detail: None,
+                }])
+                .build();
+            assert_eq!(raw.found_accounts, Vec::new());
+            assert_eq!(raw.high_confidence_accounts, Vec::new());
+            assert_eq!(raw.evidence_table, Vec::new());
+            assert_eq!(raw.identity_clusters, Vec::new());
+            assert_eq!(raw.timeline, Vec::new());
+            assert_eq!(raw.summary.total, 2);
+            assert_eq!(raw.summary.uncertain, 2);
+            assert_eq!(raw.summary.not_found, 0);
+            let counts = raw.execution.unwrap();
+            assert_eq!(
+                counts,
+                ExecutionCounts::derive(2, None, &rows, ExecutionStatus::Interrupted)
+            );
+            assert_eq!((counts.unresolved, counts.cancelled), (1, 1));
+            let audit = raw.integrity.unwrap();
+            assert_eq!(audit.issues[0].kind, crate::integrity::IssueKind::Conflict);
+            assert_eq!(audit.issues[0].offsets, [0, 1]);
+            assert!(rows.iter().any(|r| r.kind.is_found()));
+        }
+    }
+
+    #[test]
+    fn identical_deliveries_keep_row_totals_and_one_decision() {
+        let row = found_with_website("Fixture", "https://fixture.invalid", 90);
+        let report = InvestigationReport::builder("alice", &[row.clone(), row])
+            .execution_scope(1, None, ExecutionStatus::Finished)
+            .build();
+        assert_eq!(report.summary.found, 2);
+        assert_eq!(report.execution.unwrap().completed, 1);
+        assert_eq!(
+            report.integrity.unwrap().issues[0].kind,
+            crate::integrity::IssueKind::Duplicate
+        );
     }
 
     #[test]

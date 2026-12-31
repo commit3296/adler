@@ -1,0 +1,17 @@
+{
+  "performance": {
+    "comparisons": 36,
+    "missed": 3,
+    "budget_sha256": "6371066407b50ff5082fa30885a76488acdfbe9048db797e67dead5f2a599634"
+  },
+  "native": {
+    "comparisons": 36,
+    "missed": 5,
+    "budget_sha256": "74a995ca2b81fc112fd19903a2f1104e3bb790323106e6deba2e1746da95bdb6"
+  },
+  "quiet": {
+    "comparisons": 36,
+    "missed": 2,
+    "budget_sha256": "05a0197b10e3ea3b4caafd707e7a626ef9f3a68587c4ab0fe82a830647e3490d"
+  }
+}

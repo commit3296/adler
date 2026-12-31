@@ -119,9 +119,7 @@ impl PersistedScan {
     pub(crate) fn refresh_derived_fields(&mut self) {
         #[cfg(test)]
         crate::api::history_profile::begin("integrity");
-        if self.integrity.is_none() {
-            self.integrity = adler_core::integrity::normalize(&mut self.outcomes, false);
-        }
+        self.refresh_integrity();
         #[cfg(test)]
         crate::api::history_profile::begin("derived_evidence");
         for outcome in &mut self.outcomes {
@@ -130,6 +128,45 @@ impl PersistedScan {
         self.summary = Summary::from_outcomes(&self.outcomes);
         self.identity_clusters =
             adler_core::build_identity_clusters(&self.username, &self.outcomes);
+    }
+
+    fn refresh_integrity(&mut self) {
+        use adler_core::{UncertainReason, integrity::IssueKind};
+        // Public callers may have replaced the rows since the previous
+        // projection. Always validate again. If opposing rows collapsed to
+        // identical placeholders, retain the original conflict explanation
+        // only for that same group. Never use diagnostics to decide a verdict.
+        let conflicts: std::collections::BTreeSet<_> = self
+            .integrity
+            .take()
+            .filter(|old| old.source_rows == self.outcomes.len())
+            .into_iter()
+            .flat_map(|old| old.issues)
+            .filter(|issue| issue.kind == IssueKind::Conflict && issue.offsets.len() > 1)
+            .filter(|issue| {
+                issue.offsets.iter().all(|&i| {
+                    self.outcomes.get(i).is_some_and(|row| {
+                        row.kind == MatchKind::Uncertain
+                            && matches!(
+                                row.reason,
+                                Some(
+                                    UncertainReason::InvalidSavedOutcome
+                                        | UncertainReason::UnknownHistorical(_)
+                                )
+                            )
+                    })
+                })
+            })
+            .map(|issue| issue.offsets)
+            .collect();
+        self.integrity = adler_core::integrity::normalize(&mut self.outcomes, false);
+        if let Some(new) = self.integrity.as_mut() {
+            for issue in &mut new.issues {
+                if issue.kind == IssueKind::InvalidReason && conflicts.contains(&issue.offsets) {
+                    issue.kind = IssueKind::Conflict;
+                }
+            }
+        }
     }
 }
 
@@ -215,9 +252,13 @@ pub fn build_investigation_report(
             status,
         )
         .identity_clusters(scan.identity_clusters)
-        .timeline(timeline)
         .disabled_sites(disabled_sites)
         .build();
+    // History events have already been computed from checked decisions
+    // per revision. Preserve valid earlier events even when a later
+    // conflicting scan shares the same display label.
+    report.summary.timeline_events = timeline.len();
+    report.timeline = timeline;
     report.revision = Some(revision);
     report.undated = scan.undated;
     report.summary_mismatch = scan.summary_mismatch;
@@ -2158,6 +2199,73 @@ mod tests {
     }
 
     #[test]
+    fn changed_inputs_cannot_reuse_a_prior_diagnostic() {
+        use adler_core::integrity::IssueKind;
+        let positive = outcome("Fixture", MatchKind::Found);
+        let negative = outcome("Fixture", MatchKind::NotFound);
+        let mut scan = scan_with_outcomes(
+            "now",
+            "fixture",
+            2,
+            vec![positive.clone(), negative.clone()],
+        );
+        scan.site_count = 1;
+        scan.refresh_derived_fields();
+        let audit = scan.integrity.clone().unwrap();
+        assert_eq!(audit.issues[0].kind, IssueKind::Conflict);
+        scan.refresh_derived_fields();
+        assert_eq!(scan.integrity.as_ref(), Some(&audit));
+        let prior = scan_with_outcomes("old", "fixture", 1, vec![positive.clone()]);
+        let mut unknown = scan.clone();
+        unknown.outcomes = vec![negative.clone(), positive.clone()];
+        for row in &mut unknown.outcomes {
+            row.reason = Some(adler_core::UncertainReason::UnknownHistorical(
+                serde_json::json!("future"),
+            ));
+        }
+        unknown.refresh_derived_fields();
+        unknown.refresh_derived_fields();
+        assert_eq!(unknown.integrity.as_ref(), Some(&audit));
+        scan.outcomes = vec![negative, positive.clone()];
+        let report = build_investigation_report(scan.clone(), &[prior]);
+        assert_eq!(report.summary.found, 0);
+        assert_eq!(report.summary.not_found, 0);
+        assert_eq!(report.execution.unwrap().unresolved, 1);
+        assert_eq!(report.integrity.unwrap(), audit);
+        assert_eq!(report.timeline.len(), 1);
+        assert_eq!(report.timeline[0].scan_id.as_deref(), Some("old"));
+        scan.outcomes = vec![positive];
+        let fixed = build_investigation_report(scan, &[]);
+        assert!(fixed.integrity.is_none());
+        assert_eq!(fixed.execution.unwrap().completed, 1);
+        assert_eq!(fixed.found_accounts.len(), 1);
+    }
+
+    #[test]
+    fn revision_tokens_are_opaque_and_never_trimmed_for_continuity() {
+        let mut first = outcome("Fixture", MatchKind::Found);
+        first.provenance = Some(adler_core::provenance::RuleProvenance {
+            site_id: "stable".into(),
+            rule_revision: "legacy:token".into(),
+        });
+        let prior = scan_with_outcomes("first", "fixture", 1, vec![first.clone()]);
+        for revision in [Some(" legacy:token "), Some("next"), None] {
+            let mut row = first.clone();
+            row.kind = MatchKind::NotFound;
+            row.provenance = revision.map(|token| adler_core::provenance::RuleProvenance {
+                site_id: "stable".into(),
+                rule_revision: token.into(),
+            });
+            let next = scan_with_outcomes("next", "fixture", 2, vec![row]);
+            assert_eq!(next.execution().completed, 1);
+            assert!(diff_scans(&prior, &next).removed_found.is_empty());
+            let timeline = build_scan_timeline(&[prior.clone(), next]);
+            assert_eq!(timeline.events.len(), 1);
+            assert_eq!(timeline.events[0].kind, TimelineEventKind::FirstSeen);
+        }
+    }
+
+    #[test]
     fn invalid_saved_reasons_and_empty_labels_are_never_negative() {
         for (site, kind, reason) in [
             ("", "not_found", None),
@@ -2540,6 +2648,16 @@ mod tests {
                 true,
             ),
             ("future", "schema_version", json!(999), false),
+            ("legacy", "schema_version", json!(2), true),
+            ("alias", "started_at", json!("1970-01-01T00:00:00Z"), true),
+            (
+                "mismatch",
+                "started_at",
+                json!("2020-01-01T00:00:00Z"),
+                false,
+            ),
+            ("bad_date", "started_at", json!("invalid"), false),
+            ("unversioned", "schema_version", json!(1), true),
             ("unknown", "undated", json!(true), true),
             (
                 "interrupted",
@@ -2552,6 +2670,9 @@ mod tests {
         ] {
             let mut document = json!(one(id, 0));
             document[field] = value;
+            if id == "unversioned" {
+                document.as_object_mut().unwrap().remove(field);
+            }
             let mut bytes = serde_json::to_vec(&document).unwrap();
             if id == "duplicate" {
                 bytes.splice(1..1, br#""site_count":1,"#.iter().copied());

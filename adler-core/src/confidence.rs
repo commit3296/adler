@@ -218,7 +218,19 @@ impl ConfidenceScore {
     /// Score an outcome from normalized confidence signals.
     #[must_use]
     pub(crate) fn from_signals(signals: &ConfidenceSignals) -> Self {
-        let mut score = ConfidenceAccumulator::new(base_score(signals.kind));
+        Self::from_signals_reusing(signals, Vec::new())
+    }
+
+    /// Reuse storage from a previous projection. Never reuse stored reasons.
+    pub(crate) fn from_signals_reusing(
+        signals: &ConfidenceSignals,
+        mut reasons: Vec<ConfidenceReason>,
+    ) -> Self {
+        reasons.clear();
+        let mut score = ConfidenceAccumulator {
+            score: base_score(signals.kind),
+            reasons,
+        };
         score.add_reason(base_reason(signals.kind));
 
         apply_evidence_rules(signals, &mut score);
@@ -238,13 +250,6 @@ struct ConfidenceAccumulator {
 }
 
 impl ConfidenceAccumulator {
-    const fn new(score: u8) -> Self {
-        Self {
-            score,
-            reasons: Vec::new(),
-        }
-    }
-
     fn add_score(&mut self, value: u8) {
         self.score = self.score.saturating_add(value);
     }

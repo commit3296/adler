@@ -1,0 +1,54 @@
+{
+  "schema_version": 6,
+  "revision": "3b63bcb735c61fbb06cbfeff9f6c2b1e2e742c908ec10936777af380cc83b045",
+  "username": "fixture",
+  "execution": {
+    "selected": 3,
+    "excluded": null,
+    "completed": 1,
+    "unresolved": 1,
+    "cancelled": 0,
+    "unreturned": 1,
+    "status": "incomplete"
+  },
+  "summary": {
+    "total": 2,
+    "found": 0,
+    "not_found": 1,
+    "uncertain": 1,
+    "high_confidence_found": 0,
+    "found_with_profile_evidence": 0,
+    "profile_evidence_items": 0,
+    "identity_clusters": 0,
+    "uncertain_identity_clusters": 0,
+    "clustered_profiles": 0,
+    "timeline_events": 0,
+    "disabled_sites": 0
+  },
+  "uncertain_accounts": [
+    {
+      "site": "Unknown",
+      "url": "https://unknown.invalid/fixture",
+      "reason": "deadline",
+      "confidence": {
+        "model_version": 3,
+        "verification": "unknown",
+        "origin": "unknown",
+        "score": 15,
+        "label": "low",
+        "reasons": [
+          {
+            "kind": "uncertain_outcome"
+          }
+        ]
+      },
+      "elapsed_ms": 9
+    }
+  ],
+  "limitations": [
+    {
+      "kind": "uncertain_outcome",
+      "site": "Unknown"
+    }
+  ]
+}

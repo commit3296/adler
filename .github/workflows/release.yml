@@ -152,6 +152,16 @@ jobs:
           "$PYTHON" scripts/release_archive.py "$TARGET" "$binary" --smoke \
             --expect-version "$CLI_VERSION" --expect-commit "$GITHUB_SHA" \
             --features "$FEATURES" --receipt "$receipt"
+          if [[ "$CLI_VERSION" =~ ^0\.24\.0(-rc\.[1-9][0-9]*)?$ ]]; then
+            archive="adler-$TARGET.tar.gz"
+            if [[ "$RUNNER_OS" == Windows ]]; then archive="adler-$TARGET.zip"; fi
+            # Verify the pinned public v0.23.0 archive before running its binary.
+            curl --fail --show-error --silent --location --proto '=https' --proto-redir '=https' \
+              --retry 3 --max-time 120 -o "$RUNNER_TEMP/$archive" \
+              "https://github.com/commit3296/adler/releases/download/v0.23.0/$archive"
+            "$PYTHON" -B scripts/audit_rollback24.py "$RUNNER_TEMP/$archive" "release-dist/$archive" \
+              --receipt "$receipt" --commit "$GITHUB_SHA" --target "$TARGET"
+          fi
           cat "$receipt"
 
       - name: Save verified archive for this run

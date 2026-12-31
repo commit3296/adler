@@ -1,0 +1,10 @@
+raw found=1 negative=1 unresolved=1 issues=false
+checked found=0 negative=0 unresolved=1 issues=true
+edited found=1 negative=1 unresolved=1 issues=true
+control (true, true) completed=Some(1)
+time (true, true) completed=Some(1)
+legacy (true, true) completed=Some(1)
+future (false, false) completed=None
+missing (true, true) completed=Some(1)
+projected (true, false) completed=Some(1)
+padded_revision (true, true) completed=Some(1)

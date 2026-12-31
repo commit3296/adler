@@ -36,6 +36,13 @@ cannot establish who owns a profile.
 [Rust API](https://docs.rs/adler-core) ·
 [Roadmap](PLAN.md)
 
+## [Integrate Adler](docs/integrate.md)
+
+Try an offline preview with [CLI JSON](docs/integrate.md#cli-json),
+[HTTP](docs/integrate.md#http), [Rust](docs/integrate.md#rust) or
+[MCP](docs/integrate.md#mcp). Each route uses the same base catalog and
+explains how to recognize an incomplete report.
+
 ## How Adler compares
 
 [Compare Adler, Sherlock and Maigret](https://adler-docs.pages.dev/compare/)
@@ -333,9 +340,9 @@ in scope.
 
 → The [**Usage**](https://adler-docs.pages.dev/usage/#mcp-server)
 page lists every tool / resource / prompt with its arguments and
-return shape. `adler-mcp/examples/` ships two hand-runnable probes
-(stdio + HTTP) that double as reference implementations of a
-minimal MCP client.
+return shape. Try the [offline MCP client](docs/v0.24.0-stage06.md)
+over stdio and Streamable HTTP. The [full probes](adler-mcp/examples/README.md)
+use temporary history and skip external diagnostics by default.
 
 ## Privacy and retention
 

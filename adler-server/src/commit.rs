@@ -134,10 +134,11 @@ pub(crate) fn publish_native(dir: &Path, scan: &PersistedScan, create: bool) -> 
     })?;
     let digest = hash.finalize().into();
     if let Ok(mut recent) = WRITES.lock() {
+        // Search the most recent publication first on immediate readback.
         if recent.len() == crate::persist::MAX_PERSISTED_SCANS {
-            recent.pop_front();
+            recent.pop_back();
         }
-        recent.push_back(digest);
+        recent.push_front(digest);
     }
     Ok(())
 }
@@ -148,7 +149,9 @@ fn write_record(
     formatter: impl serde_json::ser::Formatter,
 ) -> io::Result<()> {
     use std::io::Write;
-    let mut buffer = io::BufWriter::new(file);
+    // A typical 32-row native record takes about 11 KiB. Coalesce it into
+    // one write while keeping memory bounded for large profile payloads.
+    let mut buffer = io::BufWriter::with_capacity(16 * 1024, file);
     record
         .serialize(&mut serde_json::Serializer::with_formatter(
             &mut buffer,
@@ -244,6 +247,35 @@ mod tests {
         })).unwrap();
         scan.refresh_derived_fields();
         scan
+    }
+
+    #[test]
+    fn native_records_coalesce_small_writes_and_stream_large_rows() {
+        #[derive(Default)]
+        struct Sink {
+            bytes: Vec<u8>,
+            writes: usize,
+        }
+        impl io::Write for Sink {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.writes += 1;
+                self.bytes.extend_from_slice(bytes);
+                Ok(bytes.len())
+            }
+
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let mut scan = fixture();
+        for size in [10 * 1024, 128 * 1024] {
+            scan.outcomes[0].evidence = vec!["x".repeat(size)];
+            let mut sink = Sink::default();
+            write_record(&mut sink, &scan, serde_json::ser::CompactFormatter).unwrap();
+            assert_eq!(sink.bytes, serde_json::to_vec(&scan).unwrap());
+            assert_eq!(sink.writes == 1, size == 10 * 1024);
+        }
     }
 
     #[test]
