@@ -45,17 +45,28 @@ pub enum IssueKind {
     AmbiguousPrior,
 }
 
-fn site_key(row: &CheckOutcome) -> (&'static str, &str) {
-    row.provenance
-        .as_ref()
-        .map_or_else(|| ("label", row.site.trim()), |p| ("id", p.site_id.trim()))
+// Keep the same diagnostic ordering as the wire prefixes ("id" < "label")
+// without comparing those strings on every sort comparison.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum SiteKey<'a> {
+    Id(&'a str),
+    Label(&'a str),
+}
+
+fn site_key(row: &CheckOutcome) -> SiteKey<'_> {
+    row.provenance.as_ref().map_or_else(
+        || SiteKey::Label(row.site.trim()),
+        |p| SiteKey::Id(p.site_id.trim()),
+    )
 }
 
 /// Disjoint namespaces prevent collisions between historical labels and IDs.
 #[must_use]
 pub fn identity(row: &CheckOutcome) -> String {
-    let (namespace, key) = site_key(row);
-    format!("{namespace}:{key}")
+    match site_key(row) {
+        SiteKey::Id(id) => format!("id:{id}"),
+        SiteKey::Label(label) => format!("label:{label}"),
+    }
 }
 
 fn problem(row: &CheckOutcome) -> Option<IssueKind> {

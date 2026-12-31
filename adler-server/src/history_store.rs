@@ -108,7 +108,9 @@ fn known_native(bytes: &[u8], id: &str) -> Option<(PersistedScan, Timestamp)> {
     if !bytes.starts_with(b"{\"schema_version\":") || !crate::commit::native_write(bytes) {
         return None;
     }
-    let scan: PersistedScan = serde_json::from_slice(bytes).ok()?;
+    // Validate UTF-8 once for the entire document instead of on every
+    // unescaped field name and string in every outcome.
+    let scan: PersistedScan = serde_json::from_str(std::str::from_utf8(bytes).ok()?).ok()?;
     if scan.schema_version != PERSISTED_SCAN_SCHEMA_VERSION
         || scan.scan_id.as_str() != id
         || scan.username.trim().is_empty()
@@ -859,7 +861,7 @@ mod tests {
             "schema_version":PERSISTED_SCAN_SCHEMA_VERSION, "scan_id":"local",
             "username":"fixture", "site_count":1, "created_at_ms":1,
             "summary":{"found":1,"not_found":0,"uncertain":0},
-            "outcomes":[{"site":"Sample","url":"https://example.invalid",
+            "outcomes":[{"site":"Пример \"北\"","url":"https://example.invalid",
                 "kind":"found","elapsed_ms":1}], "elapsed_ms":1,
         }))
         .unwrap();
