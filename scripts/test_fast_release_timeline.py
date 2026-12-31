@@ -104,3 +104,23 @@ class TimelineTests(unittest.TestCase):
         del costs["install"]
         with self.assertRaises(ValueError):
             path.estimate(costs)
+
+    def test_early_local_requires_both_inputs_and_keeps_sampling_serial(self):
+        costs = dict.fromkeys([*path.TARGETS, "server_pair", "ci", "security", "packages", "docs_preview",
+                               "reconcile", "q12_setup", "q12_local", "q12_native", "approval",
+                               "publish", "sign_verify", "registry_readback", "install", "docs_public"], 0)
+        costs.update(q12_local=150, q12_native=150, server_pair=60, q12_setup=5)
+        arm = "aarch64-apple-darwin"
+        costs[arm] = 220
+        with self.assertRaises(ValueError):
+            path.estimate(costs, early_local=True)
+        costs.update(local_cli=100, native_setup=10)
+        with self.assertRaises(ValueError):
+            path.estimate(costs)
+        result = path.estimate(costs, early_local=True)
+        self.assertEqual(result["finish"]["q12_local"], 255)
+        self.assertEqual(result["seconds"], 415)
+        costs[arm] = 300
+        self.assertEqual(path.estimate(costs, early_local=True)["seconds"], 460)
+        costs["security"] = 600
+        self.assertEqual(path.estimate(costs, early_local=True)["seconds"], 600)

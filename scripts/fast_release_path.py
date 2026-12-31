@@ -24,7 +24,7 @@ def longest(graph):
     return done
 
 
-def estimate(seconds):
+def estimate(seconds, *, early_local=False):
     deps = {key: [] for key in (*TARGETS, "server_pair", "ci", "security", "packages", "docs_preview")}
     deps.update(
         reconcile=list(TARGETS),
@@ -38,6 +38,12 @@ def estimate(seconds):
         install=["sign_verify", "registry_readback"],
         docs_public=["install"],
     )
+    if early_local:
+        # server_pair and local_cli are readiness times from the same origin.
+        # Wait for the local series to finish before touching the Mac again.
+        deps.update(local_cli=[], q12_setup=["server_pair", "local_cli"],
+                    native_setup=["aarch64-apple-darwin", "q12_local"],
+                    q12_native=["native_setup"])
     require(set(seconds) == set(deps), "unexpected or missing phases")
     result = longest({name: (seconds[name], needs) for name, needs in deps.items()})
     total, path = result["docs_public"]
@@ -68,12 +74,15 @@ def lower_bounds(snapshot, observations):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
-    parser.add_argument("--rc-observations", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--rc-observations", action="store_true")
+    mode.add_argument("--early-local", action="store_true",
+                      help="model local Q12 before native delivery, with explicit local_cli and native_setup")
     args = parser.parse_args()
     data = json.loads(args.input.read_bytes())
     if args.rc_observations:
         from fast_release_timeline import SNAPSHOT
         result = lower_bounds(json.loads(SNAPSHOT.read_bytes()), data)
     else:
-        result = estimate(data)
+        result = estimate(data, early_local=args.early_local)
     print(json.dumps(result, indent=2, allow_nan=False))

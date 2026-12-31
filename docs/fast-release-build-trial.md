@@ -12,7 +12,8 @@ or authorize promotion.
 
 Opening, updating or reopening the same-repository PR from
 `fast-release/stages-1-5` into `release/v0.24.0-rc.1` runs a pair for each
-platform. The checkout is the PR head. Superseded runs can be cancelled.
+platform. Intel macOS adds the two workspace variants described below.
+The checkout is the PR head. Superseded runs can be cancelled.
 Record those cancellations. The PR trial transfers only a small timing
 receipt per target. It creates no shared Cargo or npm cache.
 
@@ -57,6 +58,47 @@ against the pinned public v0.23.0 archive and rechecks the receipt and bytes.
 Record the binary and archive digests separately. Packaging timestamps
 can change archive hashes. Investigate differences in binary digests before
 considering any form of reuse for promotion.
+
+## Intel macOS code generation
+
+In the [previous remote trial](https://github.com/commit3296/adler/actions/runs/52977600510)
+all 402 Intel dependency artifacts were fresh, yet Cargo took 344.4 seconds
+after restore. Even eliminating all transfer time would miss five minutes.
+The PR job now runs a local comparison with `--intel thin` on that host.
+Manual dispatch retains the original transfer experiment.
+
+The control uses the locked release profile with one codegen unit. After
+checking cold and restored binary equality, the job restores the same
+verified dependency snapshot separately for eight and sixteen units.
+Only the four workspace packages receive per-package Cargo overrides.
+Each variant must rebuild them, reproduce the Web inputs, retain the
+control hit count with zero third-party misses and pass the original
+archive, smoke, rollback and receipt checks. Compiler settings can change
+binary bytes. Compare size and hash and require separate runtime evidence
+before considering any actual profile change.
+
+The receipt keeps the control pair under `builds`. Compare
+`builds[1].cargo_ns` with each `variants[].cargo_ns`, adding the respective
+top-level or per-variant `restore_ns` when reporting readiness. Record the
+SDK, compiler and CPU count. All arms use the same workspace rustc timer.
+It checks the observed codegen flags and CLI LTO setting and forwards the
+final link to `/usr/bin/cc`. Under `timings_ns`, `link` is nested in
+`adler`, which includes ThinLTO in the thin profile. Subtracting link time
+does not isolate LLVM alone. Crate invocations may overlap. Never sum those
+fields to get wall time. Fixed order and instrumentation limit comparisons
+to a first screening on this runner.
+
+To investigate LTO separately on a native Intel Mac with the Web bundle
+already built, use a new output directory for each invocation. Each profile
+needs its own cold build and snapshot. The PR does not run the off variant.
+
+```sh
+trial_dir="$(mktemp -d)"
+for lto in thin off; do
+  python3 -B scripts/fast_release_build.py x86_64-apple-darwin \
+    --commit "$(git rev-parse HEAD)" --output "$trial_dir/$lto" --intel "$lto"
+done
+```
 
 ## Reading the results
 

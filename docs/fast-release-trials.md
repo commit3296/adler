@@ -135,3 +135,34 @@ python3 -B scripts/fast_release_timeline.py collect \
   ee8df943a680ce238761d5234a885701492b1f9b \
   52973481981 52973482164 52973482199 52973482143
 ```
+
+## Shorter Q12 preparation
+
+Only the baseline test executable and its Cargo log can be staged again.
+Use a trusted local archive and a manifest digest recorded independently
+at freeze time. For example, the [archived timeline](evidence/fast-release/timeline.json)
+pins the original local RC manifest. Use a new destination each time.
+
+```sh
+python3 -B bench/runtime/restore_baseline24.py \
+  "$ARCHIVE/rc1-local-c8f2808/manifest.json" \
+  5e51eab8eb50d14f5469b485bac1fad703a24c4c242e41e89878d9f1fc79c81c \
+  "$ARCHIVE/baseline" "$NEW_DIR"
+```
+
+Use `$NEW_DIR/baseline` as OLD_SERVER in the [paired procedure](../bench/runtime/paired24.md).
+On mismatch rebuild from the pinned source. Verify the new candidate,
+freeze fresh identities and repeat every measurement. A staged input
+says nothing about either campaign's performance verdict.
+
+For a scheduling experiment, add two durations to a scenario JSON and
+run `python3 -B scripts/fast_release_path.py scenario.json --early-local`.
+Supply `local_cli` and `server_pair` as elapsed times from the common
+start to local readiness. Include contention or sequential compilation
+on the same Mac. Supply `q12_setup` for local verification and freeze,
+and `native_setup` for transfer, verification and freeze after both
+the remote arm64 build and local sampling finish. Count each cost once.
+No remote transfer or build may load the benchmark Mac during sampling.
+The default scenario still waits for the native archive before either
+series. Both scenarios retain two series and require all five platforms
+before approval. Neither changes the release procedure.

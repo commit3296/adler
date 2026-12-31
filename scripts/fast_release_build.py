@@ -21,6 +21,8 @@ from verify_release_set import TARGETS, transition24, verify_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "adler-server/web/dist"
+INTEL = "x86_64-apple-darwin"
+TIMER = ROOT / "scripts/fast_release_rustc.py"
 
 
 def output(*args):
@@ -153,6 +155,42 @@ def binary_path(root, target):
     return root / "target" / target / "release" / ("adler.exe" if "-windows-" in target else "adler")
 
 
+def install_timer(root):
+    # Avoid /usr/bin/env on macOS. It drops Cargo's DYLD_LIBRARY_PATH, which
+    # rust-objcopy needs to load LLVM when stripping the release binary.
+    wrapper = root / "time-rustc"
+    wrapper.write_bytes(f"#!{sys.executable}\n".encode() + TIMER.read_bytes())
+    wrapper.chmod(0o700)
+    (root / "cc").symlink_to(wrapper)
+
+
+def instrument(plan, root, folder, row, env, args):
+    folder.mkdir()
+    env.update(RUSTC_WORKSPACE_WRAPPER=str(root / "time-rustc"), ADLER_TIMER_DIR=str(folder),
+               ADLER_TIMER_LINKER=str(root / "cc"))
+    if plan["intel"] == "off":
+        args.extend(["--config", 'profile.release.lto="off"'])
+    units = row.setdefault("codegen_units", 1)
+    if units != 1:
+        for package in plan["members"].values():
+            args.extend(["--config", f"profile.release.package.{package}.codegen-units={units}"])
+
+
+def read_timings(folder, row, lto):
+    timings = {}
+    for name in ("adler", "adler_core", "adler_mcp", "adler_server", "link"):
+        event = json.loads((folder / (name + ".json")).read_bytes())
+        flags = dict(value.split("=", 1) for value in event.get("flags", []))
+        if name != "link" and flags.get("codegen-units") != str(row["codegen_units"]):
+            raise ValueError(f"unexpected codegen units for {name}")
+        if name == "adler" and flags.get("lto") != lto:
+            raise ValueError("unexpected LTO mode")
+        timings[name] = event["ns"]
+    if not 0 < timings["link"] <= timings["adler"] <= row["cargo_ns"]:
+        raise ValueError("invalid nested link timing")
+    return timings
+
+
 def build(plan, root, mode, previous, row):
     target = plan["target"]
     feature = plan["feature"]
@@ -166,16 +204,20 @@ def build(plan, root, mode, previous, row):
         args.extend(["--features", feature])
     if mode != "cold":
         args.append("--offline")
+    folder = root / (mode + str(row.get("codegen_units", "")))
+    if plan.get("intel"):
+        instrument(plan, root, folder, row, env, args)
     with tempfile.TemporaryFile() as log:
         with phase(row, "cargo"):
             subprocess.run(args, cwd=ROOT, env=env, check=True, stdout=log)
         log.seek(0)
         row.update(inspect_build(log, plan["members"], mode))
+    if plan.get("intel"):
+        row["timings_ns"] = read_timings(folder, row, plan["intel"])
     row["binary_bytes"] = binary.stat().st_size
     if target.endswith("windows-msvc"):
         row["pe"] = pe_diagnostics(binary)
     row["web_sha256"] = assets(binary)
-    folder = root / mode
     receipt = folder / f"check-{target}.json"
     with phase(row, "archive_smoke"):
         subprocess.run([sys.executable, "-B", "scripts/release_archive.py", target, binary,
@@ -192,7 +234,27 @@ def build(plan, root, mode, previous, row):
             archive, record, target, plan["commit"], plan["version"])
 
 
-def trial(target, commit, directory, downloads, *, split=False, resume=False):
+def compare_intel(plan, root, directory, previous, data):
+    cold, control = data["builds"]
+    if cold["binary_sha256"] != control["binary_sha256"] or control["dependency_misses"]:
+        raise ValueError("invalid Intel control")
+    for units in (8, 16):
+        row = dict(mode="dependencies", codegen_units=units, complete=False,
+                   snapshot_sha256=data["snapshot_sha256"])
+        data["variants"].append(row)
+        shutil.rmtree(root / "target")
+        restore(directory / "deps.tar", root, row)
+        build(plan, root, "dependencies", previous, row)
+        if (row["web_sha256"] != control["web_sha256"] or row["dependency_misses"]
+                or row["dependency_hits"] != control["dependency_hits"]):
+            raise ValueError("changed Intel inputs or dependency reuse")
+        row["complete"] = True
+        print(json.dumps(row), flush=True)
+
+
+def trial(target, commit, directory, downloads, *, split=False, resume=False, intel=None):
+    if intel and (target != INTEL or split or resume or downloads):
+        raise ValueError("Intel comparisons require local dependency reuse on macOS x64")
     if not resume:
         directory.mkdir()
     workspace = json.loads(output("cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"))
@@ -223,6 +285,11 @@ def trial(target, commit, directory, downloads, *, split=False, resume=False):
         root.mkdir()
         data.update(downloads=downloads, transport="artifact" if split else "local")
     try:
+        if intel:
+            plan["intel"] = intel
+            data.update(intel=intel, variants=[], sdk=output("xcrun", "--show-sdk-version"),
+                        cc=output("/usr/bin/cc", "--version"), cpus=os.cpu_count())
+            install_timer(root)
         if not resume:
             if transition24(version, target):
                 with phase(data, "fetch_previous"):
@@ -250,6 +317,8 @@ def trial(target, commit, directory, downloads, *, split=False, resume=False):
                 raise ValueError("Web bundle changed between builds")
             row["complete"] = True
             print(json.dumps(row), flush=True)
+        if intel:
+            compare_intel(plan, root, directory, previous, data)
         data["complete"] = True
     finally:
         receipt.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
@@ -266,8 +335,10 @@ if __name__ == "__main__":
     parser.add_argument("--commit", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--downloads", action="store_true")
+    parser.add_argument("--intel", choices=("thin", "off"))
     transport = parser.add_mutually_exclusive_group()
     transport.add_argument("--prepare", action="store_true")
     transport.add_argument("--resume", action="store_true")
     args = parser.parse_args()
-    trial(args.target, args.commit, args.output, args.downloads, split=args.prepare, resume=args.resume)
+    trial(args.target, args.commit, args.output, args.downloads, split=args.prepare, resume=args.resume,
+          intel=args.intel)

@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import fast_release_build as trial
+import fast_release_rustc as timer
 
 
 TARGET = "aarch64-apple-darwin"
@@ -133,6 +134,69 @@ class NativeTrial(unittest.TestCase):
         self.assertFalse(receipt["pending"])
         self.assertEqual(len(receipt["builds"]), 1)
 
+    def test_intel_only_overrides_workspace_codegen(self):
+        plan = dict(intel="thin", members={"core": "adler-core", "cli": "adler-cli"})
+        env, args = {}, []
+        trial.instrument(plan, self.root, self.root / "8", {"codegen_units": 8}, env, args)
+        self.assertEqual(args, ["--config", "profile.release.package.adler-core.codegen-units=8",
+                                "--config", "profile.release.package.adler-cli.codegen-units=8"])
+        self.assertIn("RUSTC_WORKSPACE_WRAPPER", env)
+        for target, options in ((TARGET, {}), (trial.INTEL, dict(split=True)),
+                                (trial.INTEL, dict(resume=True))):
+            with self.assertRaisesRegex(ValueError, "Intel"):
+                trial.trial(target, SHA, self.root, False, intel="thin", **options)
+
+    def test_intel_timings_require_requested_flags_and_nested_link(self):
+        row = dict(codegen_units=8, cargo_ns=20)
+        for name in ("adler", "adler_core", "adler_mcp", "adler_server", "link"):
+            flags = ["codegen-units=8", "lto=thin"]
+            (self.root / (name + ".json")).write_text(json.dumps(dict(flags=flags, ns=10)))
+        self.assertEqual(trial.read_timings(self.root, row, "thin")["link"], 10)
+        with self.assertRaisesRegex(ValueError, "LTO"):
+            trial.read_timings(self.root, row, "off")
+        with self.assertRaisesRegex(ValueError, "codegen"):
+            trial.read_timings(self.root, dict(row, codegen_units=16), "thin")
+        (self.root / "link.json").write_text('{"ns":11}')
+        with self.assertRaisesRegex(ValueError, "nested"):
+            trial.read_timings(self.root, row, "thin")
+
+    def test_only_cli_passes_through_cc_timer(self):
+        for name in ("adler", "adler_core"):
+            args = ["rustc", "--target", trial.INTEL, "--crate-name", name,
+                    "--crate-type", "bin" if name == "adler" else "lib",
+                    "-C", "codegen-units=8", "-Clto=thin"]
+            with patch.dict("os.environ", ADLER_TIMER_LINKER="/test/cc"), patch.object(timer, "timed") as call:
+                timer.main(list(args))
+            expected = args + (["-C", "linker=/test/cc"] if name == "adler" else [])
+            call.assert_called_once_with(expected, name, flags=["codegen-units=8", "lto=thin"])
+
+    def test_intel_reuses_the_same_snapshot_for_each_rebuild(self):
+        def fake(plan, root, mode, previous, row):
+            self.fake_build(plan, root, mode, previous, row)
+            row.update(binary_sha256="control", dependency_misses=0, dependency_hits=1)
+            if "codegen_units" in row:
+                row["binary_sha256"] = str(row["codegen_units"])
+                (root / "target" / "deps").write_bytes(b"changed")
+
+        workspace = json.dumps({"packages": [{"name": "core", "id": "core"}],
+                                "workspace_members": ["core"]})
+        directory = self.root / "trial"
+        outputs = [workspace, f"host: {trial.INTEL}", SHA, "cargo", "sdk", "cc"]
+        with (patch.object(trial, "output", side_effect=outputs),
+              patch.object(trial.subprocess, "run"), patch.object(trial, "build", fake),
+              patch.object(trial, "install_timer"), patch("builtins.print")):
+            trial.trial(trial.INTEL, SHA, directory, False, intel="thin")
+        data = json.loads((directory / "trial.json").read_bytes())
+        self.assertTrue(data["complete"])
+        self.assertEqual([r["codegen_units"] for r in data["variants"]], [8, 16])
+        for row in data["variants"]:
+            self.assertEqual(row["snapshot_sha256"], data["snapshot_sha256"])
+            self.assertTrue(row["complete"])
+            self.assertGreater(row["restore_ns"], 0)
+        data["builds"][1]["dependency_misses"] = 1
+        with self.assertRaisesRegex(ValueError, "control"):
+            trial.compare_intel({}, self.root, directory, None, data)
+
     def test_workflow_scope(self):
         text = (trial.ROOT / ".github/workflows/fast-release-build.yml").read_text()
         self.assertEqual(text.count("- target: "), len(trial.TARGETS))
@@ -142,6 +206,8 @@ class NativeTrial(unittest.TestCase):
         self.assertIn("github.head_ref == 'fast-release/stages-1-5'", text)
         self.assertIn("github.base_ref == 'release/v0.24.0-rc.1'", text)
         self.assertIn("artifact-ids: ${{ steps.transfer.outputs.artifact-id }}", text)
+        self.assertIn("github.event_name == 'pull_request' && matrix.target == 'x86_64-apple-darwin'", text)
+        self.assertIn('if [[ "$INTEL_TRIAL" == true ]]; then args+=(--intel thin)', text)
         self.assertNotIn("actions/cache", text)
         self.assertNotIn("write", text)
         self.assertNotIn("secrets.", text)

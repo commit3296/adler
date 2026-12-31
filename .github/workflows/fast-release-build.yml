@@ -96,10 +96,12 @@ jobs:
         env:
           REMOTE: ${{ inputs.remote }}
           DOWNLOADS: ${{ inputs.downloads }}
+          INTEL_TRIAL: ${{ github.event_name == 'pull_request' && matrix.target == 'x86_64-apple-darwin' }}
         run: |
           args=()
           if [[ "$REMOTE" == true ]]; then args+=(--prepare); fi
           if [[ "$DOWNLOADS" == true ]]; then args+=(--downloads); fi
+          if [[ "$INTEL_TRIAL" == true ]]; then args+=(--intel thin); fi
           "$PYTHON" -B scripts/fast_release_build.py "$TARGET" --commit "$EXPECTED_SHA" \
             --output "$RUNNER_TEMP/fr" "${args[@]}"
 

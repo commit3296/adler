@@ -23,7 +23,9 @@ jobs:
     name: Measure Rust analysis without uploading results
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    steps:
+    outputs: &analysis_outputs
+      digest: ${{ steps.receipt.outputs.digest }}
+    steps: &analysis_steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -34,30 +36,102 @@ jobs:
           rustc -vV
           nproc
           free -m
+      - name: Isolate Cargo output from sources and the CodeQL database
+        if: github.job == 'cached'
+        run: |
+          echo "CODEQL_EXTRACTOR_RUST_OPTION_CARGO_TARGET_DIR=$(realpath -m ../trial-cargo)" >> "$GITHUB_ENV"
+          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+      - name: Restore only the trial Cargo cache
+        if: github.job == 'cached'
+        id: cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          prefix-key: codeql-trial-v1-${{ github.run_id }}
+          workspaces: ". -> ../trial-cargo"
+          cache-bin: false
+          cache-workspace-crates: false
+          cache-all-crates: false
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         with:
           languages: rust
           queries: security-extended
       - uses: github/codeql-action/autobuild@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        id: analyze
         with:
           upload: never
           upload-database: false
           category: "/language:rust"
           output: "${{ runner.temp }}/trial-sarif"
-      - name: Count queries and results without disclosing findings
+      - name: Fingerprint Rust inputs, queries and findings locally
+        id: receipt
+        env:
+          DB: ${{ fromJSON(steps.analyze.outputs.db-locations).rust }}
+          CACHE_HIT: ${{ steps.cargo.outputs.cache-hit }}
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          python3 - <<'PY'
-          import json, os, pathlib
-          files = list((pathlib.Path(os.environ['RUNNER_TEMP']) / 'trial-sarif').glob('*.sarif'))
-          runs = [run for p in files for run in json.loads(p.read_bytes())['runs']]
-          if not runs:
-              raise SystemExit('missing analysis output')
-          for run in runs:
-              tool = run['tool']
-              rules = sum(len(pack.get('rules', [])) for pack in [tool['driver'], *tool.get('extensions', [])])
-              print('tool', tool['driver'].get('version'), 'rules', rules, 'results', len(run['results']))
+          python3 -I - <<'PY'
+          import hashlib, json, os, subprocess, zipfile
+          from pathlib import Path
+
+          def digest(data):
+              return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+          head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          if head != os.environ['REVISION']:
+              raise SystemExit('wrong trial revision')
+          if os.environ['GITHUB_JOB'] == 'cached':
+              print('Cargo cache hit:', os.environ['CACHE_HIT'] or 'miss')
+              target = Path(os.environ['CODEQL_EXTRACTOR_RUST_OPTION_CARGO_TARGET_DIR'])
+              if not any(p.is_file() and p.stat().st_size > 0
+                         for ext in ('*.rmeta', '*.rlib') for p in target.rglob(ext)):
+                  raise SystemExit('missing extractor Cargo output')
+          db = Path(os.environ['DB'])
+          queries = sorted(str(p.relative_to(db)) for p in (db / 'results').rglob('*.bqrs'))
+          tracked = subprocess.check_output(['git', 'ls-files', '-z', '*.rs']).decode().split('\0')[:-1]
+          root = str(Path.cwd()).lstrip('/') + '/'
+          with zipfile.ZipFile(db / 'src.zip') as archive:
+              sources = {n.lstrip('/').removeprefix(root): n for n in archive.namelist()}
+              inputs = {p: hashlib.sha256(archive.read(sources[p])).hexdigest()
+                        for p in tracked if p in sources}
+          files = (Path(os.environ['RUNNER_TEMP']) / 'trial-sarif').glob('*.sarif')
+          run, = [run for p in files for run in json.loads(p.read_bytes())['runs']]
+          tool = run['tool']
+          packs = [tool['driver'], *tool.get('extensions', [])]
+          versions = sorted(digest([p['name'], p.get('semanticVersion'), p.get('version')]) for p in packs)
+          rules = sorted(rule['id'] for p in packs for rule in p.get('rules', []))
+          findings = sorted(digest(r) for r in run['results'])
+          if not inputs or not queries or not rules:
+              raise SystemExit('incomplete trial evidence')
+          print('CodeQL trial:', len(inputs), 'of', len(tracked), 'sources,',
+                len(queries), 'queries,', len(rules), 'rules,', len(findings), 'results')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print('digest=' + digest([head, inputs, queries, versions, rules, findings]), file=out)
           PY
+
+  cached:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fast-release/stages-1-5'
+    name: Measure Rust analysis with isolated Cargo cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs: *analysis_outputs
+    steps: *analysis_steps
+
+  compare:
+    needs: [timing, cached]
+    name: Compare Rust analysis evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require matching evidence
+        env:
+          CONTROL: ${{ needs.timing.outputs.digest }}
+          TRIAL: ${{ needs.cached.outputs.digest }}
+        run: |
+          [[ "$CONTROL" =~ ^[a-f0-9]{64}$ && "$CONTROL" == "$TRIAL" ]]
 
   packages:
     if: >-
