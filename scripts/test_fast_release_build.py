@@ -1,0 +1,125 @@
+"""Offline tests for the diagnostic workflow. No network or Cargo builds."""
+
+import json
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import fast_release_build as trial
+
+
+TARGET = "aarch64-apple-darwin"
+SHA = "a" * 40
+
+
+def artifact(package, fresh):
+    return json.dumps({"reason": "compiler-artifact", "fresh": fresh, "package_id": package,
+                       "target": {"kind": ["lib"]}})
+
+
+class NativeTrial(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def test_require_full_sha_and_native_toolchain(self):
+        for target, feature in trial.TARGETS.items():
+            host = f"rustc\nhost: {target}"
+            actual = trial.banner(target, SHA, "0.24.0-rc.1", SHA, host)
+            self.assertEqual(actual or "<default>", feature)
+            for expected, compiler in [(SHA[:12], host), ("b" * 40, host), (SHA, "host: other")]:
+                with self.assertRaises(ValueError):
+                    trial.banner(target, expected, "0.24.0", SHA, compiler)
+
+    def test_web_bytes(self):
+        self.root.joinpath("index.html").write_bytes(b"page")
+        self.root.joinpath("bundle.js").write_bytes(b"code")
+        binary = self.root / "app"
+        binary.write_bytes(b"page:code")
+        self.assertIn("bundle.js", trial.assets(binary, self.root))
+        self.root.joinpath("bundle.js").write_bytes(b"updated")
+        with self.assertRaisesRegex(ValueError, "embedded"):
+            trial.assets(binary, self.root)
+
+    def test_only_third_party_dependencies_can_be_reused(self):
+        clean = [artifact("core", False), artifact("server", False)]
+        reused = [artifact("core", False), artifact("server", True)]
+        workspace = {"core", "server"}
+        for mode in ("cold", "downloads", "dependencies"):
+            dependency = artifact("external", mode == "dependencies")
+            measured = trial.inspect_build(clean + [dependency], workspace, mode)
+            self.assertEqual(measured["workspace_rebuilt"], 2)
+            for bad in [clean, clean[:1] + [dependency], reused + [dependency],
+                        clean + [artifact("external", mode != "dependencies")]]:
+                with self.assertRaises(ValueError):
+                    trial.inspect_build(bad, workspace, mode)
+
+    @staticmethod
+    def fake_build(plan, root, mode, previous, row):
+        if mode == "cold":
+            (root / "target").mkdir()
+            (root / "target" / "deps").write_bytes(b"dependency")
+        else:
+            if (root / "target" / "deps").read_bytes() != b"dependency":
+                raise AssertionError("cache restore")
+        row["web_sha256"] = {"index.html": "sample"}
+
+    def exercise(self, **options):
+        workspace = json.dumps({"packages": [{"name": "core", "id": "core"}],
+                                "workspace_members": ["core"]})
+        with (patch.object(trial, "output", side_effect=[workspace, f"host: {TARGET}", SHA, "cargo"]),
+              patch.object(trial.subprocess, "run"), patch.object(trial, "build", self.fake_build),
+              patch("builtins.print")):
+            trial.trial(TARGET, SHA, self.root / "trial", True, **options)
+
+    def test_local_and_remote_round_trips(self):
+        for remote in (False, True):
+            self.exercise(split=remote)
+            directory = self.root / "trial"
+            receipt = directory / "trial.json"
+            if remote:
+                partial = json.loads(receipt.read_bytes())
+                self.assertTrue(partial["pending"])
+                self.assertFalse(partial["complete"])
+                (directory / "returned").mkdir()
+                shutil.copyfile(directory / "deps.tar", directory / "returned/deps.tar")
+                self.exercise(resume=True)
+            data = json.loads(receipt.read_bytes())
+            self.assertTrue(data["complete"])
+            self.assertEqual([r["mode"] for r in data["builds"]], ["cold", "dependencies", "downloads"])
+            self.assertFalse((directory / "scratch").exists())
+            with self.assertRaisesRegex(ValueError, "producer"):
+                self.exercise(resume=True)
+            shutil.rmtree(directory)
+
+    def test_failed_restore_retains_incomplete_receipt(self):
+        self.exercise(split=True)
+        directory = self.root / "trial"
+        (directory / "returned").mkdir()
+        (directory / "returned/deps.tar").write_bytes(b"wrong")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            self.exercise(resume=True)
+        receipt = json.loads((directory / "trial.json").read_bytes())
+        self.assertFalse(receipt["complete"])
+        self.assertFalse(receipt["pending"])
+        self.assertEqual(len(receipt["builds"]), 1)
+
+    def test_workflow_scope(self):
+        text = (trial.ROOT / ".github/workflows/fast-release-build.yml").read_text()
+        self.assertEqual(text.count("- target: "), len(trial.TARGETS))
+        for target in trial.TARGETS:
+            self.assertIn("- target: " + target, text)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", text)
+        self.assertIn("github.head_ref == 'fast-release/stages-1-5'", text)
+        self.assertIn("github.base_ref == 'release/v0.24.0-rc.1'", text)
+        self.assertIn("artifact-ids: ${{ steps.transfer.outputs.artifact-id }}", text)
+        self.assertNotIn("actions/cache", text)
+        self.assertNotIn("write", text)
+        self.assertNotIn("secrets.", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,22 @@
+{
+  "aarch64-apple-darwin": 55,
+  "x86_64-apple-darwin": 200,
+  "x86_64-unknown-linux-gnu": 200,
+  "aarch64-unknown-linux-gnu": 200,
+  "x86_64-pc-windows-msvc": 200,
+  "server_pair": 55,
+  "ci": 210,
+  "security": 210,
+  "packages": 210,
+  "docs_preview": 210,
+  "reconcile": 10,
+  "q12_setup": 0,
+  "q12_local": 155,
+  "q12_native": 155,
+  "approval": 5,
+  "publish": 45,
+  "sign_verify": 20,
+  "registry_readback": 20,
+  "install": 5,
+  "docs_public": 15
+}

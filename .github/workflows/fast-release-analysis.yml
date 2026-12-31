@@ -1,0 +1,92 @@
+name: Fast Release analysis trial
+
+on:
+  pull_request:
+    branches: [release/v0.24.0-rc.1]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: fast-analysis-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  timing:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.head_ref == 'fast-release/stages-1-5')
+    name: Measure Rust analysis without uploading results
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Record environment
+        run: |
+          git rev-parse HEAD
+          rustc -vV
+          nproc
+          free -m
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: rust
+          queries: security-extended
+      - uses: github/codeql-action/autobuild@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          upload: never
+          upload-database: false
+          category: "/language:rust"
+          output: "${{ runner.temp }}/trial-sarif"
+      - name: Count queries and results without disclosing findings
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          files = list((pathlib.Path(os.environ['RUNNER_TEMP']) / 'trial-sarif').glob('*.sarif'))
+          runs = [run for p in files for run in json.loads(p.read_bytes())['runs']]
+          if not runs:
+              raise SystemExit('missing analysis output')
+          for run in runs:
+              tool = run['tool']
+              rules = sum(len(pack.get('rules', [])) for pack in [tool['driver'], *tool.get('extensions', [])])
+              print('tool', tool['driver'].get('version'), 'rules', rules, 'results', len(run['results']))
+          PY
+
+  packages:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.head_ref == 'fast-release/stages-1-5')
+    name: Measure package preparation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Build embedded UI
+        working-directory: adler-server/web
+        run: |
+          npm ci
+          npm run build
+      - name: Package all crates
+        run: time cargo package --workspace --locked --allow-dirty --no-verify
+      - name: Check archive contents
+        run: time python3 -B scripts/verify_crate_archives.py target/package
+      - name: Check offline Fast Release controls
+        run: |
+          python3 -B -m unittest discover -s scripts -p 'test_fast_release*.py'
+          python3 -B docs/evidence/fast-release/replay.py | diff -u docs/evidence/fast-release/timeline.md -
