@@ -811,11 +811,11 @@ mod tests {
                     detail: None,
                 }])
                 .build();
-            assert!(raw.found_accounts.is_empty());
-            assert!(raw.high_confidence_accounts.is_empty());
-            assert!(raw.evidence_table.is_empty());
-            assert!(raw.identity_clusters.is_empty());
-            assert!(raw.timeline.is_empty());
+            assert_eq!(raw.found_accounts, Vec::new());
+            assert_eq!(raw.high_confidence_accounts, Vec::new());
+            assert_eq!(raw.evidence_table, Vec::new());
+            assert_eq!(raw.identity_clusters, Vec::new());
+            assert_eq!(raw.timeline, Vec::new());
             assert_eq!(raw.summary.total, 2);
             assert_eq!(raw.summary.uncertain, 2);
             assert_eq!(raw.summary.not_found, 0);
