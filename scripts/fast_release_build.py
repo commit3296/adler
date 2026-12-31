@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -88,6 +89,32 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def pe_diagnostics(binary):
+    """Compare PE headers and section bytes. Never replace the raw receipt hash."""
+    data = binary.read_bytes()
+    if len(data) < 64 or data[:2] != b"MZ":
+        raise ValueError("invalid DOS header")
+    pe = struct.unpack_from("<I", data, 60)[0]
+    if pe + 24 > len(data) or data[pe:pe + 4] != b"PE\0\0":
+        raise ValueError("invalid PE header")
+    count, timestamp = struct.unpack_from("<HI", data, pe + 6)
+    optional = struct.unpack_from("<H", data, pe + 20)[0]
+    first = pe + 24 + optional
+    if not 1 <= count <= 96 or first + count * 40 > len(data):
+        raise ValueError("invalid PE sections")
+    sections = []
+    for offset in range(first, first + 40 * count, 40):
+        size, start = struct.unpack_from("<II", data, offset + 16)
+        if start + size > len(data):
+            raise ValueError("truncated PE section")
+        name = data[offset:offset+8].rstrip(b"\0").decode("ascii", "replace")
+        sections.append(dict(name=name, size=size, sha256=hashlib.sha256(data[start:start+size]).hexdigest()))
+    # This digest answers exactly one question: did anything except the four
+    # COFF timestamp bytes change? No bytes on disk are modified.
+    other = hashlib.sha256(data[:pe+8] + data[pe+12:]).hexdigest()
+    return dict(coff_timestamp=timestamp, outside_timestamp_sha256=other, sections=sections)
+
+
 def prepare(plan, root, directory, row):
     packages = [arg for name in plan["members"].values() for arg in ("-p", name)]
     with phase(row, "clean"):
@@ -145,6 +172,8 @@ def build(plan, root, mode, previous, row):
         log.seek(0)
         row.update(inspect_build(log, plan["members"], mode))
     row["binary_bytes"] = binary.stat().st_size
+    if target.endswith("windows-msvc"):
+        row["pe"] = pe_diagnostics(binary)
     row["web_sha256"] = assets(binary)
     folder = root / mode
     receipt = folder / f"check-{target}.json"

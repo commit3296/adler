@@ -1,0 +1,287 @@
+[
+  {
+    "target": "aarch64-apple-darwin",
+    "feature": "impersonate",
+    "commit": "ee8df943a680ce238761d5234a885701492b1f9b",
+    "lock_sha256": "a1905fb2d9761e3e63236912d2e6d3f095cfdf4ed5d7c2095bc5b2c3efcc94c5",
+    "environment": {
+      "GITHUB_RUN_ID": "52973482143",
+      "GITHUB_RUN_ATTEMPT": "1",
+      "ImageOS": "macos15",
+      "ImageVersion": "20261215.0602.1",
+      "RUNNER_ARCH": "ARM64"
+    },
+    "transport": "local",
+    "save_ns": 6877907625,
+    "restore_ns": 4500761250,
+    "snapshot_bytes": 1155000320,
+    "builds": [
+      {
+        "mode": "cold",
+        "complete": true,
+        "cargo_ns": 480066203375,
+        "workspace_rebuilt": 4,
+        "dependency_hits": 0,
+        "dependency_misses": 402,
+        "binary_bytes": 23725264,
+        "web_sha256": {
+          "assets/index-BZqm3dEC.js": "c7eb199fe5a01d80750c67aeafce1bf451a42642b85a34d55ba0c852860639ae",
+          "assets/index-v-1UG85a.css": "07f71735d9e0547d44fb1d7596132eaff543acd576809d4486e83670692d74d4",
+          "index.html": "329f84cef884cb78719a7a539470b133a650710116ea5e4aedfcb001b4a5f2f5"
+        },
+        "archive_smoke_ns": 1232789333,
+        "rollback_ns": 3648931125,
+        "archive_sha256": "708c6777c74dd9b3a2c7f1b7926e83f6a9ec73cb40c022f090fe1438b92d99d5",
+        "binary_sha256": "45f376e71e3e53d11b9f6364bb6216db923b94d4df6f39bf69f003a9321b685a",
+        "verify_ns": 115500917
+      },
+      {
+        "mode": "dependencies",
+        "complete": true,
+        "cargo_ns": 162116203083,
+        "workspace_rebuilt": 4,
+        "dependency_hits": 402,
+        "dependency_misses": 0,
+        "binary_bytes": 23725264,
+        "web_sha256": {
+          "assets/index-BZqm3dEC.js": "c7eb199fe5a01d80750c67aeafce1bf451a42642b85a34d55ba0c852860639ae",
+          "assets/index-v-1UG85a.css": "07f71735d9e0547d44fb1d7596132eaff543acd576809d4486e83670692d74d4",
+          "index.html": "329f84cef884cb78719a7a539470b133a650710116ea5e4aedfcb001b4a5f2f5"
+        },
+        "archive_smoke_ns": 1124126750,
+        "rollback_ns": 3303278167,
+        "archive_sha256": "9df84fb5e82a1fc0883009397d72eced15d3e10083a7119a1d0cad1573fed4f8",
+        "binary_sha256": "45f376e71e3e53d11b9f6364bb6216db923b94d4df6f39bf69f003a9321b685a",
+        "verify_ns": 111176875
+      }
+    ]
+  },
+  {
+    "target": "aarch64-unknown-linux-gnu",
+    "feature": "",
+    "commit": "ee8df943a680ce238761d5234a885701492b1f9b",
+    "lock_sha256": "a1905fb2d9761e3e63236912d2e6d3f095cfdf4ed5d7c2095bc5b2c3efcc94c5",
+    "environment": {
+      "GITHUB_RUN_ID": "52973482143",
+      "GITHUB_RUN_ATTEMPT": "1",
+      "ImageOS": "ubuntu24-arm64",
+      "ImageVersion": "20261213.212.1",
+      "RUNNER_ARCH": "ARM64"
+    },
+    "transport": "local",
+    "save_ns": 1251242491,
+    "restore_ns": 1464722307,
+    "snapshot_bytes": 856791040,
+    "builds": [
+      {
+        "mode": "cold",
+        "complete": true,
+        "cargo_ns": 136849274366,
+        "workspace_rebuilt": 4,
+        "dependency_hits": 0,
+        "dependency_misses": 356,
+        "binary_bytes": 21383952,
+        "web_sha256": {
+          "assets/index-BZqm3dEC.js": "c7eb199fe5a01d80750c67aeafce1bf451a42642b85a34d55ba0c852860639ae",
+          "assets/index-v-1UG85a.css": "07f71735d9e0547d44fb1d7596132eaff543acd576809d4486e83670692d74d4",
+          "index.html": "329f84cef884cb78719a7a539470b133a650710116ea5e4aedfcb001b4a5f2f5"
+        },
+        "archive_smoke_ns": 1719170604,
+        "rollback_ns": 1921216603,
+        "archive_sha256": "9fe3fb82d558601c1854bca46f88c7ab2705b339820701292fc3de8a1a4ef448",
+        "binary_sha256": "08bb3e5c95125562b83644640a47555abc882adc0ed890b02dd3196779af6d20",
+        "verify_ns": 143548440
+      },
+      {
+        "mode": "dependencies",
+        "complete": true,
+        "cargo_ns": 81476357022,
+        "workspace_rebuilt": 4,
+        "dependency_hits": 356,
+        "dependency_misses": 0,
+        "binary_bytes": 21383952,
+        "web_sha256": {
+          "assets/index-BZqm3dEC.js": "c7eb199fe5a01d80750c67aeafce1bf451a42642b85a34d55ba0c852860639ae",
+          "assets/index-v-1UG85a.css": "07f71735d9e0547d44fb1d7596132eaff543acd576809d4486e83670692d74d4",
+          "index.html": "329f84cef884cb78719a7a539470b133a650710116ea5e4aedfcb001b4a5f2f5"
+        },
+        "archive_smoke_ns": 1728931347,
+        "rollback_ns": 1927294809,
+        "archive_sha256": "b8739a4c1524eb2f9e63877a01c961c939251e63fd6b1fbeed31f6acaf8f37e8",
+        "binary_sha256": "08bb3e5c95125562b83644640a47555abc882adc0ed890b02dd3196779af6d20",
+        "verify_ns": 143917544
+      }
+    ]
+  },
+  {
+    "target": "x86_64-apple-darwin",
+    "feature": "impersonate",
+    "commit": "ee8df943a680ce238761d5234a885701492b1f9b",
+    "lock_sha256": "a1905fb2d9761e3e63236912d2e6d3f095cfdf4ed5d7c2095bc5b2c3efcc94c5",
+    "environment": {
+      "GITHUB_RUN_ID": "52973482143",
+      "GITHUB_RUN_ATTEMPT": "1",
+      "ImageOS": "macos15",
+      "ImageVersion": "20261215.0925.1",
+      "RUNNER_ARCH": "X64"
+    },
+    "transport": "local",
+    "save_ns": 6965504820,
+    "restore_ns": 14916037216,
+    "snapshot_bytes": 1160099840,
+    "builds": [
+      {
+        "mode": "cold",
+        "complete": true,
+        "cargo_ns": 877947296789,
+        "workspace_rebuilt": 4,
+        "dependency_hits": 0,
+        "dependency_misses": 402,
+        "binary_bytes": 27122464,
+        "web_sha256": {
+          "assets/index-BZqm3dEC.js": "c7eb199fe5a01d80750c67aeafce1bf451a42642b85a34d55ba0c852860639ae",
+          "assets/index-v-1UG85a.css": "07f71735d9e0547d44fb1d7596132eaff543acd576809d4486e83670692d74d4",
+          "index.html": "329f84cef884cb78719a7a539470b133a650710116ea5e4aedfcb001b4a5f2f5"
+        },
+        "archive_smoke_ns": 3564998585,
+        "rollback_ns": 5085015693,
+        "archive_sha256": "0af62492086ed9357388fcd8e515b2abbbb3c709100a77b39a1477ce552818cd",
+        "binary_sha256": "f8458c765385c3bd290cbaa15389e9a24ccdd8766f5999bbb8d887e0d6ac996e",
+        "verify_ns": 222874892
+      },
+      {
+        "mode": "dependencies",
+        "complete": true,
+        "cargo_ns": 361142433468,
+        "workspace_rebuilt": 4,
+        "dependency_hits": 402,
+        "dependency_misses": 0,
+        "binary_bytes": 27122464,
+        "web_sha256": {
+          "assets/index-BZqm3dEC.js": "c7eb199fe5a01d80750c67aeafce1bf451a42642b85a34d55ba0c852860639ae",
+          "assets/index-v-1UG85a.css": "07f71735d9e0547d44fb1d7596132eaff543acd576809d4486e83670692d74d4",
+          "index.html": "329f84cef884cb78719a7a539470b133a650710116ea5e4aedfcb001b4a5f2f5"
+        },
+        "archive_smoke_ns": 3451967495,
+        "rollback_ns": 5039761848,
+        "archive_sha256": "bdbc76652b71542ee7d1b14bd88771b7a7c6474dea562879d36f873f86a28b6d",
+        "binary_sha256": "f8458c765385c3bd290cbaa15389e9a24ccdd8766f5999bbb8d887e0d6ac996e",
+        "verify_ns": 277978614
+      }
+    ]
+  },
+  {
+    "target": "x86_64-pc-windows-msvc",
+    "feature": "impersonate",
+    "commit": "ee8df943a680ce238761d5234a885701492b1f9b",
+    "lock_sha256": "57ccbc1b64e2e4a408ea845b5eb831d52b91b56c6387661e00b5855d5cca4824",
+    "environment": {
+      "GITHUB_RUN_ID": "52973482143",
+      "GITHUB_RUN_ATTEMPT": "1",
+      "ImageOS": "win25-vs2026",
+      "ImageVersion": "20261213.340.1",
+      "RUNNER_ARCH": "X64"
+    },
+    "transport": "local",
+    "save_ns": 3828000000,
+    "restore_ns": 7953000000,
+    "snapshot_bytes": 1254768640,
+    "builds": [
+      {
+        "mode": "cold",
+        "complete": true,
+        "cargo_ns": 675360000000,
+        "workspace_rebuilt": 4,
+        "dependency_hits": 0,
+        "dependency_misses": 413,
+        "binary_bytes": 27132928,
+        "web_sha256": {
+          "assets/index-BZqm3dEC.js": "c7eb199fe5a01d80750c67aeafce1bf451a42642b85a34d55ba0c852860639ae",
+          "assets/index-v-1UG85a.css": "07f71735d9e0547d44fb1d7596132eaff543acd576809d4486e83670692d74d4",
+          "index.html": "6cd68003ac981381572019f34909809f10726ef90dde8769acd7603b118bd963"
+        },
+        "archive_smoke_ns": 2266000000,
+        "rollback_ns": 8250000000,
+        "archive_sha256": "c497ba90154ffb8fdb150d3baa37e8576cb8ef43a432de4884696f0e2062d7c5",
+        "binary_sha256": "dfa1112315b5ea20cb978df6e05f10201dab0c9924580cb142d15808ee21b95d",
+        "verify_ns": 140000000
+      },
+      {
+        "mode": "dependencies",
+        "complete": true,
+        "cargo_ns": 267953000000,
+        "workspace_rebuilt": 4,
+        "dependency_hits": 413,
+        "dependency_misses": 0,
+        "binary_bytes": 27132928,
+        "web_sha256": {
+          "assets/index-BZqm3dEC.js": "c7eb199fe5a01d80750c67aeafce1bf451a42642b85a34d55ba0c852860639ae",
+          "assets/index-v-1UG85a.css": "07f71735d9e0547d44fb1d7596132eaff543acd576809d4486e83670692d74d4",
+          "index.html": "6cd68003ac981381572019f34909809f10726ef90dde8769acd7603b118bd963"
+        },
+        "archive_smoke_ns": 2250000000,
+        "rollback_ns": 8515000000,
+        "archive_sha256": "4ef12b982030b31be44681fe72040f81b7c63be301e63f7977a7dd6f4c73f974",
+        "binary_sha256": "62dc377b035f67fedc64f06caaa2fade0ce20e2ad635ceecd8f7d69ff8c71c11",
+        "verify_ns": 141000000
+      }
+    ]
+  },
+  {
+    "target": "x86_64-unknown-linux-gnu",
+    "feature": "impersonate",
+    "commit": "ee8df943a680ce238761d5234a885701492b1f9b",
+    "lock_sha256": "a1905fb2d9761e3e63236912d2e6d3f095cfdf4ed5d7c2095bc5b2c3efcc94c5",
+    "environment": {
+      "GITHUB_RUN_ID": "52973482143",
+      "GITHUB_RUN_ATTEMPT": "1",
+      "ImageOS": "ubuntu26",
+      "ImageVersion": "20261214.36.1",
+      "RUNNER_ARCH": "X64"
+    },
+    "transport": "local",
+    "save_ns": 2170139699,
+    "restore_ns": 2756930177,
+    "snapshot_bytes": 1244467200,
+    "builds": [
+      {
+        "mode": "cold",
+        "complete": true,
+        "cargo_ns": 365969301435,
+        "workspace_rebuilt": 4,
+        "dependency_hits": 0,
+        "dependency_misses": 401,
+        "binary_bytes": 29902744,
+        "web_sha256": {
+          "assets/index-BZqm3dEC.js": "c7eb199fe5a01d80750c67aeafce1bf451a42642b85a34d55ba0c852860639ae",
+          "assets/index-v-1UG85a.css": "07f71735d9e0547d44fb1d7596132eaff543acd576809d4486e83670692d74d4",
+          "index.html": "329f84cef884cb78719a7a539470b133a650710116ea5e4aedfcb001b4a5f2f5"
+        },
+        "archive_smoke_ns": 4100724310,
+        "rollback_ns": 2597689788,
+        "archive_sha256": "6b96fd31449cd34575dbc1cbf01a0c8d4e804a72f9df79d5799459c55a0e0c5e",
+        "binary_sha256": "a0c8a6721a79f7846d033ec7b49d460a521e4cfe367405fb323ad71467fce540",
+        "verify_ns": 257414687
+      },
+      {
+        "mode": "dependencies",
+        "complete": true,
+        "cargo_ns": 142707599012,
+        "workspace_rebuilt": 4,
+        "dependency_hits": 401,
+        "dependency_misses": 0,
+        "binary_bytes": 29902744,
+        "web_sha256": {
+          "assets/index-BZqm3dEC.js": "c7eb199fe5a01d80750c67aeafce1bf451a42642b85a34d55ba0c852860639ae",
+          "assets/index-v-1UG85a.css": "07f71735d9e0547d44fb1d7596132eaff543acd576809d4486e83670692d74d4",
+          "index.html": "329f84cef884cb78719a7a539470b133a650710116ea5e4aedfcb001b4a5f2f5"
+        },
+        "archive_smoke_ns": 4115378001,
+        "rollback_ns": 2590140114,
+        "archive_sha256": "ecf94fe0b8c3c93e11deb74e4bd6580d74072d849f42b281a6c556739dfa1510",
+        "binary_sha256": "a0c8a6721a79f7846d033ec7b49d460a521e4cfe367405fb323ad71467fce540",
+        "verify_ns": 257635086
+      }
+    ]
+  }
+]

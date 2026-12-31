@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import shutil
+import struct
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -33,6 +34,31 @@ class NativeTrial(unittest.TestCase):
             for expected, compiler in [(SHA[:12], host), ("b" * 40, host), (SHA, "host: other")]:
                 with self.assertRaises(ValueError):
                     trial.banner(target, expected, "0.24.0", SHA, compiler)
+
+    def test_diagnostic_distinguishes_timestamp_and_section_changes(self):
+        binary = self.root / "test.exe"
+        data = bytearray(160)
+        data[:2] = b"MZ"
+        struct.pack_into("<I", data, 60, 64)
+        data[64:68] = b"PE\0\0"
+        struct.pack_into("<HI", data, 70, 1, 123)
+        data[88:93] = b".text"
+        struct.pack_into("<II", data, 104, 32, 128)
+        binary.write_bytes(data)
+        original = trial.pe_diagnostics(binary)
+        self.assertEqual(original["sections"][0]["name"], ".text")
+        self.assertEqual(binary.read_bytes(), data)
+        data[72] += 1
+        binary.write_bytes(data)
+        self.assertEqual(trial.pe_diagnostics(binary), dict(original, coff_timestamp=124))
+        data[128] += 1
+        binary.write_bytes(data)
+        changed = trial.pe_diagnostics(binary)
+        for field in ("outside_timestamp_sha256", "sections"):
+            self.assertNotEqual(original[field], changed[field])
+        binary.write_bytes(data[:-1])
+        with self.assertRaises(ValueError):
+            trial.pe_diagnostics(binary)
 
     def test_web_bytes(self):
         self.root.joinpath("index.html").write_bytes(b"page")

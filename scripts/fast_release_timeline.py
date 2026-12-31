@@ -78,8 +78,19 @@ def job_record(job, run_id, attempt, sha, prior):
     row = fields(job, "id", "name", "created_at", "started_at", "completed_at", "conclusion", "labels")
     # A retry also lists retained jobs with new IDs and the original execution times.
     key = (job["name"], job["started_at"], job["completed_at"], job["conclusion"])
-    if key in prior:
-        row["retained_from_job"] = prior[key]
+    original = prior.get(key)
+    if not job["runner_name"] and not job["steps"] and job["conclusion"] == "cancelled":
+        # GitHub can copy the previous cancellation into a later attempt with
+        # a fresh start but the original end. Only accept an exact prior end.
+        if utc(job["started_at"]) > utc(job["completed_at"]):
+            matches = [value for (name, _, end, result), value in prior.items()
+                       if (name, end, result) == (job["name"], job["completed_at"], "cancelled")]
+            require(len(matches) == 1, "unexplained reversed cancellation")
+            original = matches[0]
+            row["clock_skew"] = True
+    if original is not None:
+        row["retained_from_job"] = original
+        row["duration_seconds"] = None
         return row
     prior[key] = job["id"]
     if job["conclusion"] == "skipped":
@@ -124,8 +135,8 @@ def collect_run(sha, run_id):
     run["artifacts"] = [fields(x, "id", "name", "size_in_bytes", "expired", "created_at") |
                         {"digest": x.get("digest")} for x in artifacts]
     # Reject updates between pagination and reporting, including an in-progress retry.
-    require(all(api_row == latest[k] for k, api_row in fields(
-        api(base), "run_attempt", "updated_at", "conclusion").items()), "run changed during collection")
+    keys = ("run_attempt", "updated_at", "conclusion")
+    require(fields(api(base), *keys) == fields(latest, *keys), "run changed during collection")
     return run
 
 
@@ -151,6 +162,44 @@ def collect(sha, ids, docs_sha=None, check_id=None):
                 first=first, last=end, observed_seconds=seconds(first, end), full_cycle_seconds=None)
 
 
+def observed_cycle(report, markers):
+    """Combine operator timestamps with the observed stable workflow boundaries."""
+    docs = report["pages"]
+    require(docs and docs["conclusion"] == "success", "missing Pages success")
+    require(markers["schema"] == 1 and report["sha"] == markers["sha"]
+            and docs["head_sha"] == markers["docs_sha"], "wrong marker identity")
+    events = markers["events"]
+    required = {"merged", "approved", "registry", "signatures", "clean_install", "smoke",
+                "public_guide", "quality_data", "fallback"}
+    require(set(events) == required and markers["install_method"] in ("source", "archive"),
+            "missing or unexpected marker")
+    runs = report["runs"]
+    by_role = {(r["path"].split("/")[-1], r["event"]): r for r in runs}
+    require(len(by_role) == len(runs), "ambiguous workflow role")
+    for run in runs:
+        require(run["conclusion"] == "success" and run["head_sha"] == report["sha"],
+                "unfinished or unrelated workflow")
+    publish = by_role[("release-plz.yml", "workflow_dispatch")]
+    signed = by_role[("release.yml", "release")]
+    for role in (("ci.yml", "push"), ("codeql.yml", "push"), ("release.yml", "workflow_dispatch")):
+        seconds(events["merged"], by_role[role]["created_at"])
+        seconds(by_role[role]["updated_at"], events["approved"])
+    seconds(events["approved"], publish["created_at"])
+    seconds(publish["created_at"], signed["created_at"])
+    seconds(publish["created_at"], events["registry"])
+    seconds(signed["updated_at"], events["signatures"])
+    seconds(events["registry"], events["clean_install"])
+    seconds(events["signatures"], events["clean_install"])
+    seconds(events["clean_install"], events["smoke"])
+    for endpoint in ("public_guide", "quality_data", "fallback"):
+        seconds(events["smoke"], events[endpoint])
+        seconds(docs["completed_at"], events[endpoint])
+    last = max([report["last"], *events.values()], key=utc)
+    return dict(report, kind="operator_timed", markers=markers, verified_at=last,
+                full_cycle_seconds=seconds(events["merged"], last),
+                dispatch_to_end_seconds=seconds(publish["created_at"], last))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
@@ -160,7 +209,10 @@ if __name__ == "__main__":
     live.add_argument("runs", nargs="+", type=int)
     live.add_argument("--docs-sha")
     live.add_argument("--pages-id", type=int)
+    live.add_argument("--markers", type=Path, help="optional reviewed UTC events for the stable cycle")
     args = parser.parse_args()
     result = (historical(json.loads(SNAPSHOT.read_bytes())) if args.action == "historical"
               else collect(args.sha, args.runs, args.docs_sha, args.pages_id))
+    if args.action == "collect" and args.markers:
+        result = observed_cycle(result, json.loads(args.markers.read_bytes()))
     print(json.dumps(result, indent=2, allow_nan=False))
