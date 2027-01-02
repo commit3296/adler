@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "adler-server/web/dist"
 INTEL = "x86_64-apple-darwin"
 TIMER = ROOT / "scripts/fast_release_rustc.py"
-INTEL_PAIRS = ((1, 8), (8, 1), (1, 8))
+INTEL_UNITS = 4
+INTEL_PAIRS = ((1, INTEL_UNITS), (INTEL_UNITS, 1), (1, INTEL_UNITS))
 
 
 def output(*args):
@@ -235,7 +236,7 @@ def build(plan, root, mode, previous, row):
             archive, record, target, plan["commit"], plan["version"])
 
 
-def intel_runtime(plan, root, data, hashes):
+def intel_runtime(plan, root, data, hashes, *, control=False):
     # Import the Unix-only loopback harness solely on the Intel path.
     sys.path.insert(0, str(ROOT / "bench/runtime"))
     try:
@@ -244,7 +245,7 @@ def intel_runtime(plan, root, data, hashes):
     finally:
         sys.path.pop(0)
 
-    units = dict(baseline=1, candidate=8)
+    units = dict(baseline=1, candidate=1 if control else INTEL_UNITS)
     paths = {arm: root / f"adler-{count}" for arm, count in units.items()}
     version = "\n".join(metadata(INTEL, plan["version"], plan["commit"], plan["feature"]))
     expected = {arm: dict(sha256=hashes[count], version=version) for arm, count in units.items()}
@@ -256,11 +257,12 @@ def intel_runtime(plan, root, data, hashes):
     if any(digest(path) != expected[arm]["sha256"] for arm, path in paths.items()):
         raise ValueError("unexpected Intel binary before execution")
     args = argparse.Namespace(rounds=3, warmup=3, samples=41, checkpoint=None, isolated=False)
-    folder = root / "runtime"
+    key = "runtime_control" if control else "runtime"
+    folder = root / key
     folder.mkdir()
     reads = history08.compare(paths, folder, args, validate=validate,
                               binding=dict(diagnostic=True, commit=plan["commit"], codegen_units=units))
-    data["runtime"] = reads
+    data[key] = reads
     if (not reads["complete"] or reads["timeouts"] or reads["fixture"] != paired24.FIXTURE
             or reads.get("response_sha256") != paired24.RESPONSES):
         raise ValueError("incomplete or inconsistent Intel runtime trial")
@@ -300,6 +302,10 @@ def compare_intel(plan, root, directory, previous, data):
                 print(json.dumps(row), flush=True)
     with phase(data, "runtime"):
         intel_runtime(plan, root, data, hashes)
+    # Keep the same separation as consecutive rounds in history08.
+    time.sleep(35)
+    with phase(data, "runtime_control"):
+        intel_runtime(plan, root, data, hashes, control=True)
 
 
 def stage_arm_trial(directory, root, data):

@@ -32,7 +32,7 @@ jobs:
           persist-credentials: false
       - name: Record environment
         run: |
-          if [[ "$GITHUB_JOB" == arm ]]; then
+          if [[ "$GITHUB_JOB" == arm || "$GITHUB_JOB" == arm_plain ]]; then
             [[ "$RUNNER_ARCH" == ARM64 && "$(uname -m)" == aarch64 ]]
           else
             [[ "$RUNNER_ARCH" == X64 && "$(uname -m)" == x86_64 ]]
@@ -48,17 +48,18 @@ jobs:
           done
           nproc
           free -m
+          df -B1 "$RUNNER_TEMP"
       - name: Isolate Cargo output from sources and the CodeQL database
-        if: github.job == 'cached' || github.job == 'arm'
+        if: github.job != 'timing'
         run: |
           echo "CODEQL_EXTRACTOR_RUST_OPTION_CARGO_TARGET_DIR=$(realpath -m ../trial-cargo)" >> "$GITHUB_ENV"
           echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
       - name: Restore only the trial Cargo cache
-        if: github.job == 'cached' || github.job == 'arm'
+        if: github.job != 'timing'
         id: cargo
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
-          prefix-key: codeql-trial-v1-${{ github.run_id }}-${{ runner.arch }}
+          prefix-key: codeql-trial-v1-${{ github.run_id }}-${{ runner.arch }}-${{ github.job }}
           workspaces: ". -> ../trial-cargo"
           cache-bin: false
           cache-workspace-crates: false
@@ -93,7 +94,7 @@ jobs:
           head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
           if head != os.environ['REVISION']:
               raise SystemExit('wrong trial revision')
-          if os.environ['GITHUB_JOB'] in ('cached', 'arm'):
+          if os.environ['GITHUB_JOB'] != 'timing':
               print('Cargo cache hit:', os.environ['CACHE_HIT'] or 'miss')
               target = Path(os.environ['CODEQL_EXTRACTOR_RUST_OPTION_CARGO_TARGET_DIR'])
               if not any(p.is_file() and p.stat().st_size > 0
@@ -121,6 +122,7 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               print('digest=' + digest([head, inputs, queries, versions, rules, findings]), file=out)
           PY
+          df -B1 "$RUNNER_TEMP"
 
   cached:
     if: &trial_pr >-
@@ -138,6 +140,16 @@ jobs:
     name: Measure Rust analysis with isolated Cargo cache on ARM64
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
+    outputs: *analysis_outputs
+    steps: *analysis_steps
+
+  arm_plain:
+    if: *trial_pr
+    name: Measure Rust analysis with uncompressed TRAP on ARM64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      CODEQL_EXTRACTOR_RUST_OPTION_TRAP_COMPRESSION: none
     outputs: *analysis_outputs
     steps: *analysis_steps
 
@@ -164,6 +176,19 @@ jobs:
         env:
           CONTROL: ${{ needs.cached.outputs.digest }}
           TRIAL: ${{ needs.arm.outputs.digest }}
+        run: |
+          [[ "$CONTROL" =~ ^[a-f0-9]{64}$ && "$CONTROL" == "$TRIAL" ]]
+
+  compare_compression:
+    needs: [arm, arm_plain]
+    name: Compare Rust analysis across TRAP formats
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require matching ARM64 evidence
+        env:
+          CONTROL: ${{ needs.arm.outputs.digest }}
+          TRIAL: ${{ needs.arm_plain.outputs.digest }}
         run: |
           [[ "$CONTROL" =~ ^[a-f0-9]{64}$ && "$CONTROL" == "$TRIAL" ]]
 

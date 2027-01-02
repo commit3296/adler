@@ -214,10 +214,13 @@ class NativeTrial(unittest.TestCase):
         with (patch.object(trial, "output", side_effect=outputs),
               patch.object(trial.subprocess, "run"), patch.object(trial, "build", fake),
               patch.object(trial, "install_timer"), patch.object(trial, "intel_runtime") as runtime,
+              patch.object(trial.time, "sleep") as sleep,
               patch("builtins.print")):
             trial.trial(trial.INTEL, SHA, directory, False, intel="thin")
-        runtime.assert_called_once()
-        self.assertEqual(runtime.call_args.args[-1], {1: "1", 8: "8"})
+        sleep.assert_called_once_with(35)
+        self.assertEqual([c.kwargs.get("control", False) for c in runtime.call_args_list], [False, True])
+        for invocation in runtime.call_args_list:
+            self.assertEqual(invocation.args[-1], {1: "1", 4: "4"})
         return json.loads((directory / "trial.json").read_bytes())
 
     def test_intel_reuses_the_same_snapshot_for_each_rebuild(self):
@@ -225,7 +228,7 @@ class NativeTrial(unittest.TestCase):
         self.assertTrue(data["complete"])
         warm = [data["builds"][1], *data["variants"]]
         self.assertEqual([(r["pair"], r["codegen_units"]) for r in warm],
-                         [(1, 1), (1, 8), (2, 8), (2, 1), (3, 1), (3, 8)])
+                         [(1, 1), (1, 4), (2, 4), (2, 1), (3, 1), (3, 4)])
         for row in warm:
             self.assertEqual(row["snapshot_sha256"], data["snapshot_sha256"])
             self.assertTrue(row["complete"])
@@ -247,7 +250,7 @@ class NativeTrial(unittest.TestCase):
             import paired24
         plan = dict(commit=SHA, version="0.24.0", feature="impersonate")
         hashes = {}
-        for units in (1, 8):
+        for units in (1, 4):
             path = self.root / f"adler-{units}"
             path.write_text(str(units))
             hashes[units] = trial.digest(path)
@@ -255,7 +258,9 @@ class NativeTrial(unittest.TestCase):
         def simulate(paths, folder, args, *, validate, binding):
             self.assertFalse(args.isolated)
             self.assertEqual((args.rounds, args.warmup, args.samples), (3, 3, 41))
-            self.assertEqual(binding["codegen_units"], {"baseline": 1, "candidate": 8})
+            control = folder.name == "runtime_control"
+            self.assertEqual(binding["codegen_units"], {"baseline": 1, "candidate": 1 if control else 4})
+            self.assertEqual(paths["baseline"] == paths["candidate"], control)
             banner = "\n".join(trial.metadata(trial.INTEL, "0.24.0", SHA, "impersonate"))
             validate({k: dict(version=banner, sha256=trial.digest(p)) for k, p in paths.items()})
             samples = {arm: {op: [{"total_ns": ns}] * 41 for op in history08.OPERATIONS}
@@ -269,6 +274,9 @@ class NativeTrial(unittest.TestCase):
             trial.intel_runtime(plan, self.root, data, hashes)
             self.assertEqual(len(data["runtime"]["comparisons"]), 12)
             self.assertEqual(data["runtime"]["comparisons"][0]["missed"], ["median", "p95"])
+            trial.intel_runtime(plan, self.root, data, hashes, control=True)
+            self.assertIsNot(data["runtime"], data["runtime_control"])
+            self.assertEqual(len(data["runtime_control"]["comparisons"]), 12)
             (self.root / "runtime").rmdir()
             responses = {}
             with self.assertRaisesRegex(ValueError, "inconsistent"):

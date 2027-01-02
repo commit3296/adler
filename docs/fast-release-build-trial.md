@@ -77,9 +77,14 @@ and sixteen codegen units. The eight-unit executable grew from 25.87
 to 27.11 MiB. One observation cannot establish either repeatability or
 the effect on runtime.
 
+In [three follow-up pairs](https://github.com/commit3296/adler/actions/runs/53000078686)
+eight units reduced median build and restore time from 314.72 to 233.82 s.
+Four of twelve runtime p95 comparisons exceeded +10%. The next screen
+tests four units on the same workload and measures same-binary variation.
+
 The control uses the locked release profile with one codegen unit. After
 one cold build, restore the same verified snapshot before every warm
-build. Pair order is 1 → 8, 8 → 1 and 1 → 8. Include all three pairs.
+build. Pair order is 1 → 4, 4 → 1 and 1 → 4. Include all three pairs.
 Only the four workspace packages receive per-package Cargo overrides.
 Each variant must rebuild them, reproduce the Web inputs, retain the
 control hit count with zero third-party misses and pass the original
@@ -104,10 +109,16 @@ and 41 timed observations per arm and route. Each process serves a
 first and a repeated GET after readiness. The collector checks the
 fixture, responses and binary identities. Failures or incomplete data
 invalidate the job. `runtime.comparisons` reports per-round median and
-p95 changes from one to eight units. Positive changes indicate slower
+p95 changes from one to four units. Positive changes indicate slower
 reads. A change above 10% is flagged for review. Raw observations and
 startup and memory summaries are under `runtime.rounds`. This is a
 shared-host read screen. It does not exercise saves or grant Q12 approval.
+
+After 35 seconds the job repeats the same three rounds on the same
+one-unit executable in both roles. Inspect `runtime_control.comparisons`
+separately. Timeouts and invalid responses also fail this control. The
+control runs later on the same runner and can reveal instability, but
+its deltas must never be subtracted from the measured changes.
 
 To investigate LTO separately on a native Intel Mac with the Web bundle
 already built, use a new output directory for each invocation. Each profile
