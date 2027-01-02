@@ -615,7 +615,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "trotter"
+      "known_present": "trotter",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "96.moy.su",
@@ -1031,7 +1033,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "alex"
+      "known_present": "alex",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "akniga",
@@ -1794,7 +1798,9 @@
         "forum",
         "source:maigret"
       ],
-      "known_present": "GauravGosain"
+      "known_present": "GauravGosain",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "appleinsider.ru",
@@ -1829,7 +1835,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Archive of Our Own",
@@ -2080,7 +2088,9 @@
         "pk",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "art-color.my1.ru",
@@ -3884,7 +3894,9 @@
           ]
         }
       ],
-      "known_present": "blue"
+      "known_present": "blue",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Chamsko.pl",
@@ -4167,7 +4179,9 @@
           ]
         }
       ],
-      "known_present": "blue"
+      "known_present": "blue",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Chomikuj.pl",
@@ -4331,7 +4345,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Clubhouse",
@@ -5892,7 +5908,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "coolkrictina"
+      "known_present": "coolkrictina",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Designs99",
@@ -6268,7 +6286,9 @@
         "forum",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "discuss.circleci.com",
@@ -7503,7 +7523,9 @@
       "tags": [
         "source:maigret"
       ],
-      "known_present": "kris-holt"
+      "known_present": "kris-holt",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "englishinfo.ru",
@@ -8301,7 +8323,9 @@
         }
       ],
       "known_present": "jebbrooks",
-      "regex_check": "^[a-zA-Z0-9_]{3,20}$"
+      "regex_check": "^[a-zA-Z0-9_]{3,20}$",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Flipboard",
@@ -8757,7 +8781,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "alex"
+      "known_present": "alex",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "forum.ignitioncasino.eu",
@@ -9122,7 +9148,9 @@
         "gb",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "forums.balena.io",
@@ -9174,7 +9202,9 @@
         "forum",
         "source:maigret"
       ],
-      "known_present": "alex"
+      "known_present": "alex",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "forums.immigration.com",
@@ -11389,7 +11419,9 @@
         "source:maigret",
         "us"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "homsk.com",
@@ -11489,7 +11521,9 @@
         "shopping",
         "source:maigret"
       ],
-      "known_present": "Blue"
+      "known_present": "Blue",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Hotcopper",
@@ -12310,7 +12344,9 @@
           ]
         }
       ],
-      "known_present": "john"
+      "known_present": "john",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Instructables",
@@ -12649,7 +12685,9 @@
         "source:maigret",
         "stock"
       ],
-      "known_present": "leowilde"
+      "known_present": "leowilde",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Italia",
@@ -12932,7 +12970,9 @@
         "hobby",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Jigsawplanet",
@@ -13365,7 +13405,9 @@
         }
       ],
       "known_present": "octocat",
-      "regex_check": "^[a-zA-Z][a-zA-Z0-9_-]*$"
+      "regex_check": "^[a-zA-Z][a-zA-Z0-9_-]*$",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "konibodom.ucoz.ru",
@@ -15048,7 +15090,9 @@
           ]
         }
       ],
-      "known_present": "blue"
+      "known_present": "blue",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "MercadoLivre",
@@ -15518,7 +15562,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Mobrep",
@@ -15812,7 +15858,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "zavitay"
+      "known_present": "zavitay",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Motorradfrage",
@@ -16283,7 +16331,9 @@
       "known_present": "blue",
       "tags": [
         "region:de"
-      ]
+      ],
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Mydramalist",
@@ -16434,7 +16484,9 @@
         "networking",
         "source:maigret"
       ],
-      "known_present": "mortician"
+      "known_present": "mortician",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "MyMiniFactory",
@@ -17306,7 +17358,9 @@
         "sport",
         "us"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "nikoncafe.com",
@@ -17737,7 +17791,9 @@
         "forum",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "oakleyforum.com",
@@ -17837,7 +17893,9 @@
           "text": "<link rel=\"canonical\" content=\"odysee.com\"/>"
         }
       ],
-      "known_present": "Odysee"
+      "known_present": "Odysee",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "ofc65.ru",
@@ -17953,7 +18011,9 @@
         "social",
         "source:maigret"
       ],
-      "known_present": "ok"
+      "known_present": "ok",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "okm.org.ru",
@@ -18101,7 +18161,9 @@
         "gaming",
         "source:maigret"
       ],
-      "known_present": "Blaze51"
+      "known_present": "Blaze51",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "OP.GG LoL Europe West",
@@ -18111,7 +18173,9 @@
         "gaming",
         "source:maigret"
       ],
-      "known_present": "Blaze51"
+      "known_present": "Blaze51",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "OP.GG LoL Japan",
@@ -18122,7 +18186,9 @@
         "jp",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "OP.GG LoL Korea",
@@ -18133,7 +18199,9 @@
         "kr",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "OP.GG LoL LAN",
@@ -18143,7 +18211,9 @@
         "gaming",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "OP.GG LoL LAS",
@@ -18153,7 +18223,9 @@
         "gaming",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "OP.GG LoL Middle East",
@@ -18163,7 +18235,9 @@
         "gaming",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "OP.GG LoL North America",
@@ -18173,7 +18247,9 @@
         "gaming",
         "source:maigret"
       ],
-      "known_present": "Blaze51"
+      "known_present": "Blaze51",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "OP.GG LoL Oceania",
@@ -18183,7 +18259,9 @@
         "gaming",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "OP.GG LoL Phillippines",
@@ -18194,7 +18272,9 @@
         "ph",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "OP.GG LoL Russia",
@@ -18205,7 +18285,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "OP.GG LoL Singapore",
@@ -18216,7 +18298,9 @@
         "sg",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "OP.GG LoL Taiwan",
@@ -18227,7 +18311,9 @@
         "source:maigret",
         "tw"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "OP.GG LoL Thailand",
@@ -18238,7 +18324,9 @@
         "source:maigret",
         "th"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "OP.GG LoL Turkey",
@@ -18249,7 +18337,9 @@
         "source:maigret",
         "tr"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "OP.GG LoL Vietnam",
@@ -18260,7 +18350,9 @@
         "source:maigret",
         "vn"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Opelclub",
@@ -19228,7 +19320,9 @@
           "text": "The specified member cannot be found. Please enter a member's entire name."
         }
       ],
-      "known_present": "admin"
+      "known_present": "admin",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "pcgamingwiki.com",
@@ -19507,7 +19601,9 @@
       "tags": [
         "source:maigret"
       ],
-      "known_present": "Dynaw"
+      "known_present": "Dynaw",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Pepper PL",
@@ -19531,7 +19627,9 @@
         "region:pl",
         "source:maigret"
       ],
-      "known_present": "FireChicken"
+      "known_present": "FireChicken",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Pepperdeals",
@@ -19553,7 +19651,9 @@
       "known_present": "Mark",
       "tags": [
         "region:se"
-      ]
+      ],
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Peppereals US",
@@ -20075,7 +20175,9 @@
         "images",
         "photo"
       ],
-      "popularity": 10
+      "popularity": 10,
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "pio-bets.ucoz.ru",
@@ -20294,7 +20396,9 @@
         "coding",
         "source:maigret"
       ],
-      "known_present": "blue"
+      "known_present": "blue",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Pluralsight",
@@ -20626,7 +20730,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "alex"
+      "known_present": "alex",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Polleverywhere",
@@ -20674,7 +20780,9 @@
         "crypto",
         "source:maigret"
       ],
-      "known_present": "shayne"
+      "known_present": "shayne",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Polymart",
@@ -20847,7 +20955,9 @@
           ]
         }
       ],
-      "known_present": "Stefan"
+      "known_present": "Stefan",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "premium.chat",
@@ -21079,7 +21189,9 @@
         "pk",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "profsouz-au.ru",
@@ -21194,7 +21306,9 @@
           ]
         }
       ],
-      "known_present": "blue"
+      "known_present": "blue",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "PromoDJ",
@@ -21485,7 +21599,9 @@
       "tags": [
         "source:maigret"
       ],
-      "known_present": "gwendolyn"
+      "known_present": "gwendolyn",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "punx.ucoz.ru",
@@ -22872,7 +22988,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Rumble",
@@ -23895,7 +24013,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "DarkWillow"
+      "known_present": "DarkWillow",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Sexforum.ws",
@@ -24705,7 +24825,9 @@
         "social"
       ],
       "regex_check": "^[a-z][a-z-_.]{3,15}",
-      "popularity": 11
+      "popularity": 11,
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Snbforums",
@@ -24727,7 +24849,9 @@
         "source:maigret",
         "us"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "snegovaya-pad.ucoz.ru",
@@ -24828,7 +24952,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "alex"
+      "known_present": "alex",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "soc-life.com",
@@ -24871,7 +24997,9 @@
       "known_present": "Milan",
       "tags": [
         "region:de"
-      ]
+      ],
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "SocialLibremOne",
@@ -25126,7 +25254,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "admin"
+      "known_present": "admin",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "southparkz.net",
@@ -25207,7 +25337,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "spaceserials.ru",
@@ -25302,7 +25434,9 @@
         "gaming",
         "source:maigret"
       ],
-      "known_present": "rammy"
+      "known_present": "rammy",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "spb-projects.ru",
@@ -25602,7 +25736,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "blue"
+      "known_present": "blue",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Spotify",
@@ -26246,7 +26382,9 @@
         "source:maigret",
         "writing"
       ],
-      "known_present": "blue"
+      "known_present": "blue",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Stoimost",
@@ -26677,7 +26815,9 @@
         "source:maigret",
         "tech"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Sythe",
@@ -26961,7 +27101,9 @@
         "links",
         "source:maigret"
       ],
-      "known_present": "adidas"
+      "known_present": "adidas",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "tarjaturunen.ucoz.ru",
@@ -27559,7 +27701,9 @@
       "tags": [
         "source:maigret"
       ],
-      "known_present": "patti"
+      "known_present": "patti",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "thelike.ru",
@@ -27696,7 +27840,9 @@
         "gaming",
         "source:maigret"
       ],
-      "known_present": "DanSimsFantasy"
+      "known_present": "DanSimsFantasy",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Thetattooforum",
@@ -28021,7 +28167,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "red"
+      "known_present": "red",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Tl",
@@ -28577,7 +28725,9 @@
         "education",
         "source:maigret"
       ],
-      "known_present": "god"
+      "known_present": "god",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Trello",
@@ -28614,7 +28764,9 @@
       "tags": [
         "source:maigret"
       ],
-      "known_present": "partybusservice"
+      "known_present": "partybusservice",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Trinixy",
@@ -29668,7 +29820,9 @@
         "crypto",
         "source:maigret"
       ],
-      "known_present": "mlfed"
+      "known_present": "mlfed",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Untappd",
@@ -29815,7 +29969,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "red"
+      "known_present": "red",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "uviu.com",
@@ -29848,7 +30004,9 @@
         "porn",
         "source:maigret"
       ],
-      "known_present": "destinationkat"
+      "known_present": "destinationkat",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Uwr1",
@@ -29905,7 +30063,9 @@
       "tags": [
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "v3de.ru",
@@ -30024,7 +30184,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "alex"
+      "known_present": "alex",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "vauxhallownersnetwork.co.uk",
@@ -30605,7 +30767,9 @@
         "review",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Vizjer.pl",
@@ -30750,7 +30914,9 @@
       "tags": [
         "source:maigret"
       ],
-      "known_present": "maheshsaha1992"
+      "known_present": "maheshsaha1992",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Voices",
@@ -31141,7 +31307,9 @@
         "social",
         "source:maigret"
       ],
-      "known_present": "dwr.eth"
+      "known_present": "dwr.eth",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Warrior Forum",
@@ -31537,7 +31705,9 @@
       "tags": [
         "source:maigret"
       ],
-      "known_present": "Lisa_M_S"
+      "known_present": "Lisa_M_S",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Weibo",
@@ -31639,7 +31809,9 @@
         "source:maigret",
         "tech"
       ],
-      "known_present": "red"
+      "known_present": "red",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Whyislam",
@@ -31650,7 +31822,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "WICG Forum",
@@ -31706,7 +31880,9 @@
         "forum",
         "source:maigret"
       ],
-      "known_present": "arkasha"
+      "known_present": "arkasha",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "wiki.creativecommons.org",
@@ -32056,7 +32232,9 @@
       "tags": [
         "source:maigret"
       ],
-      "known_present": "test"
+      "known_present": "test",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "WimkinPublicProfile",
@@ -32455,7 +32633,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "wow-game.ru",
@@ -32666,7 +32846,9 @@
         "region:cz",
         "source:maigret"
       ],
-      "known_present": "sonic99"
+      "known_present": "sonic99",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "www.kinokopilka.pro",
@@ -32703,7 +32885,9 @@
         "il",
         "source:maigret"
       ],
-      "known_present": "admin"
+      "known_present": "admin",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "www.portal-pisarski.pl",
@@ -33046,7 +33230,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "adam"
+      "known_present": "adam",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "xtratime.org",
@@ -33148,7 +33334,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "maya"
+      "known_present": "maya",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "YandexCollections API (by yandex_public_id)",
@@ -33229,7 +33417,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "20vpvmmwpnwyb0dpbnjvy3k14c"
+      "known_present": "20vpvmmwpnwyb0dpbnjvy3k14c",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "YandexZenChannel",
@@ -33281,7 +33471,9 @@
         "ru",
         "source:maigret"
       ],
-      "known_present": "admin"
+      "known_present": "admin",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Yazbel",
@@ -33353,7 +33545,9 @@
         "review",
         "source:maigret"
       ],
-      "known_present": "iX_lqhcobUBvM2S671_RyA"
+      "known_present": "iX_lqhcobUBvM2S671_RyA",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "yerkramas.do.am",
@@ -33597,7 +33791,9 @@
         "region:pl",
         "source:maigret"
       ],
-      "known_present": "fenrek"
+      "known_present": "fenrek",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "Zbiornik.com",
@@ -33738,7 +33934,9 @@
         "nsfw",
         "source:maigret"
       ],
-      "known_present": "test"
+      "known_present": "test",
+      "disabled": true,
+      "disabled_reason": "doctor: 3+ consecutive structural failures"
     },
     {
       "name": "znanylekarz.pl",
