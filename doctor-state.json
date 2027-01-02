@@ -1,0 +1,935 @@
+{
+  "sites": {
+    "21buttons": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "247CTF": {
+      "consecutive": 0,
+      "first_seen": "2026-12-29",
+      "last_clean": "2027-01-02",
+      "last_failed": "2027-01-01"
+    },
+    "7ya": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Airline_Pilot_Life": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Alura": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Animebase": {
+      "consecutive": 0,
+      "first_seen": "2026-12-29",
+      "last_clean": "2027-01-02",
+      "last_failed": "2026-12-31"
+    },
+    "Appian": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "AppleDeveloper": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Aqa": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Arrse": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Arsmate": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Bento": {
+      "consecutive": 1,
+      "first_seen": "2027-01-02",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Bimpos": {
+      "consecutive": 1,
+      "first_seen": "2027-01-02",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Blu-ray": {
+      "consecutive": 0,
+      "first_seen": "2026-12-29",
+      "last_clean": "2027-01-02",
+      "last_failed": "2027-01-01"
+    },
+    "Booth": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Championat": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Chamsko": {
+      "consecutive": 1,
+      "first_seen": "2027-01-02",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Chollometro": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Derevnyaonline": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "DiscoursePi-hole": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Engadget": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "FatSecret": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Flightradar24": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Forums-bluemoon-mcfc": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "FriendFinder": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "FriendFinder-X": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Gamesfrm": {
+      "consecutive": 1,
+      "first_seen": "2026-12-29",
+      "last_clean": "2027-01-01",
+      "last_failed": "2027-01-02"
+    },
+    "HomeDesign3D": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Hometheaterforum": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Hot UKdeals": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Instapaper": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Jigidi": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Kongregate": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Lor.sh (Mastodon Instance)": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "MUYZORRAS": {
+      "consecutive": 0,
+      "first_seen": "2026-12-29",
+      "last_clean": "2027-01-02",
+      "last_failed": "2026-12-29"
+    },
+    "MapMyTracks": {
+      "consecutive": 0,
+      "first_seen": "2026-12-29",
+      "last_clean": "2027-01-02",
+      "last_failed": "2027-01-01"
+    },
+    "Mastodon-social_tchncs": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Memrise": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Mixupload": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Motorka": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Mydealz": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Niketalk": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Nygunforum": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OK": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OP.GG LoL Brazil": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OP.GG LoL Europe West": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OP.GG LoL Japan": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OP.GG LoL Korea": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OP.GG LoL LAN": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OP.GG LoL LAS": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OP.GG LoL Middle East": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OP.GG LoL North America": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OP.GG LoL Oceania": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OP.GG LoL Phillippines": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OP.GG LoL Russia": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OP.GG LoL Singapore": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OP.GG LoL Taiwan": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OP.GG LoL Thailand": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OP.GG LoL Turkey": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "OP.GG LoL Vietnam": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Odysee": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Office-forums": {
+      "consecutive": 2,
+      "first_seen": "2026-12-30",
+      "last_clean": "2026-12-31",
+      "last_failed": "2027-01-02"
+    },
+    "PCGamer": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Patriots Win": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Pepper NL": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Pepper PL": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Pepperdeals": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Pillowfort": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Pinterest": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Pling": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Polymarket": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Preisjaeger": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "ProfilesTigweb": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Promodescuentos": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "PulmonaryHypertensionNews": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "RUDTP": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Redtube": {
+      "consecutive": 0,
+      "first_seen": "2026-12-31",
+      "last_clean": "2027-01-02",
+      "last_failed": "2027-01-01"
+    },
+    "Rusfishing": {
+      "consecutive": 0,
+      "first_seen": "2026-12-29",
+      "last_clean": "2027-01-02",
+      "last_failed": "2027-01-01"
+    },
+    "Sevportal": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Snapchat": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Snbforums": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Soup": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Southklad": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Spaces": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Spatial": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "SportsTracker": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Spotify": {
+      "consecutive": 1,
+      "first_seen": "2027-01-02",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Statuspage": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Stihi.ru": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Sysadmins": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Taplink": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Taringa": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Teamtreehouse": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Teespring": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "TheSimsResource": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Thegatewaypundit": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "TomsHardware": {
+      "consecutive": 0,
+      "first_seen": "2026-12-29",
+      "last_clean": "2027-01-02",
+      "last_failed": "2027-01-01"
+    },
+    "Touristlink": {
+      "consecutive": 2,
+      "first_seen": "2027-01-01",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Treehouse": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "UnstoppableDomains": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Uvelir": {
+      "consecutive": 3,
+      "first_seen": "2026-12-31",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Vapenews": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Vivino": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Voice123": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "WOW Circle": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Warpcast": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Wego.social": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Whonix Forum": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Whyislam": {
+      "consecutive": 3,
+      "first_seen": "2026-12-31",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Wigle": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Windowsforum": {
+      "consecutive": 1,
+      "first_seen": "2026-12-29",
+      "last_clean": "2027-01-01",
+      "last_failed": "2027-01-02"
+    },
+    "XSS.is": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "YaPishu.net": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "YandexReviews": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Yazawaj": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Yelp (by id)": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "Zatrybi.pl": {
+      "consecutive": 3,
+      "first_seen": "2026-12-29",
+      "last_clean": "2026-12-30",
+      "last_failed": "2027-01-02"
+    },
+    "Zmarsa.com": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "akforum.ru": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "anonup": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "championat": {
+      "consecutive": 0,
+      "first_seen": "2026-12-29",
+      "last_clean": "2027-01-02",
+      "last_failed": "2027-01-01"
+    },
+    "club.7ya.ru": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "clubsnap.com": {
+      "consecutive": 1,
+      "first_seen": "2026-12-29",
+      "last_clean": "2027-01-01",
+      "last_failed": "2027-01-02"
+    },
+    "forum.heroesworld.ru": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "forums.golfmonthly.com": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "game_debate": {
+      "consecutive": 1,
+      "first_seen": "2027-01-02",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "iStock": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "iXBT Forum": {
+      "consecutive": 3,
+      "first_seen": "2026-12-31",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "livemaster.ru": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "musictraveler": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "mymfb.com": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "netvibes": {
+      "consecutive": 4,
+      "first_seen": "2026-12-30",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "pobedish.ru": {
+      "consecutive": 1,
+      "first_seen": "2026-12-29",
+      "last_clean": "2027-01-01",
+      "last_failed": "2027-01-02"
+    },
+    "politsrach.ru": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "rationalwiki.org": {
+      "consecutive": 2,
+      "first_seen": "2026-12-29",
+      "last_clean": "2026-12-31",
+      "last_failed": "2027-01-02"
+    },
+    "ru_123rf": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "soborno.ru": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "social.tchncs.de": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "social_msdn": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "thegatewaypundit": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "thoughts": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "tks": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "trepup.com": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "utip.io": {
+      "consecutive": 3,
+      "first_seen": "2026-12-29",
+      "last_clean": "2026-12-30",
+      "last_failed": "2027-01-02"
+    },
+    "uviu.com": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "v2ex.com": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "vapenews": {
+      "consecutive": 0,
+      "first_seen": "2026-12-29",
+      "last_clean": "2027-01-02",
+      "last_failed": "2027-01-01"
+    },
+    "wego": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "wikizilla.org": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "www.gta-multiplayer.cz": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "www.kinokopilka.pro": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "xHamster": {
+      "consecutive": 0,
+      "first_seen": "2026-12-29",
+      "last_clean": "2027-01-02",
+      "last_failed": "2026-12-31"
+    },
+    "yamaya.ru": {
+      "consecutive": 5,
+      "first_seen": "2026-12-29",
+      "last_clean": null,
+      "last_failed": "2027-01-02"
+    },
+    "yapishu": {
+      "consecutive": 0,
+      "first_seen": "2026-12-29",
+      "last_clean": "2027-01-02",
+      "last_failed": "2027-01-01"
+    },
+    "zoig.com": {
+      "consecutive": 0,
+      "first_seen": "2026-12-31",
+      "last_clean": "2027-01-02",
+      "last_failed": "2027-01-01"
+    }
+  },
+  "version": 1
+}
