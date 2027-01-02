@@ -117,3 +117,10 @@ arm and round share a position, so a position difference can also reflect
 the round. Use reverse-order and same-build diagnostics to investigate.
 These breakdowns cannot replace the original comparison or exclude
 observations from it.
+
+The `direct_drift` field shows direct-read medians in observation order.
+The three consecutive windows use the first 10, middle 21 and final 10
+timed observations. The percentage compares the final window to the
+first. Warm windows describe one process. Cold windows span many
+processes. The [warm replication trial](warm24.md) tests how well
+results repeat across processes with balanced launch positions.

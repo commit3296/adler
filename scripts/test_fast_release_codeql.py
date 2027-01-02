@@ -33,7 +33,7 @@ class AnalysisTrialTests(unittest.TestCase):
         self.assertEqual(FLOW.count("runs-on: ubuntu-24.04\n"), 2)
         self.assertEqual(FLOW.count("steps: *analysis_steps"), 3)
         self.assertEqual(FLOW.count("if: github.job != 'timing'"), 2)
-        arm = FLOW.split("\n  arm:\n")[1].split("\n  arm_plain:\n")[0]
+        arm = FLOW.split("\n  arm:\n")[1].split("\n  arm_alloc:\n")[0]
         for check in ("if: *trial_pr", "runs-on: ubuntu-24.04-arm", "steps: *analysis_steps"):
             self.assertIn(check, arm)
         self.assertIn("needs: [timing, cached]", FLOW)
@@ -42,17 +42,22 @@ class AnalysisTrialTests(unittest.TestCase):
         self.assertIn("CONTROL: ${{ needs.cached.outputs.digest }}", FLOW)
         self.assertIn("lscpu", FLOW)
 
-    def test_only_the_new_arm_job_changes_trap_encoding(self):
-        option = "CODEQL_EXTRACTOR_RUST_OPTION_TRAP_COMPRESSION"
-        self.assertEqual(FLOW.count(option), 1)
-        plain = FLOW.split("\n  arm_plain:\n")[1].split("\n  compare:\n")[0]
+    def test_only_arm_alloc_prepares_a_library_for_analysis(self):
+        self.assertNotIn("TRAP_COMPRESSION", FLOW)
+        self.assertIn("if: github.job == 'arm_alloc'", FLOW)
+        self.assertEqual(FLOW.count("steps.allocator.outputs.library"), 1)
+        self.assertIn("id: analyze\n        env:\n          LD_PRELOAD: ${{ steps.allocator.outputs.library }}", FLOW)
+        self.assertNotIn("sudo ", FLOW)
+        self.assertIn("/proc/self/maps", FLOW)
+        self.assertNotIn("LD_PRELOAD=", STEP)
+        alloc = FLOW.split("\n  arm_alloc:\n")[1].split("\n  compare:\n")[0]
         for check in ("if: *trial_pr", "runs-on: ubuntu-24.04-arm", "steps: *analysis_steps",
-                      "outputs: *analysis_outputs", option + ": none"):
-            self.assertIn(check, plain)
-        check = FLOW.split("\n  compare_compression:\n")[1].split("\n  packages:\n")[0]
-        self.assertIn("needs: [arm, arm_plain]", check)
+                      "outputs: *analysis_outputs", "with jemalloc"):
+            self.assertIn(check, alloc)
+        check = FLOW.split("\n  compare_allocator:\n")[1].split("\n  packages:\n")[0]
+        self.assertIn("needs: [arm, arm_alloc]", check)
         self.assertIn("CONTROL: ${{ needs.arm.outputs.digest }}", check)
-        self.assertIn("TRIAL: ${{ needs.arm_plain.outputs.digest }}", check)
+        self.assertIn("TRIAL: ${{ needs.arm_alloc.outputs.digest }}", check)
         self.assertIn('"$CONTROL" =~ ^[a-f0-9]{64}$ && "$CONTROL" == "$TRIAL"', check)
 
     def setUp(self):
@@ -101,7 +106,7 @@ class AnalysisTrialTests(unittest.TestCase):
         control = self.receipt()
         self.assertEqual(control, self.receipt(job="cached"))
         self.assertEqual(control, self.receipt(job="arm"))
-        self.assertEqual(control, self.receipt(job="arm_plain"))
+        self.assertEqual(control, self.receipt(job="arm_alloc"))
         (self.root / "dep.rmeta").rename(self.root / "dep.rlib")
         self.assertEqual(control, self.receipt(job="cached"))
         self.assertNotEqual(control, self.receipt(rule="other"))
@@ -115,14 +120,14 @@ class AnalysisTrialTests(unittest.TestCase):
         (self.root / "dep.rmeta").unlink()
         self.receipt(job="cached", success=False)
         self.receipt(job="arm", success=False)
-        self.receipt(job="arm_plain", success=False)
+        self.receipt(job="arm_alloc", success=False)
         (self.root / "results/query.bqrs").unlink()
         self.receipt(success=False)
 
     def test_even_symmetric_loss_of_tracked_rust_input_fails(self):
         (self.root / "second.rs").write_text("fn additional() {}")
         subprocess.run(["git", "add", "second.rs"], cwd=self.root, check=True)
-        for job in ("timing", "cached", "arm", "arm_plain"):
+        for job in ("timing", "cached", "arm", "arm_alloc"):
             self.receipt(job=job, success=False)
 
 

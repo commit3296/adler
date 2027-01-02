@@ -32,7 +32,7 @@ jobs:
           persist-credentials: false
       - name: Record environment
         run: |
-          if [[ "$GITHUB_JOB" == arm || "$GITHUB_JOB" == arm_plain ]]; then
+          if [[ "$GITHUB_JOB" == arm || "$GITHUB_JOB" == arm_alloc ]]; then
             [[ "$RUNNER_ARCH" == ARM64 && "$(uname -m)" == aarch64 ]]
           else
             [[ "$RUNNER_ARCH" == X64 && "$(uname -m)" == x86_64 ]]
@@ -70,8 +70,35 @@ jobs:
           queries: security-extended
           tools: linked
       - uses: github/codeql-action/autobuild@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+      - name: Prepare ARM64 allocator experiment
+        id: allocator
+        if: github.job == 'arm_alloc'
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir allocator
+          cd allocator
+          if ! apt-get -o Acquire::Retries=3 download libjemalloc2; then
+            mkdir -p lists/partial
+            opts=(-o "Dir::State::lists=$PWD/lists" -o Acquire::Retries=3)
+            apt-get "${opts[@]}" update
+            apt-get "${opts[@]}" download libjemalloc2
+          fi
+          dpkg-deb -f libjemalloc2_*.deb Version
+          dpkg-deb -x libjemalloc2_*.deb .
+          lib="$PWD/usr/lib/aarch64-linux-gnu/libjemalloc.so.2"
+          test -s "$lib"
+          sha256sum "$lib"
+          LD_PRELOAD="$lib" python3 -I - <<'PROBE'
+          import os
+          from pathlib import Path
+          if os.environ['LD_PRELOAD'] not in Path('/proc/self/maps').read_text():
+              raise SystemExit('allocator not loaded')
+          PROBE
+          echo "library=$lib" >> "$GITHUB_OUTPUT"
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         id: analyze
+        env:
+          LD_PRELOAD: ${{ steps.allocator.outputs.library }}
         with:
           upload: never
           upload-database: false
@@ -143,13 +170,11 @@ jobs:
     outputs: *analysis_outputs
     steps: *analysis_steps
 
-  arm_plain:
+  arm_alloc:
     if: *trial_pr
-    name: Measure Rust analysis with uncompressed TRAP on ARM64
+    name: Measure Rust analysis with jemalloc on ARM64
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
-    env:
-      CODEQL_EXTRACTOR_RUST_OPTION_TRAP_COMPRESSION: none
     outputs: *analysis_outputs
     steps: *analysis_steps
 
@@ -179,16 +204,16 @@ jobs:
         run: |
           [[ "$CONTROL" =~ ^[a-f0-9]{64}$ && "$CONTROL" == "$TRIAL" ]]
 
-  compare_compression:
-    needs: [arm, arm_plain]
-    name: Compare Rust analysis across TRAP formats
+  compare_allocator:
+    needs: [arm, arm_alloc]
+    name: Compare Rust analysis across allocators
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Require matching ARM64 evidence
         env:
           CONTROL: ${{ needs.arm.outputs.digest }}
-          TRIAL: ${{ needs.arm_plain.outputs.digest }}
+          TRIAL: ${{ needs.arm_alloc.outputs.digest }}
         run: |
           [[ "$CONTROL" =~ ^[a-f0-9]{64}$ && "$CONTROL" == "$TRIAL" ]]
 

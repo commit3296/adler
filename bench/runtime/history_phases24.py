@@ -6,6 +6,7 @@ from statistics import median
 
 import paired24 as paired
 from budget08 import require, stats
+from warm24 import drift
 
 
 def phases(series):
@@ -13,6 +14,7 @@ def phases(series):
     for run in series["runs"]:
         samples = run["samples"]
         row = {key: run[key] for key in ("mode", "files", "binary", "round")}
+        row["direct_drift"] = drift(samples)
         row["order"] = [
             dict(position=position, count=len(group), direct_median_ns=median(r["direct_ns"] for r in group))
             for position in (0, 1)

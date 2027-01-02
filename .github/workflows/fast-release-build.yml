@@ -97,12 +97,14 @@ jobs:
           REMOTE: ${{ inputs.remote }}
           DOWNLOADS: ${{ inputs.downloads }}
           INTEL_TRIAL: ${{ github.event_name == 'pull_request' && matrix.target == 'x86_64-apple-darwin' }}
+          WINDOWS_TRIAL: ${{ github.event_name == 'pull_request' && matrix.target == 'x86_64-pc-windows-msvc' }}
           ADLER_STAGE_ARM_TRIAL: ${{ github.event.pull_request.number == 240 && matrix.target == 'aarch64-apple-darwin' }}
         run: |
           args=()
           if [[ "$REMOTE" == true ]]; then args+=(--prepare); fi
           if [[ "$DOWNLOADS" == true ]]; then args+=(--downloads); fi
           if [[ "$INTEL_TRIAL" == true ]]; then args+=(--intel thin); fi
+          if [[ "$WINDOWS_TRIAL" == true ]]; then args+=(--windows-repro); fi
           "$PYTHON" -B scripts/fast_release_build.py "$TARGET" --commit "$EXPECTED_SHA" \
             --output "$RUNNER_TEMP/fr" "${args[@]}"
 

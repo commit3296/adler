@@ -13,6 +13,7 @@ or authorize promotion.
 Opening, updating or reopening the same-repository PR from
 `fast-release/stages-1-5` into `release/v0.24.0-rc.1` runs a pair for each
 platform. Intel macOS adds repeated workspace rebuilds and a runtime trial.
+Windows adds an independent pair to check linker reproducibility.
 The checkout is the PR head. Superseded runs can be cancelled.
 Record those cancellations. Each target transfers a timing receipt.
 For PR 240 alone the arm64 Mac also retains the verified cold archive
@@ -62,6 +63,33 @@ against the pinned public v0.23.0 archive and rechecks the receipt and bytes.
 Record the binary and archive digests separately. Packaging timestamps
 can change archive hashes. Investigate differences in binary digests before
 considering any form of reuse for promotion.
+
+## Windows linker reproducibility
+
+In [two](https://github.com/commit3296/adler/actions/runs/53000078686)
+[runs](https://github.com/commit3296/adler/actions/runs/53280359488)
+the Windows rebuild reused all 413 dependency artifacts. Its executable
+had the same size and identical `.text` bytes as the cold build. Both
+the COFF timestamp and `.rdata` changed. Section hashes alone do not
+identify the cause of the latter difference.
+
+For PRs, `--windows-repro` runs a second cold and restored pair after
+the normal pair. It empties the Cargo home, target and output directories
+and removes the snapshot before starting over at the same absolute paths.
+Both candidate builds use [cargo rustc](https://doc.rust-lang.org/cargo/commands/cargo-rustc.html)
+with `-- -C link-arg=/Brepro` for the final `adler` executable only.
+This tests the installed linker's response to an experimental switch.
+No release configuration, dependency flags or PE bytes are edited.
+Manual dispatch retains its original settings.
+
+Compare `builds` and `windows_repro.builds` in the same receipt. Each
+pair records its own `restore_ns`, snapshot digest and `binary_identical`.
+Require the same Web inputs, full dependency reuse and matching hit counts.
+The control retains its measured result even when the binaries differ.
+The candidate requires identical full executable SHA-256 digests or the
+job fails with an incomplete receipt. Never substitute archive, section
+or timestamp-excluded hashes. A matching pair tests same-host rebuilding
+only. It cannot establish reproducibility across machines or checkouts.
 
 ## Intel macOS code generation
 

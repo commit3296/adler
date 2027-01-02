@@ -22,6 +22,7 @@ from verify_release_set import TARGETS, transition24, verify_archive
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "adler-server/web/dist"
 INTEL = "x86_64-apple-darwin"
+WINDOWS = "x86_64-pc-windows-msvc"
 TIMER = ROOT / "scripts/fast_release_rustc.py"
 INTEL_UNITS = 4
 INTEL_PAIRS = ((1, INTEL_UNITS), (INTEL_UNITS, 1), (1, INTEL_UNITS))
@@ -206,6 +207,12 @@ def build(plan, root, mode, previous, row):
         args.extend(["--features", feature])
     if mode != "cold":
         args.append("--offline")
+    if plan.get("brepro"):
+        # cargo rustc forwards trailing arguments to adler alone, leaving
+        # dependency and build-script invocations unchanged.
+        args[1] = "rustc"
+        args.extend(["--", "-C", "link-arg=/Brepro"])
+        row["link_arg"] = "/Brepro"
     folder = root / (f"pair-{row['pair']}-{row['codegen_units']}" if "pair" in row else mode)
     if plan.get("intel"):
         instrument(plan, root, folder, row, env, args)
@@ -329,9 +336,56 @@ def stage_arm_trial(directory, root, data):
         shutil.copyfile(path, out / path.name)
 
 
-def trial(target, commit, directory, downloads, *, split=False, resume=False, intel=None):
+def measure_builds(plan, root, directory, previous, data, *, split=False, resume=False):
+    if not resume:
+        cold = dict(mode="cold", complete=False)
+        data["builds"].append(cold)
+        build(plan, root, "cold", previous, cold)
+        cold["complete"] = True
+        print(json.dumps(cold), flush=True)
+        prepare(plan, root, directory, data)
+        if split:
+            data["pending"] = True
+            return
+    restore(directory / ("returned/deps.tar" if resume else "deps.tar"), root, data)
+    modes = ["dependencies", "downloads"] if data["downloads"] else ["dependencies"]
+    for mode in modes:
+        row = dict(mode=mode, complete=False)
+        data["builds"].append(row)
+        build(plan, root, mode, previous, row)
+        if row["web_sha256"] != data["builds"][0]["web_sha256"]:
+            raise ValueError("Web bundle changed between builds")
+        row["complete"] = True
+        print(json.dumps(row), flush=True)
+
+
+def compare_windows(plan, root, directory, previous, data):
+    # Hold absolute paths constant. Preserve the previous public archive,
+    # but share no compiler outputs or Cargo downloads between pairs.
+    for name in ("target", "cargo", "cold", "dependencies"):
+        shutil.rmtree(root / name)
+    (directory / "deps.tar").unlink()
+    candidate = dict(complete=False, builds=[], downloads=False)
+    data["windows_repro"] = candidate
+    measure_builds(dict(plan, brepro=True), root, directory, previous, candidate)
+    control, warm = data["builds"]
+    for pair in (data, candidate):
+        a, b = pair["builds"]
+        pair["binary_identical"] = a["binary_sha256"] == b["binary_sha256"]
+        if (a["web_sha256"] != control["web_sha256"] or b["dependency_misses"]
+                or b["dependency_hits"] != a["dependency_misses"]
+                or b["dependency_hits"] != warm["dependency_hits"]):
+            raise ValueError("changed Windows inputs or dependency reuse")
+    if not candidate["binary_identical"]:
+        raise ValueError("non-reproducible Windows binary with /Brepro")
+    candidate["complete"] = True
+
+
+def trial(target, commit, directory, downloads, *, split=False, resume=False, intel=None, windows_repro=False):
     if intel and (target != INTEL or split or resume or downloads):
         raise ValueError("Intel comparisons require local dependency reuse on macOS x64")
+    if windows_repro and (target != WINDOWS or split or resume or downloads):
+        raise ValueError("Windows comparisons require local dependency reuse on Windows x64")
     if not resume:
         directory.mkdir()
     workspace = json.loads(output("cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"))
@@ -356,7 +410,6 @@ def trial(target, commit, directory, downloads, *, split=False, resume=False, in
                 or saved.get("pending") is not True):
             raise ValueError("different or incomplete producer")
         data = saved
-        downloads = data["downloads"]
         data["pending"] = False
     else:
         root.mkdir()
@@ -367,33 +420,18 @@ def trial(target, commit, directory, downloads, *, split=False, resume=False, in
             data.update(intel=intel, variants=[], sdk=output("xcrun", "--show-sdk-version"),
                         cc=output("/usr/bin/cc", "--version"), cpus=os.cpu_count())
             install_timer(root)
-        if not resume:
-            if transition24(version, target):
-                with phase(data, "fetch_previous"):
-                    subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location",
-                                    "--proto", "=https", "--proto-redir", "=https", "--retry", "3",
-                                    "--max-time", "120", "-o", previous,
-                                    "https://github.com/commit3296/adler/releases/download/v0.23.0/"
-                                    + previous.name], check=True)
-            cold = dict(mode="cold", complete=False)
-            data["builds"].append(cold)
-            build(plan, root, "cold", previous, cold)
-            cold["complete"] = True
-            print(json.dumps(cold), flush=True)
-            prepare(plan, root, directory, data)
-            if split:
-                data["pending"] = True
-                return
-        restore(directory / ("returned/deps.tar" if resume else "deps.tar"), root, data)
-        modes = ["dependencies", "downloads"] if downloads else ["dependencies"]
-        for mode in modes:
-            row = dict(mode=mode, complete=False)
-            data["builds"].append(row)
-            build(plan, root, mode, previous, row)
-            if row["web_sha256"] != data["builds"][0]["web_sha256"]:
-                raise ValueError("Web bundle changed between builds")
-            row["complete"] = True
-            print(json.dumps(row), flush=True)
+        if not resume and transition24(version, target):
+            with phase(data, "fetch_previous"):
+                subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location",
+                                "--proto", "=https", "--proto-redir", "=https", "--retry", "3",
+                                "--max-time", "120", "-o", previous,
+                                "https://github.com/commit3296/adler/releases/download/v0.23.0/"
+                                + previous.name], check=True)
+        measure_builds(plan, root, directory, previous, data, split=split, resume=resume)
+        if split:
+            return
+        if windows_repro:
+            compare_windows(plan, root, directory, previous, data)
         if intel:
             compare_intel(plan, root, directory, previous, data)
         if os.environ.get("ADLER_STAGE_ARM_TRIAL") == "true":
@@ -415,9 +453,10 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--downloads", action="store_true")
     parser.add_argument("--intel", choices=("thin", "off"))
+    parser.add_argument("--windows-repro", action="store_true")
     transport = parser.add_mutually_exclusive_group()
     transport.add_argument("--prepare", action="store_true")
     transport.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     trial(args.target, args.commit, args.output, args.downloads, split=args.prepare, resume=args.resume,
-          intel=args.intel)
+          intel=args.intel, windows_repro=args.windows_repro)

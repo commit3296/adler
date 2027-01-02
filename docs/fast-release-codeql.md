@@ -25,7 +25,7 @@ free on this public repository. No self-hosted or larger runner is selected.
 | timing | ubuntu-24.04 | Control without restore |
 | cached | ubuntu-24.04 | Isolated x64 cache |
 | arm | ubuntu-24.04-arm | Isolated ARM64 cache |
-| arm_plain | ubuntu-24.04-arm | Separate ARM64 cache, uncompressed TRAP |
+| arm_alloc | ubuntu-24.04-arm | Separate ARM64 cache, jemalloc during analysis |
 
 Use the x64 pair to measure dependency reuse. Compare cached x64 with
 cached ARM64 with default settings to screen for a faster machine. The comparisons run
@@ -60,35 +60,27 @@ is disabled here. Inspect the logs for extraction warnings, coverage,
 query pack and toolchain versions. A matching digest alone cannot prove
 identical semantic coverage or qualify a release.
 
-## Isolate intermediate compression on ARM64
+## Compare allocators on ARM64
 
-The [prior ARM64 trials](https://github.com/commit3296/adler/actions/runs/53000078886)
-used four cores, 14,530 MB of CodeQL RAM and Zstandard for TRAP, the
-intermediate files passed from extraction to database import. The logs
-reported that Rust lacked TRAP caching. Warm attempts measured the
-following durations in seconds, excluding queues.
+The [compression trial](https://github.com/commit3296/adler/actions/runs/53280359446)
+saved 32 seconds and lost 11 seconds on matched warm Neoverse-N2 pairs.
+Keep Zstd on both arms. Manifest loading took only 18.5 seconds of
+232 seconds of extraction on the [third control](https://github.com/commit3296/adler/actions/runs/53280359446/job/165008130447).
+This trial measures whether changing allocation during analysis reduces
+the cost of processing the same Rust sources and libraries.
 
-| Attempt | Processor | Manifest load | Extraction including manifest | TRAP import | Entire job |
-|---|---|---:|---:|---:|---:|
-| [2](https://github.com/commit3296/adler/actions/runs/53000078886/job/164108855395) | Neoverse-V3 | 13.6 | 162.3 | 17.3 | 329 |
-| [3](https://github.com/commit3296/adler/actions/runs/53000078886/job/164113663832) | Neoverse-N2 | 14.5 | 237.1 | 24.5 | 467 |
-| [4](https://github.com/commit3296/adler/actions/runs/53000078886/job/164145206965) | Neoverse-N2 | 20.5 | 216.8 | 23.0 | 439 |
+Only `arm_alloc` downloads [Ubuntu's ARM64 libjemalloc2](https://packages.ubuntu.com/noble/arm64/libjemalloc2/filelist)
+through APT into a temporary directory. The step records package version
+and library hash, then checks a local process maps that library.
+The analyze action gets the library through LD_PRELOAD. This applies to
+its process tree, including query execution where inherited. The probe
+does not prove that every child uses the allocator. Check logs for
+loader warnings. No system install or cross-job library cache is needed.
 
-The `arm_plain` job tests whether avoiding compression and decompression
-saves enough CPU time to offset the extra local I/O. Only this job sets
-`CODEQL_EXTRACTOR_RUST_OPTION_TRAP_COMPRESSION=none`. The [pinned Rust
-extractor](https://github.com/github/codeql/blob/codeql-cli/v2.27.7/rust/extractor/src/config.rs#L29-L46)
-supports this diagnostic option. Leave the production workflow unchanged.
-No TRAP files, query output or database are cached or uploaded. The
-ARM64 jobs compare their fingerprints independently of the x64 checks.
-
-Confirm the effective extractor setting in both logs. Require
-`trap_compression: Zstd` for `arm` and `trap_compression: None` for
-`arm_plain` before reporting a pair. Compare extraction, import and total
-time. Import is inside finalization. The two filesystem readings describe
-free space before and after analysis and cannot establish peak usage.
-Keep mismatched CPU models visible and do not attribute those paired
-differences solely to TRAP compression.
+Compare total job time including package preparation against `arm`.
+Report matched processor pairs separately. Inspect extraction, manifest
+loading, finalization and query time. Include failed runs and keep
+the existing production analysis unchanged.
 
 ## Repeat on the same run
 

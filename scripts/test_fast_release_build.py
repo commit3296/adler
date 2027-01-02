@@ -159,6 +159,65 @@ class NativeTrial(unittest.TestCase):
         self.assertFalse(receipt["pending"])
         self.assertEqual(len(receipt["builds"]), 1)
 
+    def test_windows_link_option_only_for_final_binary(self):
+        for target, enabled in ((TARGET, False), (trial.WINDOWS, False), (trial.WINDOWS, True)):
+            for mode in ("cold", "dependencies"):
+                plan = dict(target=target, brepro=enabled, feature="impersonate")
+                with patch.object(trial.subprocess, "run", side_effect=InterruptedError) as run:
+                    with self.assertRaises(InterruptedError):
+                        trial.build(plan, self.root, mode, None, {})
+                args = run.call_args.args[0]
+                self.assertEqual(args[:2], ["cargo", "rustc" if enabled else "build"])
+                self.assertEqual(args[args.index("--bin") + 1], "adler")
+                self.assertEqual("--offline" in args, mode != "cold")
+                if enabled:
+                    self.assertEqual(args[-3:], ["--", "-C", "link-arg=/Brepro"])
+                else:
+                    self.assertNotIn("link-arg=/Brepro", args)
+        for target, options in ((TARGET, {}), (trial.WINDOWS, dict(split=True)),
+                                (trial.WINDOWS, dict(resume=True)), (trial.WINDOWS, dict(downloads=True))):
+            with self.assertRaisesRegex(ValueError, "Windows"):
+                trial.trial(target, SHA, self.root, windows_repro=True, **({"downloads": False} | options))
+
+    def windows_trial(self, *, corrupt=False, miss=False):
+        def fake(plan, root, mode, previous, row):
+            if mode == "cold":
+                (root / "cargo").mkdir()
+                self.assertFalse((root / "dependencies").exists())
+            (root / mode).mkdir()
+            self.fake_build(plan, root, mode, previous, row)
+            candidate = plan.get("brepro", False)
+            cold = mode == "cold"
+            row.update(binary_sha256=mode if not candidate or corrupt else "fixed",
+                       archive_sha256=mode, dependency_misses=int(cold or (candidate and miss)),
+                       dependency_hits=int(not cold), pe=dict(outside_timestamp_sha256="same"))
+
+        workspace = json.dumps({"packages": [{"name": "core", "id": "core"}],
+                                "workspace_members": ["core"]})
+        directory = self.root / "trial"
+        with (patch.object(trial, "output", side_effect=[workspace, f"host: {trial.WINDOWS}", SHA, "cargo"]),
+              patch.object(trial.subprocess, "run"), patch.object(trial, "build", fake),
+              patch("builtins.print")):
+            trial.trial(trial.WINDOWS, SHA, directory, False, windows_repro=True)
+        return json.loads((directory / "trial.json").read_bytes())
+
+    def test_windows_uses_independent_pairs_and_checks_full_hash(self):
+        data = self.windows_trial()
+        self.assertFalse(data["binary_identical"])
+        self.assertTrue(data["windows_repro"]["binary_identical"])
+        for pair in (data, data["windows_repro"]):
+            self.assertTrue(pair["complete"])
+            self.assertEqual([b["mode"] for b in pair["builds"]], ["cold", "dependencies"])
+            self.assertGreater(pair["restore_ns"], 0)
+        for option, reason in (("corrupt", "non-reproducible"), ("miss", "dependency reuse")):
+            shutil.rmtree(self.root / "trial")
+            with self.assertRaisesRegex(ValueError, reason):
+                self.windows_trial(**{option: True})
+            data = json.loads((self.root / "trial/trial.json").read_bytes())
+            self.assertFalse(data["complete"])
+            self.assertFalse(data["windows_repro"]["complete"])
+            self.assertEqual(len(data["windows_repro"]["builds"]), 2)
+
     def test_intel_only_overrides_workspace_codegen(self):
         plan = dict(intel="thin", members={"core": "adler-core", "cli": "adler-cli"})
         env, args = {}, []
@@ -296,6 +355,8 @@ class NativeTrial(unittest.TestCase):
         self.assertIn("artifact-ids: ${{ steps.transfer.outputs.artifact-id }}", text)
         self.assertIn("github.event_name == 'pull_request' && matrix.target == 'x86_64-apple-darwin'", text)
         self.assertIn('if [[ "$INTEL_TRIAL" == true ]]; then args+=(--intel thin)', text)
+        self.assertIn("github.event_name == 'pull_request' && matrix.target == 'x86_64-pc-windows-msvc'", text)
+        self.assertIn('if [[ "$WINDOWS_TRIAL" == true ]]; then args+=(--windows-repro)', text)
         self.assertNotIn("actions/cache", text)
         self.assertNotIn("write", text)
         self.assertNotIn("secrets.", text)

@@ -19,6 +19,8 @@ class HistoryPhases(unittest.TestCase):
         cold, _, warm = result["saves"][:3]
         self.assertEqual([g["count"] for g in cold["order"]], [20, 21])
         self.assertEqual(len(warm["order"]), 1)
+        self.assertEqual(warm["direct_drift"], dict(first10_ns=100000, middle21_ns=100000,
+                                                    last10_ns=100000, change_percent=0))
         self.assertEqual(cold["save_prune"]["p95"]["run"], 42)
         self.assertEqual(cold["save_prune"]["p95"]["save_ns"], 89962)
         self.assertEqual(cold["save_prune"]["p95"]["prune_ns"], 10076)
