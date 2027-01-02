@@ -1,0 +1,517 @@
+{
+  "stable": [
+    {
+      "tag": "v0.19.0",
+      "sha": "87049b581c632a9fe3b59576fb975593b509e74b",
+      "ci": {
+        "id": 52300365902,
+        "event": "push",
+        "created_at": "2026-12-28T13:01:30Z",
+        "updated_at": "2026-12-28T13:06:22Z",
+        "run_attempt": 1,
+        "conclusion": "success"
+      },
+      "publish": {
+        "id": 52300365939,
+        "event": "push",
+        "created_at": "2026-12-28T13:01:30Z",
+        "updated_at": "2026-12-28T13:06:51Z",
+        "run_attempt": 1,
+        "conclusion": "success"
+      },
+      "assets": {
+        "id": 52301258259,
+        "event": "release",
+        "created_at": "2026-12-28T13:06:50Z",
+        "updated_at": "2026-12-28T13:42:16Z",
+        "run_attempt": 2,
+        "conclusion": "success"
+      },
+      "github_published": "2026-12-28T13:06:48Z",
+      "pages": {
+        "id": 161750677997,
+        "head_sha": "a307b7ec0fedb33292b8265eb38bc469843ab1ef",
+        "completed_at": "2026-12-28T13:10:42Z",
+        "conclusion": "success"
+      }
+    },
+    {
+      "tag": "v0.20.0",
+      "sha": "72f9beee36b4ce1162c39bd1f0f09349b3608275",
+      "ci": {
+        "id": 52322662364,
+        "event": "push",
+        "created_at": "2026-12-28T15:09:30Z",
+        "updated_at": "2026-12-28T15:16:08Z",
+        "run_attempt": 1,
+        "conclusion": "success"
+      },
+      "publish": {
+        "id": 52322662607,
+        "event": "push",
+        "created_at": "2026-12-28T15:09:30Z",
+        "updated_at": "2026-12-28T15:16:00Z",
+        "run_attempt": 1,
+        "conclusion": "success"
+      },
+      "assets": {
+        "id": 52323878359,
+        "event": "release",
+        "created_at": "2026-12-28T15:15:59Z",
+        "updated_at": "2026-12-28T16:02:53Z",
+        "run_attempt": 2,
+        "conclusion": "success"
+      },
+      "github_published": "2026-12-28T15:15:57Z",
+      "pages": {
+        "id": 161855106228,
+        "head_sha": "faa9aa6ce9ad9436e6194a37974382e0df94ddfa",
+        "completed_at": "2026-12-28T16:04:20Z",
+        "conclusion": "success"
+      }
+    },
+    {
+      "tag": "v0.21.0",
+      "sha": "9c74fe829fe28e458b1ece1ad9bcd42f5d514952",
+      "ci": {
+        "id": 52380559284,
+        "event": "push",
+        "created_at": "2026-12-28T20:36:27Z",
+        "updated_at": "2026-12-28T20:42:13Z",
+        "run_attempt": 1,
+        "conclusion": "success"
+      },
+      "publish": {
+        "id": 52380559141,
+        "event": "push",
+        "created_at": "2026-12-28T20:36:27Z",
+        "updated_at": "2026-12-28T20:42:12Z",
+        "run_attempt": 1,
+        "conclusion": "success"
+      },
+      "assets": {
+        "id": 52381508927,
+        "event": "release",
+        "created_at": "2026-12-28T20:42:10Z",
+        "updated_at": "2026-12-29T00:24:20Z",
+        "run_attempt": 14,
+        "conclusion": "success"
+      },
+      "github_published": "2026-12-28T20:42:08Z",
+      "pages": {
+        "id": 162024253926,
+        "head_sha": "70addd5dc34ee50614eb8ee88065b1683a6ee0ef",
+        "completed_at": "2026-12-28T20:44:27Z",
+        "conclusion": "success"
+      }
+    },
+    {
+      "tag": "v0.22.0",
+      "sha": "18d43f0a59caea94be44c93d199417c4f219f93a",
+      "ci": {
+        "id": 52528729966,
+        "event": "push",
+        "created_at": "2026-12-29T13:16:29Z",
+        "updated_at": "2026-12-29T13:22:34Z",
+        "run_attempt": 1,
+        "conclusion": "success"
+      },
+      "publish": {
+        "id": 52535659546,
+        "event": "workflow_dispatch",
+        "created_at": "2026-12-29T13:56:29Z",
+        "updated_at": "2026-12-29T14:01:38Z",
+        "run_attempt": 1,
+        "conclusion": "success"
+      },
+      "assets": {
+        "id": 52536569300,
+        "event": "release",
+        "created_at": "2026-12-29T14:01:35Z",
+        "updated_at": "2026-12-29T14:19:17Z",
+        "run_attempt": 1,
+        "conclusion": "success"
+      },
+      "github_published": "2026-12-29T14:01:33Z",
+      "pages": {
+        "id": 162545471998,
+        "head_sha": "8ea3875295284e311558abc9c0aa979c58a855a7",
+        "completed_at": "2026-12-29T14:05:13Z",
+        "conclusion": "success"
+      }
+    },
+    {
+      "tag": "v0.23.0",
+      "sha": "2bdbde996d2985d7cca644c2527fc4426c536b82",
+      "ci": {
+        "id": 52607557168,
+        "event": "push",
+        "created_at": "2026-12-29T20:30:24Z",
+        "updated_at": "2026-12-29T20:38:17Z",
+        "run_attempt": 1,
+        "conclusion": "success"
+      },
+      "publish": {
+        "id": 52620089738,
+        "event": "workflow_dispatch",
+        "created_at": "2026-12-29T21:43:02Z",
+        "updated_at": "2026-12-29T21:48:26Z",
+        "run_attempt": 1,
+        "conclusion": "success"
+      },
+      "assets": {
+        "id": 52620984265,
+        "event": "release",
+        "created_at": "2026-12-29T21:48:25Z",
+        "updated_at": "2026-12-29T22:09:07Z",
+        "run_attempt": 1,
+        "conclusion": "success"
+      },
+      "github_published": "2026-12-29T21:48:23Z",
+      "pages": {
+        "id": 162848001843,
+        "head_sha": "6a6cc97784493449b88691ebd1eabc7c5d46b756",
+        "completed_at": "2026-12-29T22:11:13Z",
+        "conclusion": "success"
+      }
+    }
+  ],
+  "manual_archive_runs": [
+    {
+      "id": 52965838034,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-31T12:36:47Z",
+      "updated_at": "2026-12-31T13:06:14Z",
+      "run_attempt": 2,
+      "conclusion": "success"
+    },
+    {
+      "id": 52960848569,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-31T12:01:14Z",
+      "updated_at": "2026-12-31T12:19:49Z",
+      "run_attempt": 1,
+      "conclusion": "success"
+    },
+    {
+      "id": 52960297871,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-31T11:57:13Z",
+      "updated_at": "2026-12-31T12:02:13Z",
+      "run_attempt": 1,
+      "conclusion": "cancelled"
+    },
+    {
+      "id": 52607577830,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-29T20:30:30Z",
+      "updated_at": "2026-12-29T21:00:31Z",
+      "run_attempt": 1,
+      "conclusion": "success"
+    },
+    {
+      "id": 52605882250,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-29T20:20:56Z",
+      "updated_at": "2026-12-29T20:39:45Z",
+      "run_attempt": 1,
+      "conclusion": "success"
+    },
+    {
+      "id": 52572747967,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-29T17:16:06Z",
+      "updated_at": "2026-12-29T20:37:39Z",
+      "run_attempt": 2,
+      "conclusion": "success"
+    },
+    {
+      "id": 52562415394,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-29T16:20:28Z",
+      "updated_at": "2026-12-29T17:14:55Z",
+      "run_attempt": 3,
+      "conclusion": "failure"
+    },
+    {
+      "id": 52555692123,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-29T15:44:55Z",
+      "updated_at": "2026-12-29T16:06:32Z",
+      "run_attempt": 1,
+      "conclusion": "success"
+    },
+    {
+      "id": 52554070524,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-29T15:36:12Z",
+      "updated_at": "2026-12-29T15:45:47Z",
+      "run_attempt": 1,
+      "conclusion": "cancelled"
+    },
+    {
+      "id": 52552598375,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-29T15:28:27Z",
+      "updated_at": "2026-12-29T15:37:54Z",
+      "run_attempt": 1,
+      "conclusion": "cancelled"
+    },
+    {
+      "id": 52528750291,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-29T13:16:36Z",
+      "updated_at": "2026-12-29T13:52:56Z",
+      "run_attempt": 2,
+      "conclusion": "success"
+    },
+    {
+      "id": 52520845597,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-29T12:29:50Z",
+      "updated_at": "2026-12-29T12:46:23Z",
+      "run_attempt": 1,
+      "conclusion": "success"
+    },
+    {
+      "id": 52508996952,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-29T11:16:45Z",
+      "updated_at": "2026-12-29T11:43:12Z",
+      "run_attempt": 1,
+      "conclusion": "success"
+    },
+    {
+      "id": 52502300871,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-29T10:35:46Z",
+      "updated_at": "2026-12-29T11:28:24Z",
+      "run_attempt": 3,
+      "conclusion": "failure"
+    },
+    {
+      "id": 52370865827,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-28T19:40:34Z",
+      "updated_at": "2026-12-28T20:36:05Z",
+      "run_attempt": 3,
+      "conclusion": "success"
+    },
+    {
+      "id": 52356153755,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-28T18:16:34Z",
+      "updated_at": "2026-12-28T18:54:23Z",
+      "run_attempt": 2,
+      "conclusion": "success"
+    },
+    {
+      "id": 52354715771,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-28T18:08:29Z",
+      "updated_at": "2026-12-28T18:11:29Z",
+      "run_attempt": 1,
+      "conclusion": "cancelled"
+    },
+    {
+      "id": 52353407451,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-28T18:01:07Z",
+      "updated_at": "2026-12-28T18:05:36Z",
+      "run_attempt": 1,
+      "conclusion": "cancelled"
+    },
+    {
+      "id": 52352629123,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-28T17:56:37Z",
+      "updated_at": "2026-12-28T18:00:54Z",
+      "run_attempt": 1,
+      "conclusion": "cancelled"
+    },
+    {
+      "id": 52317431684,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-28T14:40:08Z",
+      "updated_at": "2026-12-28T15:08:50Z",
+      "run_attempt": 1,
+      "conclusion": "success"
+    },
+    {
+      "id": 52316737795,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-28T14:36:07Z",
+      "updated_at": "2026-12-28T14:40:44Z",
+      "run_attempt": 1,
+      "conclusion": "cancelled"
+    },
+    {
+      "id": 52286100121,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-28T11:32:12Z",
+      "updated_at": "2026-12-28T11:49:26Z",
+      "run_attempt": 1,
+      "conclusion": "success"
+    },
+    {
+      "id": 52170042376,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-27T20:54:17Z",
+      "updated_at": "2026-12-27T21:13:25Z",
+      "run_attempt": 1,
+      "conclusion": "success"
+    }
+  ],
+  "rc": [
+    {
+      "id": "rc1-local-a710163",
+      "manifest": "002162d62029e5ab007a982b5041b26a90aa4911d6f78217c811395fadafd35b",
+      "start_ns": 3677255917021541,
+      "end_ns": 3677409169774875,
+      "misses": 5
+    },
+    {
+      "id": "rc1-native-a710163",
+      "manifest": "12a4f9c299481d4d3633e81141192d59e466aefab2a2a8766373d7af86d28fe5",
+      "start_ns": 3678117573657791,
+      "end_ns": 3678268825556125,
+      "misses": 8
+    },
+    {
+      "id": "rc1-local-c8f2808",
+      "manifest": "5e51eab8eb50d14f5469b485bac1fad703a24c4c242e41e89878d9f1fc79c81c",
+      "start_ns": 3679358494154083,
+      "end_ns": 3679509746871333,
+      "misses": 4
+    },
+    {
+      "id": "rc1-native-c8f2808",
+      "manifest": "54ed0c08a8dd19e094a8bc4be7e50810c1a55282bd623f7254388b8e77982a08",
+      "start_ns": 3681000936705458,
+      "end_ns": 3681155576969291,
+      "misses": 10
+    }
+  ],
+  "unassigned_macos_21": [
+    {
+      "attempt": 1,
+      "job": 162022966925,
+      "target": "aarch64-apple-darwin",
+      "steps": 0,
+      "runner": "",
+      "conclusion": "cancelled"
+    },
+    {
+      "attempt": 1,
+      "job": 162022967281,
+      "target": "x86_64-apple-darwin",
+      "steps": 0,
+      "runner": "",
+      "conclusion": "cancelled"
+    },
+    {
+      "attempt": 2,
+      "job": 162031703559,
+      "target": "aarch64-apple-darwin",
+      "steps": 0,
+      "runner": "",
+      "conclusion": "cancelled"
+    },
+    {
+      "attempt": 2,
+      "job": 162031705722,
+      "target": "x86_64-apple-darwin",
+      "steps": 0,
+      "runner": null,
+      "conclusion": "cancelled"
+    },
+    {
+      "attempt": 3,
+      "job": 162040947065,
+      "target": "aarch64-apple-darwin",
+      "steps": 0,
+      "runner": "",
+      "conclusion": "cancelled"
+    },
+    {
+      "attempt": 4,
+      "job": 162051843228,
+      "target": "aarch64-apple-darwin",
+      "steps": 0,
+      "runner": "",
+      "conclusion": "cancelled"
+    },
+    {
+      "attempt": 5,
+      "job": 162060770465,
+      "target": "aarch64-apple-darwin",
+      "steps": 0,
+      "runner": "",
+      "conclusion": "cancelled"
+    },
+    {
+      "attempt": 6,
+      "job": 162069415342,
+      "target": "aarch64-apple-darwin",
+      "steps": 0,
+      "runner": "",
+      "conclusion": "cancelled"
+    },
+    {
+      "attempt": 7,
+      "job": 162078211750,
+      "target": "aarch64-apple-darwin",
+      "steps": 0,
+      "runner": "",
+      "conclusion": "cancelled"
+    },
+    {
+      "attempt": 8,
+      "job": 162086773945,
+      "target": "aarch64-apple-darwin",
+      "steps": 0,
+      "runner": "",
+      "conclusion": "cancelled"
+    },
+    {
+      "attempt": 9,
+      "job": 162095076426,
+      "target": "aarch64-apple-darwin",
+      "steps": 0,
+      "runner": "",
+      "conclusion": "cancelled"
+    },
+    {
+      "attempt": 10,
+      "job": 162103222157,
+      "target": "aarch64-apple-darwin",
+      "steps": 0,
+      "runner": "",
+      "conclusion": "cancelled"
+    },
+    {
+      "attempt": 11,
+      "job": 162111358709,
+      "target": "aarch64-apple-darwin",
+      "steps": 0,
+      "runner": "",
+      "conclusion": "cancelled"
+    },
+    {
+      "attempt": 12,
+      "job": 162119250570,
+      "target": "aarch64-apple-darwin",
+      "steps": 0,
+      "runner": "",
+      "conclusion": "cancelled"
+    },
+    {
+      "attempt": 13,
+      "job": 162126697704,
+      "target": "aarch64-apple-darwin",
+      "steps": 0,
+      "runner": "",
+      "conclusion": "cancelled"
+    }
+  ]
+}

@@ -371,6 +371,9 @@ share one workspace version and ship together.
 
 ### Release pipeline
 
+The [Adler Fast Release roadmap](docs/fast-release-roadmap.md) tracks
+timing experiments. The procedure below remains in effect.
+
 [release-plz](https://release-plz.dev) prepares the release automatically.
 A maintainer approves publication on the final commit.
 

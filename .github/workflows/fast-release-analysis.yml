@@ -1,0 +1,250 @@
+name: Fast Release analysis trial
+
+on:
+  pull_request:
+    branches: [release/v0.24.0-rc.1]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: fast-analysis-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  timing:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.head_ref == 'fast-release/stages-1-5')
+    name: Measure Rust analysis without uploading results
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs: &analysis_outputs
+      digest: ${{ steps.receipt.outputs.digest }}
+    steps: &analysis_steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Record environment
+        run: |
+          if [[ "$GITHUB_JOB" == arm || "$GITHUB_JOB" == arm_alloc ]]; then
+            [[ "$RUNNER_ARCH" == ARM64 && "$(uname -m)" == aarch64 ]]
+          else
+            [[ "$RUNNER_ARCH" == X64 && "$(uname -m)" == x86_64 ]]
+          fi
+          git rev-parse HEAD
+          rustc -vV
+          printf 'Runner: %s %s %s\n' "$RUNNER_ARCH" "$ImageOS" "$ImageVersion"
+          LC_ALL=C lscpu | grep -E '^(Architecture|CPU\(s\)|Model name|Thread\(s\) per core|Core\(s\) per socket|Vendor ID):'
+          for limit in cpu.max memory.max; do
+            if [[ -r /sys/fs/cgroup/$limit ]]; then
+              printf '%s: %s\n' "$limit" "$(cat "/sys/fs/cgroup/$limit")"
+            fi
+          done
+          nproc
+          free -m
+          df -B1 "$RUNNER_TEMP"
+      - name: Isolate Cargo output from sources and the CodeQL database
+        if: github.job != 'timing'
+        run: |
+          echo "CODEQL_EXTRACTOR_RUST_OPTION_CARGO_TARGET_DIR=$(realpath -m ../trial-cargo)" >> "$GITHUB_ENV"
+          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+      - name: Restore only the trial Cargo cache
+        if: github.job != 'timing'
+        id: cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          prefix-key: codeql-trial-v1-${{ github.run_id }}-${{ runner.arch }}-${{ github.job }}
+          workspaces: ". -> ../trial-cargo"
+          cache-bin: false
+          cache-workspace-crates: false
+          cache-all-crates: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: rust
+          queries: security-extended
+          tools: linked
+      - uses: github/codeql-action/autobuild@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+      - name: Prepare ARM64 allocator experiment
+        id: allocator
+        if: github.job == 'arm_alloc'
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir allocator
+          cd allocator
+          if ! apt-get -o Acquire::Retries=3 download libjemalloc2; then
+            mkdir -p lists/partial
+            opts=(-o "Dir::State::lists=$PWD/lists" -o Acquire::Retries=3)
+            apt-get "${opts[@]}" update
+            apt-get "${opts[@]}" download libjemalloc2
+          fi
+          dpkg-deb -f libjemalloc2_*.deb Version
+          dpkg-deb -x libjemalloc2_*.deb .
+          lib="$PWD/usr/lib/aarch64-linux-gnu/libjemalloc.so.2"
+          test -s "$lib"
+          sha256sum "$lib"
+          LD_PRELOAD="$lib" python3 -I - <<'PROBE'
+          import os
+          from pathlib import Path
+          if os.environ['LD_PRELOAD'] not in Path('/proc/self/maps').read_text():
+              raise SystemExit('allocator not loaded')
+          PROBE
+          echo "library=$lib" >> "$GITHUB_OUTPUT"
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        id: analyze
+        env:
+          LD_PRELOAD: ${{ steps.allocator.outputs.library }}
+        with:
+          upload: never
+          upload-database: false
+          category: "/language:rust"
+          output: "${{ runner.temp }}/trial-sarif"
+      - name: Fingerprint Rust inputs, queries and findings locally
+        id: receipt
+        env:
+          DB: ${{ fromJSON(steps.analyze.outputs.db-locations).rust }}
+          CACHE_HIT: ${{ steps.cargo.outputs.cache-hit }}
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, json, os, subprocess, zipfile
+          from pathlib import Path
+
+          def digest(data):
+              return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+          head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          if head != os.environ['REVISION']:
+              raise SystemExit('wrong trial revision')
+          if os.environ['GITHUB_JOB'] != 'timing':
+              print('Cargo cache hit:', os.environ['CACHE_HIT'] or 'miss')
+              target = Path(os.environ['CODEQL_EXTRACTOR_RUST_OPTION_CARGO_TARGET_DIR'])
+              if not any(p.is_file() and p.stat().st_size > 0
+                         for ext in ('*.rmeta', '*.rlib') for p in target.rglob(ext)):
+                  raise SystemExit('missing extractor Cargo output')
+          db = Path(os.environ['DB'])
+          queries = sorted(str(p.relative_to(db)) for p in (db / 'results').rglob('*.bqrs'))
+          tracked = subprocess.check_output(['git', 'ls-files', '-z', '*.rs']).decode().split('\0')[:-1]
+          root = str(Path.cwd()).lstrip('/') + '/'
+          with zipfile.ZipFile(db / 'src.zip') as archive:
+              sources = {n.lstrip('/').removeprefix(root): n for n in archive.namelist()}
+              inputs = {p: hashlib.sha256(archive.read(sources[p])).hexdigest()
+                        for p in tracked if p in sources}
+          files = (Path(os.environ['RUNNER_TEMP']) / 'trial-sarif').glob('*.sarif')
+          run, = [run for p in files for run in json.loads(p.read_bytes())['runs']]
+          tool = run['tool']
+          packs = [tool['driver'], *tool.get('extensions', [])]
+          versions = sorted(digest([p['name'], p.get('semanticVersion'), p.get('version')]) for p in packs)
+          rules = sorted(rule['id'] for p in packs for rule in p.get('rules', []))
+          findings = sorted(digest(r) for r in run['results'])
+          if not inputs or len(inputs) != len(tracked) or not queries or not rules:
+              raise SystemExit('incomplete trial evidence')
+          print('CodeQL trial:', len(inputs), 'of', len(tracked), 'sources,',
+                len(queries), 'queries,', len(rules), 'rules,', len(findings), 'results')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print('digest=' + digest([head, inputs, queries, versions, rules, findings]), file=out)
+          PY
+          df -B1 "$RUNNER_TEMP"
+
+  cached:
+    if: &trial_pr >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fast-release/stages-1-5'
+    name: Measure Rust analysis with isolated Cargo cache
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs: *analysis_outputs
+    steps: *analysis_steps
+
+  arm:
+    if: *trial_pr
+    name: Measure Rust analysis with isolated Cargo cache on ARM64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    outputs: *analysis_outputs
+    steps: *analysis_steps
+
+  arm_alloc:
+    if: *trial_pr
+    name: Measure Rust analysis with jemalloc on ARM64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    outputs: *analysis_outputs
+    steps: *analysis_steps
+
+  compare:
+    needs: [timing, cached]
+    name: Compare Rust analysis evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require matching evidence
+        env:
+          CONTROL: ${{ needs.timing.outputs.digest }}
+          TRIAL: ${{ needs.cached.outputs.digest }}
+        run: |
+          [[ "$CONTROL" =~ ^[a-f0-9]{64}$ && "$CONTROL" == "$TRIAL" ]]
+
+  compare_arm:
+    needs: [cached, arm]
+    name: Compare Rust analysis across architectures
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require matching evidence on both architectures
+        env:
+          CONTROL: ${{ needs.cached.outputs.digest }}
+          TRIAL: ${{ needs.arm.outputs.digest }}
+        run: |
+          [[ "$CONTROL" =~ ^[a-f0-9]{64}$ && "$CONTROL" == "$TRIAL" ]]
+
+  compare_allocator:
+    needs: [arm, arm_alloc]
+    name: Compare Rust analysis across allocators
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require matching ARM64 evidence
+        env:
+          CONTROL: ${{ needs.arm.outputs.digest }}
+          TRIAL: ${{ needs.arm_alloc.outputs.digest }}
+        run: |
+          [[ "$CONTROL" =~ ^[a-f0-9]{64}$ && "$CONTROL" == "$TRIAL" ]]
+
+  packages:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.head_ref == 'fast-release/stages-1-5')
+    name: Measure package preparation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Build embedded UI
+        working-directory: adler-server/web
+        run: |
+          npm ci
+          npm run build
+      - name: Package all crates
+        run: time cargo package --workspace --locked --allow-dirty --no-verify
+      - name: Check archive contents
+        run: time python3 -B scripts/verify_crate_archives.py target/package
+      - name: Check offline Fast Release controls
+        run: |
+          python3 -B -m unittest discover -s scripts -p 'test_fast_release*.py'
+          python3 -B docs/evidence/fast-release/replay.py | diff -u docs/evidence/fast-release/timeline.md -
